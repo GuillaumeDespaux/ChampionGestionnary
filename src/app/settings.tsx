@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
+import { DeviceNumber } from '@/components/DeviceNumber';
 import { Button, Card, Field, H2, Muted, Screen, Segmented, T } from '@/components/ui';
 import { useBackendCtx, type AppSettings } from '@/lib/BackendContext';
 import { C } from '@/theme/tokens';
@@ -72,6 +73,8 @@ export default function Settings() {
           <Field label="appId" value={fb.appId} onChangeText={(appId) => setFb({ ...fb, appId })} autoCapitalize="none" />
         </Card>
       )}
+
+      {settings.mode === 'firebase' && <DeviceNumber />}
 
       <Button
         big

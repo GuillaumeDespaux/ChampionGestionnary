@@ -32,10 +32,19 @@ export interface Seat {
   roleId: string;
 }
 
+/** Un juge du concours. Sans siège (voir Contest.placements), il est en réserve. */
+export interface JudgePerson {
+  id: string;
+  firstName: string;
+  lastName: string;
+  /** Types de jury qu'il peut tenir (spécialités). */
+  roleIds: string[];
+}
+
 export interface JuryTable {
   id: string;
   name: string;
-  /** Nom du juge par siège (seatId → nom). */
+  /** Ancien fonctionnement (codes par siège) : nom du juge par siège (seatId → nom). */
   judges: Record<string, string>;
 }
 
@@ -69,6 +78,12 @@ export interface Contest {
   participantFields?: ParticipantField[];
   /** Message libre poussé par la régie sur l'écran speaker. */
   speakerMessage: string;
+  /** Liste des juges. Absente sur les anciens concours, où le code est lié au siège. */
+  judges?: JudgePerson[];
+  /** Qui est assis où : « tableId|seatId » → id du juge. Les règles Firestore s'en servent. */
+  placements?: Record<string, string>;
+  /** Juges déjà passés par un siège : leurs notes en attente d'envoi restent acceptées après un remplacement. */
+  pastPlacements?: Record<string, string[]>;
   /** La régie publie le classement au speaker (après le concours). Par défaut, le speaker ne voit aucune note. */
   resultsPublished?: boolean;
   /** Classement figé envoyé au speaker quand la régie publie (le speaker ne lit jamais les notes). */
@@ -76,6 +91,36 @@ export interface Contest {
   /** Compte (anonyme) qui a créé le concours : sert uniquement à créer le premier accès organisateur. */
   ownerUid?: string;
   createdAt: number;
+}
+
+/** Une ligne de l'historique des placements (visible par l'organisateur seulement). */
+export interface PlacementChange {
+  id: string;
+  at: number;
+  /** Textes figés au moment du changement. */
+  seat: string;
+  from: string;
+  to: string;
+  reason: string;
+}
+
+/** Un appareil connecté au concours (contests/{id}/members/{uid}). */
+export interface Device {
+  uid: string;
+  role: AccessRole;
+  code: string;
+  judgeId: string | null;
+  /** Numéro ou nom donné à la tablette. */
+  device: string;
+  joinedAt: number;
+  lastSeenAt: number;
+}
+
+export interface BlockedDevice {
+  uid: string;
+  device: string;
+  label: string;
+  at: number;
 }
 
 export interface PublishedResult {
@@ -90,6 +135,9 @@ export interface PublishedResult {
 /** Rôles d'accès. Chaque personne reçoit un code qui lui donne un seul rôle. */
 export type AccessRole = 'organizer' | 'reception' | 'judge' | 'speaker' | 'public';
 
+/** Du rôle le plus fort au plus faible. */
+export const ACCESS_ORDER: AccessRole[] = ['organizer', 'reception', 'judge', 'speaker', 'public'];
+
 export const ROLE_LABELS: Record<AccessRole, string> = {
   organizer: 'Organisateur',
   reception: 'Accueil',
@@ -103,7 +151,9 @@ export interface AccessCode {
   code: string;
   contestId: string;
   role: AccessRole;
-  /** Pour un juge : sa table et son siège. */
+  /** Badge personnel d'un juge. Son siège vient de Contest.placements. */
+  judgeId?: string | null;
+  /** Ancien code de juge, lié à un siège. */
   tableId: string | null;
   seatId: string | null;
   label: string;
@@ -115,9 +165,12 @@ export interface Membership {
   code: string;
   contestId: string;
   role: AccessRole;
+  judgeId?: string | null;
   tableId: string | null;
   seatId: string | null;
   label: string;
+  /** Compte Firebase de l'appareil au moment de l'inscription. */
+  uid?: string;
 }
 
 export type ParticipantStatus = 'registered' | 'arrived' | 'ongoing' | 'done' | 'withdrawn';
@@ -150,6 +203,8 @@ export interface Score {
   tableId: string;
   seatId: string;
   roleId: string;
+  /** Auteur de la note : lui seul peut la relire et la corriger. */
+  judgeId?: string | null;
   judgeName: string;
   /** criterionId → note sur 100. */
   values: Record<string, number>;
@@ -157,6 +212,9 @@ export interface Score {
   points: number;
   submittedAt: number;
 }
+
+/** Marque « ce siège a déjà noté ce candidat », sans la note : le remplaçant sait quoi ne pas renoter. */
+export type ScoredMark = Pick<Score, 'id' | 'participantId' | 'tableId' | 'seatId' | 'judgeName'> & { judgeId: string | null };
 
 export type NewContest = Omit<Contest, 'id' | 'createdAt'>;
 export type NewParticipant = Pick<

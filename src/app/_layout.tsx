@@ -21,6 +21,8 @@ export default function RootLayout() {
         <Stack.Screen name="scan" options={{ title: 'Scanner un code' }} />
         <Stack.Screen name="contest/[id]/index" options={{ title: 'Concours' }} />
         <Stack.Screen name="contest/[id]/setup" options={{ title: 'Configuration' }} />
+        <Stack.Screen name="contest/[id]/judges" options={{ title: 'Juges' }} />
+        <Stack.Screen name="contest/[id]/devices" options={{ title: 'Appareils' }} />
         <Stack.Screen name="contest/[id]/participants" options={{ title: 'Participants' }} />
         <Stack.Screen name="contest/[id]/judge" options={{ title: 'Notation' }} />
         <Stack.Screen name="contest/[id]/speaker" options={{ title: 'Écran speaker' }} />

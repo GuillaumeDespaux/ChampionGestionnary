@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Alert } from 'react-native';
 
-import type { Backend } from './backend';
+import { strongest, type Backend, type ScoreFilter } from './backend';
 import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { LocalBackend } from './local';
-import type { AccessCode, AccessRole, Contest, Membership, Participant, Score } from './types';
-import type { ScoreFilter } from './backend';
+import type { AccessCode, Contest, Membership, Participant, Score, ScoredMark } from './types';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
 
@@ -41,6 +41,14 @@ function build(settings: AppSettings): Backend {
   return new LocalBackend();
 }
 
+/** Modifie la liste d'accès mémorisée sur l'appareil et renvoie la nouvelle liste. */
+async function editStored(key: string, edit: (list: Membership[]) => Membership[]): Promise<Membership[]> {
+  const raw = await AsyncStorage.getItem(key);
+  const next = edit(raw ? (JSON.parse(raw) as Membership[]) : []);
+  await AsyncStorage.setItem(key, JSON.stringify(next));
+  return next;
+}
+
 export function BackendProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -65,26 +73,52 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       .then((raw) => (raw ? (JSON.parse(raw) as Membership[]) : []))
       .catch(() => [] as Membership[])
       .then((list) => {
-        backend.setMemberships(list);
         setMemberships(list);
+        return backend.setMemberships(list).then((kept) => {
+          // La liste a pu changer entre-temps : on ne met à jour que le compte associé à chaque accès.
+          const uid = new Map(kept.map((m) => [m.code, m.uid]));
+          return editStored(membershipKey, (cur) => cur.map((m) => (uid.has(m.code) ? { ...m, uid: uid.get(m.code) } : m))).then(
+            setMemberships,
+          );
+        });
       });
   }, [backend, membershipKey]);
 
   useEffect(() => {
     setConnectionError(null);
+    backend?.setEvents({
+      accessLost: (contestId) => {
+        if (!membershipKey) return;
+        editStored(membershipKey, (cur) => cur.filter((m) => m.contestId !== contestId)).then((next) => {
+          setMemberships(next);
+          backend.setMemberships(next).catch(() => undefined);
+        });
+        Alert.alert('Accès retiré', "L'organisateur a déconnecté cette tablette. Scanne à nouveau ton badge pour revenir.");
+      },
+      scoreRejected: (score) =>
+        Alert.alert(
+          'Note refusée',
+          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le siège a déjà noté ce candidat, ou l'accès a changé. Préviens l'organisateur.`,
+        ),
+    });
     if (backend instanceof FirebaseBackend) {
       backend.authReady.then(setConnectionError);
     }
     return () => backend?.dispose();
-  }, [backend]);
+  }, [backend, membershipKey]);
 
   if (!settings || !backend || !memberships || !membershipKey) return null;
 
   const persist = async (list: Membership[]) => {
     setMemberships(list);
     await AsyncStorage.setItem(membershipKey, JSON.stringify(list));
+    // Sans attendre : hors ligne, la réponse du serveur viendra plus tard.
+    backend.setMemberships(list).catch(() => undefined);
   };
-  const addMembership = (m: Membership) => persist([m, ...memberships.filter((x) => x.code !== m.code)]);
+  // Une tablette = un juge à la fois par concours : le nouveau badge remplace le précédent.
+  const replaced = (old: Membership, m: Membership) =>
+    old.code === m.code || (m.role === 'judge' && old.role === 'judge' && old.contestId === m.contestId);
+  const addMembership = (m: Membership) => persist([m, ...memberships.filter((x) => !replaced(x, m))]);
   const removeMembership = (code: string) => persist(memberships.filter((x) => x.code !== code));
 
   const saveSettings = async (s: AppSettings) => {
@@ -129,13 +163,22 @@ export function useParticipants(contestId: string): Participant[] {
 export function useScores(contestId: string, filter?: ScoreFilter | null, enabled = true): Score[] {
   const backend = useBackend();
   const [v, setV] = useState<Score[]>([]);
-  const tableId = filter?.tableId;
-  const seatId = filter?.seatId;
+  const judgeId = filter && 'judgeId' in filter ? filter.judgeId : undefined;
+  const tableId = filter && 'tableId' in filter ? filter.tableId : undefined;
+  const seatId = filter && 'tableId' in filter ? filter.seatId : undefined;
   useEffect(() => {
     if (!enabled || filter === null) return;
-    return backend.watchScores(contestId, setV, tableId && seatId ? { tableId, seatId } : undefined);
+    return backend.watchScores(contestId, setV, judgeId ? { judgeId } : tableId && seatId ? { tableId, seatId } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backend, contestId, tableId, seatId, enabled]);
+  }, [backend, contestId, judgeId, tableId, seatId, enabled]);
+  return v;
+}
+
+/** Sièges qui ont déjà noté (sans les notes). */
+export function useScored(contestId: string): ScoredMark[] {
+  const backend = useBackend();
+  const [v, setV] = useState<ScoredMark[]>([]);
+  useEffect(() => backend.watchScored(contestId, setV), [backend, contestId]);
   return v;
 }
 
@@ -152,10 +195,7 @@ export function useCodes(contestId: string, enabled = true): AccessCode[] {
 /** Mon accès à ce concours sur cet appareil (le plus fort s'il y en a plusieurs). */
 export function useMyAccess(contestId: string): Membership | null {
   const { memberships } = useBackendCtx();
-  const order: AccessRole[] = ['organizer', 'reception', 'judge', 'speaker', 'public'];
-  const mine = memberships.filter((m) => m.contestId === contestId);
-  mine.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role));
-  return mine[0] ?? null;
+  return strongest(memberships, contestId) ?? null;
 }
 
 /** Nombre d'écritures pas encore confirmées par le serveur (0 = tout est envoyé). */

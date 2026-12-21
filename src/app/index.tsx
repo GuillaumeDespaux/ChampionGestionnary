@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import type { IconName } from '@/components/Icon';
+import { DeviceNumber } from '@/components/DeviceNumber';
 import { Badge, Button, Card, Chip, Field, H1, H2, IconButton, Muted, NavCard, Row, Screen, Segmented, T } from '@/components/ui';
 import { expectedCodes, homeRoute } from '@/lib/access';
 import { useJoin } from '@/lib/useJoin';
@@ -52,7 +53,7 @@ export default function Home() {
     <Screen>
       <Card>
         <H1>Rejoindre un concours</H1>
-        <Muted>Scanne le QR code donné par l'organisateur, ou tape ton code.</Muted>
+        <Muted>Scanne ton badge ou le QR code donné par l'organisateur, ou tape ton code.</Muted>
         <Button big icon="scan" title="Scanner le QR code" onPress={() => router.push('/scan')} />
         <Field
           label="Code à 6 caractères"
@@ -77,6 +78,8 @@ export default function Home() {
       {memberships.map((m) => (
         <AccessRow key={m.code} m={m} />
       ))}
+
+      {synced && memberships.length > 0 && <DeviceNumber onlyIfEmpty />}
 
       {!showCreate ? (
         <NavCard
@@ -110,7 +113,7 @@ export default function Home() {
             value={String(tables) as (typeof TABLE_COUNTS)[number]}
             onChange={(n) => setTables(Number(n))}
           />
-          <Muted>Tout reste modifiable ensuite. Les codes d'accès de l'équipe sont créés automatiquement.</Muted>
+          <Muted>Tout reste modifiable ensuite. Les codes d'accès de l'équipe sont créés automatiquement. Tu ajoutes ensuite les juges dans « Juges ».</Muted>
           <Button big title="Créer le concours" loading={busy} onPress={create} disabled={!name.trim()} />
         </Card>
       )}

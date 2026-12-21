@@ -12,6 +12,7 @@ const ICONS = {
   mic: { d: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3' },
   trophy: { d: 'M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 3 1.5 5 4 5M16 6h4c0 3-1.5 5-4 5M12 14v4M8 21h8M10 18h4' },
   monitor: { d: 'M3 4h18v12H3zM8 20h8M12 16v4' },
+  tablet: { d: 'M6 3h12v18H6zM11 18h2' },
   scan: { d: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3z' },
   plus: { d: 'M12 5v14M5 12h14' },
   check: { d: 'M5 12.5l4.5 4.5L19 7.5' },
