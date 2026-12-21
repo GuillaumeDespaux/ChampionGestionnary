@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable } from 'react-native';
+import { Alert } from 'react-native';
 
-import { Badge, Button, C, Card, Chip, Field, H1, H2, Muted, Row, Screen, T } from '@/components/ui';
+import type { IconName } from '@/components/Icon';
+import { Badge, Button, Card, Chip, Field, H1, H2, IconButton, Muted, NavCard, Row, Screen, Segmented, T } from '@/components/ui';
 import { expectedCodes, homeRoute } from '@/lib/access';
 import { useJoin } from '@/lib/useJoin';
 import { useBackend, useBackendCtx, useContest } from '@/lib/BackendContext';
 import { buildContest, PRESETS, type PresetId } from '@/lib/presets';
-import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type Membership } from '@/lib/types';
+import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type AccessRole, type Membership } from '@/lib/types';
+import { font } from '@/theme/tokens';
 
 export default function Home() {
   const backend = useBackend();
@@ -44,105 +46,128 @@ export default function Home() {
     }
   };
 
+  const synced = settings.mode === 'firebase' && !connectionError;
+
   return (
     <Screen>
-      <Pressable onPress={() => router.push('/settings')}>
-        <Card style={{ borderColor: settings.mode === 'firebase' && !connectionError ? C.success : C.warning }}>
-          <T>
-            {settings.mode === 'firebase'
-              ? connectionError
-                ? '⚠️ Firebase : problème de connexion (toucher pour voir)'
-                : `🟢 Synchronisé en direct (Firebase : ${settings.firebase.projectId})`
-              : '🟠 Mode démo : données sur cet appareil uniquement'}
-          </T>
-          <Muted>Toucher pour configurer la synchronisation entre appareils</Muted>
-        </Card>
-      </Pressable>
-
       <Card>
-        <H2>Rejoindre avec un code</H2>
-        <Muted>Juge, speaker, accueil, affichage public : scanne le QR code ou tape le code donné par l'organisateur.</Muted>
-        <Button title="📷 Scanner un QR code" onPress={() => router.push('/scan')} />
-        <Row style={{ alignItems: 'flex-end' }}>
-          <Field
-            label="Code d'accès"
-            value={code}
-            onChangeText={(v) => setCode(v.toUpperCase())}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={6}
-            placeholder="ABC123"
-            style={{ fontSize: 24, letterSpacing: 4, textAlign: 'center' }}
-          />
-          <Button title={joining ? '…' : 'Rejoindre'} onPress={join} disabled={code.trim().length < 6 || joining} style={{ marginBottom: 12 }} />
-        </Row>
+        <H1>Rejoindre un concours</H1>
+        <Muted>Scanne le QR code donné par l'organisateur, ou tape ton code.</Muted>
+        <Button big icon="scan" title="Scanner le QR code" onPress={() => router.push('/scan')} />
+        <Field
+          label="Code à 6 caractères"
+          value={code}
+          onChangeText={(v) => setCode(v.toUpperCase())}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={6}
+          placeholder="ABC123"
+          style={{ fontFamily: 'monospace', fontSize: font.xxl, letterSpacing: 8, textAlign: 'center', minHeight: 68 }}
+        />
+        <Button
+          title="Rejoindre"
+          variant="secondary"
+          loading={joining}
+          onPress={join}
+          disabled={code.trim().length < 6}
+        />
       </Card>
 
-      <H1>Mes accès</H1>
-      {memberships.length === 0 && <Muted>Aucun accès sur cet appareil pour l'instant.</Muted>}
+      {memberships.length > 0 && <H2>Mes accès</H2>}
       {memberships.map((m) => (
         <AccessRow key={m.code} m={m} />
       ))}
 
-      <Button
-        title={showCreate ? 'Fermer' : '+ Créer un concours (organisateur)'}
-        variant="secondary"
-        onPress={() => setShowCreate(!showCreate)}
-      />
-      {showCreate && (
+      {!showCreate ? (
+        <NavCard
+          icon="plus"
+          title="Créer un concours"
+          sub="Pour l'organisateur"
+          onPress={() => setShowCreate(true)}
+        />
+      ) : (
         <Card>
-          <H2>Nouveau concours</H2>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <H2>Nouveau concours</H2>
+            <IconButton icon="close" label="Fermer le formulaire" onPress={() => setShowCreate(false)} />
+          </Row>
           <Field label="Nom du concours" value={name} onChangeText={setName} placeholder="Championnat régional 2027" />
-          <Field label="Discipline / type" value={discipline} onChangeText={setDiscipline} placeholder="Pizza, cuisine…" />
-          <Muted>Grille de notation de départ (modifiable ensuite)</Muted>
+          <Field
+            label="Discipline (facultatif)"
+            value={discipline}
+            onChangeText={setDiscipline}
+            placeholder="Pizza, cuisine…"
+          />
+          <T style={{ fontWeight: '700' }}>Grille de notation</T>
           <Row wrap>
             {(Object.keys(PRESETS) as PresetId[]).map((k) => (
               <Chip key={k} label={PRESETS[k].label} active={preset === k} onPress={() => setPreset(k)} />
             ))}
           </Row>
-          <Muted>Tables de jury (toutes avec la même composition)</Muted>
-          <Row wrap>
-            <Chip label="Une seule table" active={tables === 1} onPress={() => setTables(1)} />
-            {[2, 3, 4].map((n) => (
-              <Chip key={n} label={`${n} tables`} active={tables === n} onPress={() => setTables(n)} />
-            ))}
-          </Row>
-          <Muted>Cet appareil deviendra organisateur. Les codes des juges, du speaker et de l'accueil sont créés automatiquement.</Muted>
-          <Button title="Créer le concours" onPress={create} disabled={!name.trim() || busy} />
+          <T style={{ fontWeight: '700' }}>Nombre de tables de jury</T>
+          <Segmented
+            options={TABLE_COUNTS.map((n) => ({ key: n, label: n }))}
+            value={String(tables) as (typeof TABLE_COUNTS)[number]}
+            onChange={(n) => setTables(Number(n))}
+          />
+          <Muted>Tout reste modifiable ensuite. Les codes d'accès de l'équipe sont créés automatiquement.</Muted>
+          <Button big title="Créer le concours" loading={busy} onPress={create} disabled={!name.trim()} />
         </Card>
       )}
+
+      <NavCard
+        icon="cloud"
+        tone={synced ? 'success' : connectionError ? 'danger' : 'warning'}
+        title={
+          synced
+            ? 'Synchronisation active'
+            : settings.mode === 'firebase'
+              ? 'Problème de connexion'
+              : 'Mode démo'
+        }
+        sub={
+          synced
+            ? `Projet ${settings.firebase.projectId}`
+            : settings.mode === 'firebase'
+              ? 'Touche pour voir le détail'
+              : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
+        }
+        onPress={() => router.push('/settings')}
+      />
     </Screen>
   );
 }
 
+const TABLE_COUNTS = ['1', '2', '3', '4'] as const;
+
+const ROLE_ICONS: Record<AccessRole, IconName> = {
+  organizer: 'settings',
+  reception: 'users',
+  judge: 'star',
+  speaker: 'mic',
+  public: 'monitor',
+};
+
 function AccessRow({ m }: { m: Membership }) {
   const contest = useContest(m.contestId);
   const { removeMembership } = useBackendCtx();
+  const remove = () =>
+    Alert.alert('Retirer cet accès de la tablette ?', `Il faudra ressaisir le code pour revenir (${m.label}).`, [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Retirer', style: 'destructive', onPress: () => removeMembership(m.code) },
+    ]);
   return (
-    <Pressable
-      onPress={() => router.push(homeRoute(m.contestId, m.role) as never)}
-      onLongPress={() =>
-        Alert.alert('Retirer cet accès de la tablette ?', m.label, [
-          { text: 'Annuler', style: 'cancel' },
-          { text: 'Retirer', style: 'destructive', onPress: () => removeMembership(m.code) },
-        ])
-      }>
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <H2>{contest?.name ?? (contest === null ? 'Concours introuvable' : 'Chargement…')}</H2>
-          {contest && (
-            <Badge
-              label={CONTEST_STATUS_LABELS[contest.status]}
-              color={contest.status === 'live' ? C.live : contest.status === 'finished' ? C.success : '#64748B'}
-            />
-          )}
-        </Row>
-        <Row>
-          <Badge label={ROLE_LABELS[m.role]} color={C.primary} />
-          {m.role === 'judge' && <Muted>{m.label}</Muted>}
-        </Row>
-        <Muted>Appui long pour retirer cet accès de la tablette.</Muted>
-      </Card>
-    </Pressable>
+    <Row>
+      <NavCard
+        style={{ flex: 1 }}
+        icon={ROLE_ICONS[m.role]}
+        title={contest?.name ?? (contest === null ? 'Concours introuvable' : 'Chargement…')}
+        sub={m.role === 'judge' ? `Juge · ${m.label}` : ROLE_LABELS[m.role]}
+        right={contest?.status === 'live' ? <Badge label={CONTEST_STATUS_LABELS.live} tone="danger" /> : undefined}
+        onPress={() => router.push(homeRoute(m.contestId, m.role) as never)}
+        onLongPress={remove}
+      />
+      <IconButton icon="close" label={`Retirer l'accès ${ROLE_LABELS[m.role]}`} onPress={remove} />
+    </Row>
   );
 }

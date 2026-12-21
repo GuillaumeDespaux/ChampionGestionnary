@@ -3,8 +3,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { C, NoAccess } from '@/components/ui';
+import { NoAccess } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants } from '@/lib/BackendContext';
+import { D } from '@/theme/tokens';
 
 const DEFAULT_SLOT_MIN = 15;
 
@@ -18,7 +19,7 @@ export default function PublicScreen() {
   const contest = useContest(id);
   const participants = useParticipants(id);
   const access = useMyAccess(id);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
@@ -49,7 +50,7 @@ export default function PublicScreen() {
 
       <View style={st.panel}>
         <Text style={st.label}>EN PISTE</Text>
-        {onStage.length === 0 && <Text style={st.sub}>—</Text>}
+        {onStage.length === 0 && <Text style={st.sub}>Personne en piste pour le moment</Text>}
         {onStage.map((p) => (
           <Text key={p.id} style={st.big}>
             #{p.bib} {p.name}
@@ -60,7 +61,7 @@ export default function PublicScreen() {
 
       <View style={st.panel}>
         <Text style={st.label}>PROCHAINS PASSAGES (HORAIRE ESTIMÉ)</Text>
-        {queue.length === 0 && <Text style={st.sub}>—</Text>}
+        {queue.length === 0 && <Text style={st.sub}>Aucun passage prévu</Text>}
         {queue.slice(0, 15).map((p, i) => {
           const wait = Math.floor(i / tablesCount) * slot + (onStage.length ? slot / 2 : 0);
           return (
@@ -79,14 +80,14 @@ export default function PublicScreen() {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#020617' },
-  title: { color: C.text, fontSize: 34, fontWeight: '900' },
-  sub: { color: '#CBD5E1', fontSize: 20 },
-  panel: { backgroundColor: C.card, borderRadius: 16, padding: 18, gap: 6, borderWidth: 1, borderColor: C.border },
-  label: { color: C.warning, fontSize: 15, fontWeight: '800', letterSpacing: 1.5 },
-  big: { color: C.text, fontSize: 36, fontWeight: '900' },
+  root: { flex: 1, backgroundColor: D.bg },
+  title: { color: D.text, fontSize: 34, fontWeight: '900' },
+  sub: { color: D.sub, fontSize: 20 },
+  panel: { backgroundColor: D.card, borderRadius: 16, padding: 18, gap: 6, borderWidth: 1, borderColor: D.border },
+  label: { color: D.accent, fontSize: 18, fontWeight: '800', letterSpacing: 1 },
+  big: { color: D.text, fontSize: 36, fontWeight: '900' },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, gap: 8 },
-  name: { color: C.text, fontSize: 24, flexShrink: 1 },
-  muted: { color: C.muted, fontSize: 18 },
-  time: { color: C.primary, fontSize: 24, fontWeight: '800' },
+  name: { color: D.text, fontSize: 24, flexShrink: 1 },
+  muted: { color: D.muted, fontSize: 18 },
+  time: { color: D.time, fontSize: 24, fontWeight: '800' },
 });

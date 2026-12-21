@@ -1,11 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 
-import { Badge, Button, C, Card, Chip, H1, H2, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { pointsFor } from '@/lib/scoring';
 import { scoreId, type Criterion } from '@/lib/types';
+import { C, font, radius } from '@/theme/tokens';
 
 interface MySeat {
   tableId: string;
@@ -33,6 +35,7 @@ export default function Judge() {
   const [selected, setSelected] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
   const [sending, setSending] = useState(false);
+  const [sentFor, setSentFor] = useState<string | null>(null);
 
   const table = contest?.tables.find((t) => t.id === seat?.tableId);
   const seatDef = contest?.seats.find((s) => s.id === seat?.seatId);
@@ -63,23 +66,21 @@ export default function Judge() {
   if (!seat || !table || !seatDef || !role) {
     return (
       <Screen>
-        <H1>Qui êtes-vous ?</H1>
-        <Muted>Ce choix est mémorisé sur cet appareil.</Muted>
+        <H1>Choisis un siège</H1>
+        <Muted>Pour noter à la place d'un juge. Le choix est mémorisé sur cet appareil.</Muted>
         {contest.tables.map((t) => (
-          <Card key={t.id}>
+          <View key={t.id} style={{ gap: 12 }}>
             <H2>{t.name}</H2>
-            <Row wrap>
-              {contest.seats.map((s, i) => (
-                <Button
-                  key={s.id}
-                  big
-                  style={{ flexGrow: 1, minWidth: 200 }}
-                  title={`${contest.roles.find((r) => r.id === s.roleId)?.name ?? ''} · ${t.judges[s.id] || `Siège ${i + 1}`}`}
-                  onPress={() => setSeat({ tableId: t.id, seatId: s.id })}
-                />
-              ))}
-            </Row>
-          </Card>
+            {contest.seats.map((s, i) => (
+              <NavCard
+                key={s.id}
+                icon="star"
+                title={t.judges[s.id] || `Siège ${i + 1}`}
+                sub={contest.roles.find((r) => r.id === s.roleId)?.name}
+                onPress={() => setSeat({ tableId: t.id, seatId: s.id })}
+              />
+            ))}
+          </View>
         ))}
       </Screen>
     );
@@ -87,9 +88,13 @@ export default function Judge() {
 
   const groups = [...new Set(role.criteria.map((c) => c.group))];
   const total = pointsFor(role, values);
+  const filled = role.criteria.filter((c) => values[c.id] !== undefined).length;
+  const missing = role.criteria.length - filled;
   const allFilled = role.criteria.every((c) => values[c.id] !== undefined);
-  const setPct = (c: Criterion, v: number) =>
+  const setPct = (c: Criterion, v: number) => {
+    setSentFor(null);
     setValues((cur) => ({ ...cur, [c.id]: Math.min(100, Math.max(0, Math.round(v))) }));
+  };
 
   const submit = async () => {
     if (!current) return;
@@ -107,6 +112,7 @@ export default function Judge() {
         submittedAt: Date.now(),
       });
       setSelected(null);
+      setSentFor(current.name);
     } finally {
       setSending(false);
     }
@@ -115,120 +121,179 @@ export default function Judge() {
   const wide = width > 800;
 
   return (
-    <Screen>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T style={{ fontWeight: '700', flexShrink: 1 }}>
-          {table.name} · {role.name} · {table.judges[seat.seatId]}
-        </T>
-        {isOrg && <Button title="Changer" variant="ghost" onPress={() => setSeat(null)} />}
-      </Row>
-
+    <Screen
+      header={
+        <>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Muted style={{ flexShrink: 1 }}>
+              {[table.name, role.name, table.judges[seat.seatId]].filter(Boolean).join(' · ')}
+            </Muted>
+            {isOrg && <Button title="Changer" icon="swap" variant="ghost" onPress={() => setSeat(null)} />}
+          </Row>
+          {current && (
+            <>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <View style={{ flex: 1 }}>
+                  <H1>
+                    {current.bib}. {current.name}
+                  </H1>
+                  {(!!current.club || !!current.category) && (
+                    <Muted>{[current.club, current.category].filter(Boolean).join(' · ')}</Muted>
+                  )}
+                </View>
+                <Badge
+                  label={current.status === 'ongoing' ? 'En piste' : 'Terminé, à noter'}
+                  tone={current.status === 'ongoing' ? 'warning' : 'success'}
+                />
+              </Row>
+              <Progress value={filled} max={role.criteria.length} tone={allFilled ? 'success' : 'primary'} />
+            </>
+          )}
+        </>
+      }
+      footer={
+        current && (
+          <>
+            <Muted style={{ textAlign: 'center' }}>
+              {sentFor
+                ? `Note envoyée pour ${sentFor}`
+                : allFilled
+                  ? 'Tous les critères sont notés'
+                  : `${filled} / ${role.criteria.length} critères notés, encore ${missing}`}
+            </Muted>
+            <Button
+              big
+              variant="success"
+              icon="check"
+              title={myScore ? 'Mettre à jour ma note' : 'Valider ma note'}
+              loading={sending}
+              disabled={!allFilled}
+              onPress={submit}
+            />
+          </>
+        )
+      }>
       {queue.length > 1 && (
         <Row wrap>
           {queue.map((p) => (
-            <Chip key={p.id} label={`#${p.bib} ${p.name}`} active={current?.id === p.id} onPress={() => setSelected(p.id)} />
+            <Chip key={p.id} label={`${p.bib}. ${p.name}`} active={current?.id === p.id} onPress={() => setSelected(p.id)} />
           ))}
         </Row>
       )}
 
       {!current ? (
-        <Card style={{ alignItems: 'center', paddingVertical: 48 }}>
-          <H2>En attente du prochain candidat…</H2>
-          <Muted>L'écran se met à jour tout seul dès que la régie lance un passage sur {table.name}.</Muted>
-        </Card>
+        <Empty
+          icon="star"
+          title="En attente du prochain candidat"
+          text={`L'écran se met à jour tout seul dès qu'un passage démarre sur ${table.name}.`}
+        />
       ) : (
         <>
-          <Card style={{ borderColor: C.warning }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <View style={{ flexShrink: 1 }}>
-                <H1>
-                  #{current.bib} {current.name}
-                </H1>
-                <Muted>{[current.club, current.category].filter(Boolean).join(' · ')}</Muted>
-              </View>
-              <Badge
-                label={current.status === 'ongoing' ? 'EN PISTE' : 'Terminé – à noter'}
-                color={current.status === 'ongoing' ? C.warning : C.success}
-              />
-            </Row>
-            {myScore && <Muted>Vous avez déjà noté ce candidat : vous pouvez corriger.</Muted>}
-          </Card>
-
+          {myScore && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
           {groups.map((g) => (
             <Card key={g}>
               <H2>{g}</H2>
-              <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: wide ? 'wrap' : 'nowrap', gap: 10 }}>
+              <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: wide ? 'wrap' : 'nowrap', gap: 20 }}>
                 {role.criteria
                   .filter((c) => c.group === g)
                   .map((c) => (
-                    <View key={c.id} style={[{ gap: 6, paddingVertical: 4 }, { width: wide ? '48%' : '100%' }]}>
-                      <T>{c.name}</T>
+                    <View key={c.id} style={{ gap: 8, width: wide ? '48%' : '100%' }}>
+                      <T style={{ fontWeight: '600' }}>{c.name}</T>
                       {c.kind === 'bool' ? (
                         <Row>
-                          <Button
-                            title="Oui"
-                            big
-                            variant={values[c.id] === 100 ? 'success' : 'secondary'}
-                            style={{ flex: 1 }}
-                            onPress={() => setPct(c, 100)}
-                          />
-                          <Button
-                            title="Non"
-                            big
-                            variant={values[c.id] === 0 ? 'danger' : 'secondary'}
-                            style={{ flex: 1 }}
-                            onPress={() => setPct(c, 0)}
-                          />
+                          <YesNo label="Oui" name={c.name} active={values[c.id] === 100} color={C.success} onPress={() => setPct(c, 100)} />
+                          <YesNo label="Non" name={c.name} active={values[c.id] === 0} color={C.danger} onPress={() => setPct(c, 0)} />
                         </Row>
                       ) : (
-                      <Row>
-                          <Button title="−5" variant="secondary" onPress={() => setPct(c, (values[c.id] ?? 0) - 5)} />
-                          <TextInput
-                            value={values[c.id] === undefined ? '' : String(values[c.id])}
-                            onChangeText={(v) => {
-                              const n = Number(v.replace(',', '.'));
-                              if (v === '') setValues(({ [c.id]: _drop, ...rest }) => rest);
-                              else if (!Number.isNaN(n)) setPct(c, n);
-                            }}
-                            keyboardType="number-pad"
-                            placeholder="/100"
-                            placeholderTextColor={C.muted}
-                            style={{
-                              flex: 1,
-                              minWidth: 80,
-                              textAlign: 'center',
-                              fontSize: 26,
-                              fontWeight: '800',
-                              color: C.text,
-                              backgroundColor: C.bg,
-                              borderRadius: 10,
-                              borderWidth: 1,
-                              borderColor: C.border,
-                              paddingVertical: 8,
-                            }}
-                          />
-                          <Button title="+5" onPress={() => setPct(c, (values[c.id] ?? 0) + 5)} />
-                        </Row>
+                        <>
+                          <Row>
+                            <Button title="−5" variant="secondary" style={{ minHeight: 60, minWidth: 68 }} onPress={() => setPct(c, (values[c.id] ?? 0) - 5)} />
+                            <TextInput
+                              accessibilityLabel={`${c.name}, note sur 100`}
+                              value={values[c.id] === undefined ? '' : String(values[c.id])}
+                              onChangeText={(v) => {
+                                const n = Number(v.replace(',', '.'));
+                                if (v === '') setValues(({ [c.id]: _drop, ...rest }) => rest);
+                                else if (!Number.isNaN(n)) setPct(c, n);
+                              }}
+                              keyboardType="number-pad"
+                              selectTextOnFocus
+                              placeholder="/ 100"
+                              placeholderTextColor="#64748B"
+                              style={{
+                                flex: 1,
+                                minWidth: 80,
+                                minHeight: 60,
+                                textAlign: 'center',
+                                fontSize: font.xxl,
+                                fontWeight: '800',
+                                color: C.text,
+                                backgroundColor: values[c.id] === undefined ? C.card : C.primarySoft,
+                                borderRadius: radius.md,
+                                borderWidth: 1,
+                                borderColor: values[c.id] === undefined ? '#8A96A8' : C.primary,
+                                paddingVertical: 4,
+                              }}
+                            />
+                            <Button title="+5" variant="secondary" style={{ minHeight: 60, minWidth: 68 }} onPress={() => setPct(c, (values[c.id] ?? 0) + 5)} />
+                          </Row>
+                          <Row style={{ gap: 6 }}>
+                            {QUICK.map((q) => (
+                              <Pressable
+                                key={q}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${c.name} : ${q} sur 100`}
+                                accessibilityState={{ selected: values[c.id] === q }}
+                                onPress={() => setPct(c, q)}
+                                style={{
+                                  flex: 1,
+                                  minHeight: 48,
+                                  borderRadius: radius.sm,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  backgroundColor: values[c.id] === q ? C.primary : C.neutralSoft,
+                                }}>
+                                <T style={{ fontWeight: '700', color: values[c.id] === q ? '#FFFFFF' : C.text }}>{q}</T>
+                              </Pressable>
+                            ))}
+                          </Row>
+                        </>
                       )}
                     </View>
                   ))}
               </View>
             </Card>
           ))}
-
-          <Card>
-
-            <Button
-              big
-              variant="success"
-              title={sending ? 'Envoi…' : myScore ? 'Mettre à jour ma note' : 'Valider ma note'}
-              disabled={!allFilled || sending}
-              onPress={submit}
-            />
-            {!allFilled && <Muted>Notez tous les critères (sur 100 ou Oui / Non) pour valider.</Muted>}
-          </Card>
         </>
       )}
     </Screen>
+  );
+}
+
+/** Notes rapides : un appui, puis −5 / +5 pour ajuster. */
+const QUICK = [0, 25, 50, 75, 100];
+
+function YesNo({ label, name, active, color, onPress }: { label: string; name: string; active: boolean; color: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name} : ${label}`}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={{
+        flex: 1,
+        minHeight: 60,
+        flexDirection: 'row',
+        gap: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.md,
+        borderWidth: 2,
+        borderColor: active ? color : C.border,
+        backgroundColor: active ? color : C.card,
+      }}>
+      {active && <Icon name={label === 'Oui' ? 'check' : 'close'} color="#FFFFFF" />}
+      <T style={{ fontSize: font.lg, lineHeight: 26, fontWeight: '700', color: active ? '#FFFFFF' : C.text }}>{label}</T>
+    </Pressable>
   );
 }

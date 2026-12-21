@@ -2,13 +2,13 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { SyncStatus } from '@/components/SyncStatus';
-import { C } from '@/components/ui';
+import { C } from '@/theme/tokens';
 import { BackendProvider } from '@/lib/BackendContext';
 
 export default function RootLayout() {
   return (
     <BackendProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: C.card },
@@ -22,7 +22,7 @@ export default function RootLayout() {
         <Stack.Screen name="contest/[id]/index" options={{ title: 'Concours' }} />
         <Stack.Screen name="contest/[id]/setup" options={{ title: 'Configuration' }} />
         <Stack.Screen name="contest/[id]/participants" options={{ title: 'Participants' }} />
-        <Stack.Screen name="contest/[id]/judge" options={{ title: 'Notation juge' }} />
+        <Stack.Screen name="contest/[id]/judge" options={{ title: 'Notation' }} />
         <Stack.Screen name="contest/[id]/speaker" options={{ title: 'Écran speaker' }} />
         <Stack.Screen name="contest/[id]/ranking" options={{ title: 'Classement' }} />
         <Stack.Screen name="contest/[id]/public" options={{ title: 'Affichage public' }} />

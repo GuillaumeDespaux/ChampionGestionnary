@@ -1,14 +1,16 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Alert, ScrollView, View } from 'react-native';
 
-import { Badge, Button, C, Card, Chip, Field, H2, Muted, NoAccess, Row, Screen, STATUS_COLORS, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, STATUS_TONES, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { pickParticipantsFile } from '@/lib/importParticipants';
 import { computeResult, fmt } from '@/lib/scoring';
 import { STATUS_LABELS, type Participant, type ParticipantStatus } from '@/lib/types';
+import { C, font } from '@/theme/tokens';
 
 type Filter = 'all' | ParticipantStatus;
+const ORDER: ParticipantStatus[] = ['ongoing', 'arrived', 'registered', 'done', 'withdrawn'];
 
 export default function Participants() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,21 +30,22 @@ export default function Participants() {
   const [category, setCategory] = useState('');
   const [tableId, setTableId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [showMessage, setShowMessage] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (contest && message === null) setMessage(contest.speakerMessage);
-  }, [contest, message]);
 
   const nextBib = useMemo(() => participants.reduce((m, p) => Math.max(m, p.bib), 0) + 1, [participants]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return participants.filter(
-      (p) =>
-        (filter === 'all' || p.status === filter) &&
-        (!q || p.name.toLowerCase().includes(q) || String(p.bib) === q || p.club.toLowerCase().includes(q)),
-    );
+    // D'abord ceux qui demandent une action : en cours, arrivés, puis inscrits.
+    return participants
+      .filter(
+        (p) =>
+          (filter === 'all' || p.status === filter) &&
+          (!q || p.name.toLowerCase().includes(q) || String(p.bib) === q || p.club.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.bib - b.bib);
   }, [participants, filter, search]);
 
   if (!isOrg && access?.role !== 'reception') return <NoAccess />;
@@ -110,42 +113,20 @@ export default function Participants() {
   const counts = (s: ParticipantStatus) => participants.filter((p) => p.status === s).length;
 
   return (
-    <Screen>
-      {isOrg && (
-      <Card>
-        <H2>Message pour le speaker</H2>
-        <Field
-          label="Affiché en direct sur l'écran speaker"
-          value={message ?? ''}
-          onChangeText={setMessage}
-          placeholder="Pause de 10 min, remise des prix à 18h…"
-          multiline
-        />
-        <Button
-          title="Envoyer au speaker"
-          variant="secondary"
-          disabled={message === contest.speakerMessage}
-          onPress={() => backend.updateContest(id, { speakerMessage: message ?? '' })}
-        />
-      </Card>
-      )}
-
-      <Row wrap>
-        <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
-        {(['registered', 'arrived', 'ongoing', 'done', 'withdrawn'] as const).map((s) => (
-          <Chip key={s} label={`${STATUS_LABELS[s]} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
-        ))}
-      </Row>
-      <Field label="Rechercher (nom, dossard, club)" value={search} onChangeText={setSearch} />
-
-      <Button title={showAdd ? 'Fermer' : '+ Ajouter des participants'} variant="secondary" onPress={() => setShowAdd(!showAdd)} />
+    <Screen
+      footer={
+        !showAdd && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
+      }>
       {showAdd && (
         <Card>
-          <H2>Ajouter (dossard n° {nextBib})</H2>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <H2>Nouveau participant · n° {nextBib}</H2>
+            <IconButton icon="close" label="Fermer le formulaire" onPress={() => setShowAdd(false)} />
+          </Row>
           <Field label="Nom" value={name} onChangeText={setName} />
           <Row>
-            <Field label="Club" value={club} onChangeText={setClub} />
-            <Field label="Catégorie" value={category} onChangeText={setCategory} />
+            <Field containerStyle={{ flex: 1 }} label="Club" value={club} onChangeText={setClub} />
+            <Field containerStyle={{ flex: 1 }} label="Catégorie" value={category} onChangeText={setCategory} />
           </Row>
           {!singleTable && (
             <Row wrap>
@@ -154,78 +135,149 @@ export default function Participants() {
               ))}
             </Row>
           )}
-          <Button title="Ajouter" onPress={add} disabled={!name.trim()} />
-          <Muted>
-            Ou importer un fichier Excel (.xlsx) ou CSV : 1re ligne = en-têtes (Nom, Prénom, Club/Établissement,
-            Catégorie, Dossard). Les dossards manquants sont numérotés à la suite.
-          </Muted>
+          <Button big title="Ajouter" onPress={add} disabled={!name.trim()} />
           <Button
-            title={importing ? 'Import…' : '📄 Importer un fichier Excel / CSV'}
+            title="Importer un fichier Excel ou CSV"
+            icon="file"
             variant="secondary"
+            loading={importing}
             onPress={importFile}
-            disabled={importing}
           />
+          <Muted>
+            La première ligne du fichier contient les titres : Nom, Prénom, Club, Catégorie, Dossard. Les dossards
+            manquants sont numérotés à la suite.
+          </Muted>
         </Card>
       )}
 
+      {isOrg &&
+        (showMessage ? (
+          <Card>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <H2>Message au speaker</H2>
+              <IconButton icon="close" label="Fermer le message" onPress={() => setShowMessage(false)} />
+            </Row>
+            <Field
+              label="S'affiche tout de suite sur son écran"
+              value={message ?? contest.speakerMessage}
+              onChangeText={setMessage}
+              placeholder="Pause de 10 min, remise des prix à 18 h…"
+              multiline
+            />
+            <Button
+              title="Envoyer au speaker"
+              disabled={message === null || message === contest.speakerMessage}
+              onPress={() => backend.updateContest(id, { speakerMessage: message ?? '' })}
+            />
+          </Card>
+        ) : (
+          <NavCard
+            icon="mic"
+            title="Message au speaker"
+            sub={contest.speakerMessage || 'Aucun message affiché'}
+            onPress={() => setShowMessage(true)}
+          />
+        ))}
+
+      <Field label="Rechercher" placeholder="Nom, dossard ou club" value={search} onChangeText={setSearch} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
+        {ORDER.map((s) => (
+          <Chip key={s} label={`${STATUS_LABELS[s]} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
+        ))}
+      </ScrollView>
+
       {visible.map((p) => {
         const r = computeResult(contest, p, scores);
+        const open = menu === p.id;
         return (
-          <Card key={p.id} style={{ borderLeftWidth: 6, borderLeftColor: STATUS_COLORS[p.status] }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <View style={{ flexShrink: 1 }}>
-                <T style={{ fontWeight: '700', fontSize: 18 }}>
-                  #{p.bib} {p.name}
+          <Card key={p.id} style={p.status === 'ongoing' && { borderColor: C.warning, borderWidth: 2 }}>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <T style={{ fontWeight: '700', fontSize: font.lg, lineHeight: 26 }}>
+                  {p.bib}. {p.name}
                 </T>
                 <Muted>
-                  {[p.club, p.category].filter(Boolean).join(' · ') || '—'} · {tableName(p.tableId)}
+                  {[p.club, p.category, contest.tables.length > 1 && tableName(p.tableId)].filter(Boolean).join(' · ') ||
+                    'Club non renseigné'}
                 </Muted>
-              </View>
-              <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                <Badge label={STATUS_LABELS[p.status]} color={STATUS_COLORS[p.status]} />
-                {isOrg && (
+                {isOrg && r.received > 0 && (
                   <Muted>
-                    Juges {r.received}/{r.expected}
+                    {r.received} juge{r.received > 1 ? 's' : ''} sur {r.expected}
                     {r.total !== null ? ` · ${fmt(r.total)} pts` : ''}
                   </Muted>
                 )}
               </View>
+              <Badge label={STATUS_LABELS[p.status]} tone={STATUS_TONES[p.status]} />
             </Row>
-            <Row wrap>
-              {p.status === 'registered' && (
-                <Button title="✓ Arrivé" onPress={() => update(p, { status: 'arrived', arrivedAt: Date.now() })} />
-              )}
-              {p.status === 'arrived' && <Button title="▶ Démarrer" variant="warning" onPress={() => start(p)} />}
-              {p.status === 'ongoing' && (
-                <Button title="■ Terminer" variant="success" onPress={() => update(p, { status: 'done', endedAt: Date.now() })} />
-              )}
-              {(p.status === 'done' || p.status === 'withdrawn') && (
-                <Button title="↺ Remettre en attente" variant="ghost" onPress={() => update(p, { status: 'arrived' })} />
-              )}
-              {!singleTable && p.status !== 'done' && (
-                <Button title={`⇄ ${tableName(p.tableId)}`} variant="ghost" onPress={() => cycleTable(p)} />
-              )}
-              {p.status !== 'withdrawn' && p.status !== 'done' && (
-                <Button title="Forfait" variant="ghost" onPress={() => update(p, { status: 'withdrawn' })} />
-              )}
+            <Row>
               {p.status === 'registered' && (
                 <Button
-                  title="🗑"
+                  style={{ flex: 1 }}
+                  icon="check"
+                  title="Marquer arrivé"
+                  onPress={() => update(p, { status: 'arrived', arrivedAt: Date.now() })}
+                />
+              )}
+              {p.status === 'arrived' && (
+                <Button style={{ flex: 1 }} icon="play" title="Démarrer" variant="warning" onPress={() => start(p)} />
+              )}
+              {p.status === 'ongoing' && (
+                <Button
+                  style={{ flex: 1 }}
+                  icon="stop"
+                  title="Terminer"
+                  variant="success"
+                  onPress={() => update(p, { status: 'done', endedAt: Date.now() })}
+                />
+              )}
+              {(p.status === 'done' || p.status === 'withdrawn') && (
+                <Button
+                  style={{ flex: 1 }}
+                  icon="undo"
+                  title="Remettre en attente"
                   variant="ghost"
-                  onPress={() =>
-                    Alert.alert('Supprimer ?', p.name, [
-                      { text: 'Annuler', style: 'cancel' },
-                      { text: 'Supprimer', style: 'destructive', onPress: () => backend.deleteParticipant(id, p.id) },
-                    ])
-                  }
+                  onPress={() => update(p, { status: 'arrived' })}
+                />
+              )}
+              {p.status !== 'withdrawn' && p.status !== 'done' && (
+                <IconButton
+                  icon={open ? 'close' : 'more'}
+                  label={open ? `Fermer les options de ${p.name}` : `Autres options pour ${p.name}`}
+                  onPress={() => setMenu(open ? null : p.id)}
                 />
               )}
             </Row>
+            {open && p.status !== 'withdrawn' && p.status !== 'done' && (
+              <Row wrap>
+                {!singleTable && (
+                  <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
+                )}
+                <Button title="Déclarer forfait" variant="danger" onPress={() => update(p, { status: 'withdrawn' })} />
+                {p.status === 'registered' && (
+                  <Button
+                    title="Supprimer"
+                    icon="trash"
+                    variant="danger"
+                    onPress={() =>
+                      Alert.alert('Supprimer ?', p.name, [
+                        { text: 'Annuler', style: 'cancel' },
+                        { text: 'Supprimer', style: 'destructive', onPress: () => backend.deleteParticipant(id, p.id) },
+                      ])
+                    }
+                  />
+                )}
+              </Row>
+            )}
           </Card>
         );
       })}
-      {visible.length === 0 && <Muted>Aucun participant dans cette liste.</Muted>}
-      <View style={{ height: 1, backgroundColor: C.border }} />
+      {visible.length === 0 &&
+        (participants.length === 0 ? (
+          <Empty icon="users" title="Aucun participant" text="Ajoute-les un par un ou importe ton fichier d'inscriptions." />
+        ) : (
+          <Empty icon="users" title="Personne dans cette liste" text="Change de filtre ou efface la recherche." />
+        ))}
     </Screen>
   );
 }
