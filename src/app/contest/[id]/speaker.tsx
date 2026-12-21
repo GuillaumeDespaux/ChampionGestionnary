@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 
 import { NoAccess } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants } from '@/lib/BackendContext';
+import { filledFields } from '@/lib/fields';
 import { fmt, maxTotal } from '@/lib/scoring';
 import type { Participant } from '@/lib/types';
 import { D } from '@/theme/tokens';
@@ -41,7 +42,7 @@ export default function Speaker() {
   const max = maxTotal(contest);
   const waiting = participants.filter((p) => p.status === 'arrived');
   const nextFor = (tableId: string) => waiting.find((p) => p.tableId === tableId || p.tableId === null);
-  const line = (p: Participant) => [p.club, p.category].filter(Boolean).join(' · ');
+  const line = (p: Participant) => filledFields(contest, p, 'showToSpeaker').join(' · ');
 
   return (
     <ScrollView style={st.root} contentContainerStyle={{ padding: 16, gap: 14 }}>

@@ -39,6 +39,24 @@ export interface JuryTable {
   judges: Record<string, string>;
 }
 
+export type FieldKind = 'text' | 'number' | 'list' | 'choice' | 'bool';
+
+/** Information demandée pour chaque participant, nommée par l'organisateur (ex. Ville, Ingrédients). */
+export interface ParticipantField {
+  id: string;
+  name: string;
+  kind: FieldKind;
+  /** Valeurs proposées, pour le type 'choice'. */
+  options?: string[];
+  required?: boolean;
+  /** Affiché sur l'écran du speaker / du juge (non par défaut). */
+  showToSpeaker?: boolean;
+  showToJudge?: boolean;
+}
+
+/** Liste de textes pour un champ 'list', texte pour les autres ('' = non renseigné). */
+export type FieldValue = string | string[];
+
 export interface Contest {
   id: string;
   name: string;
@@ -47,6 +65,8 @@ export interface Contest {
   roles: JuryRole[];
   seats: Seat[];
   tables: JuryTable[];
+  /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
+  participantFields?: ParticipantField[];
   /** Message libre poussé par la régie sur l'écran speaker. */
   speakerMessage: string;
   /** La régie publie le classement au speaker (après le concours). Par défaut, le speaker ne voit aucune note. */
@@ -105,7 +125,14 @@ export type ParticipantStatus = 'registered' | 'arrived' | 'ongoing' | 'done' | 
 export interface Participant {
   id: string;
   bib: number;
+  /** Nom affiché : « Prénom NOM ». */
   name: string;
+  /** Absents sur les participants créés avant la séparation nom / prénom. */
+  lastName?: string;
+  firstName?: string;
+  /** Valeurs des champs de l'organisateur (id du champ → valeur). */
+  fields?: Record<string, FieldValue>;
+  /** Copies des champs Club et Catégorie (la catégorie filtre le classement). */
   club: string;
   category: string;
   status: ParticipantStatus;
@@ -132,7 +159,10 @@ export interface Score {
 }
 
 export type NewContest = Omit<Contest, 'id' | 'createdAt'>;
-export type NewParticipant = Pick<Participant, 'bib' | 'name' | 'club' | 'category' | 'tableId'>;
+export type NewParticipant = Pick<
+  Participant,
+  'bib' | 'name' | 'lastName' | 'firstName' | 'fields' | 'club' | 'category' | 'tableId'
+>;
 
 export const STATUS_LABELS: Record<ParticipantStatus, string> = {
   registered: 'Inscrit',

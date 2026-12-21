@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
-import { Button, Card, Chip, Field, H2, IconButton, Muted, NoAccess, Row, Screen, Segmented, T } from '@/components/ui';
+import { Button, Card, Chip, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, Segmented, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
+import { contestFields } from '@/lib/fields';
 import { fmt, roleMax } from '@/lib/scoring';
 import { newId, type Contest, type Criterion, type JuryRole, type JuryTable } from '@/lib/types';
 import { C } from '@/theme/tokens';
@@ -66,6 +67,13 @@ export default function Setup() {
         <Field label="Nom" value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
         <Field label="Discipline" value={draft.discipline} onChangeText={(discipline) => setDraft({ ...draft, discipline })} />
       </Card>
+
+      <NavCard
+        icon="users"
+        title="Champs des participants"
+        sub={['Numéro', 'Nom', 'Prénom', ...contestFields(contest ?? draft).map((f) => f.name)].join(', ')}
+        onPress={() => router.push(`/contest/${id}/participants?fields=1`)}
+      />
 
       <Card>
         <H2>Grille de notation · {fmt(total)} pts au total</H2>
