@@ -4,6 +4,22 @@ Application Android (tablettes et téléphones) pour gérer un concours **en dir
 création du concours, jury (un seul jury ou plusieurs tables de **2 juges**), suivi des participants
 (inscrits → arrivés → en cours → terminés), écran speaker, saisie des notes par les juges et classement live.
 
+## Installer l'app (Android)
+
+<img src="docs/install-qr.png" alt="QR code pour télécharger l'APK" width="240">
+
+<https://github.com/GuillaumeDespaux/ChampionGestionnary/releases/latest/download/championnat.apk>
+
+1. Scanner le QR code avec l'appareil photo de la tablette ou du téléphone.
+2. Se connecter à GitHub avec un compte **qui a accès à ce dépôt privé** (sinon la page affiche une erreur 404).
+3. Télécharger `championnat.apk`.
+4. Autoriser *Installer des applis inconnues* quand Android le demande.
+5. Ouvrir le fichier téléchargé et toucher *Installer*.
+
+**Publier une nouvelle version** : sur GitHub, *Releases → Draft a new release*, choisir un tag, joindre l'APK nommé
+exactement `championnat.apk`, ne **pas** cocher *Set as a pre-release* (sinon le lien « latest » ne le trouve pas),
+puis *Publish release*. Le QR code reste toujours le même. Il ne fonctionne qu'à partir de la première release publiée.
+
 ## Stack choisie (et pourquoi)
 
 | Choix | Pourquoi |
