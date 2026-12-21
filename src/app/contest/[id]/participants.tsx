@@ -2,18 +2,21 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
+import { FieldsEditor } from '@/components/FieldsEditor';
+import { ParticipantForm } from '@/components/ParticipantForm';
 import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, STATUS_TONES, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
-import { pickParticipantsFile } from '@/lib/importParticipants';
+import { contestFields, fieldNameError, filledFields, listName, makeField, missingRequired, norm, parseCell, participantData } from '@/lib/fields';
+import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
 import { computeResult, fmt } from '@/lib/scoring';
-import { STATUS_LABELS, type Participant, type ParticipantStatus } from '@/lib/types';
+import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 type Filter = 'all' | ParticipantStatus;
 const ORDER: ParticipantStatus[] = ['ongoing', 'arrived', 'registered', 'done', 'withdrawn'];
 
 export default function Participants() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, fields: openFields } = useLocalSearchParams<{ id: string; fields?: string }>();
   const backend = useBackend();
   const contest = useContest(id);
   const access = useMyAccess(id);
@@ -25,10 +28,8 @@ export default function Participants() {
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
-  const [name, setName] = useState('');
-  const [club, setClub] = useState('');
-  const [category, setCategory] = useState('');
-  const [tableId, setTableId] = useState<string | null>(null);
+  const [showFields, setShowFields] = useState(openFields === '1');
+  const [editing, setEditing] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [showMessage, setShowMessage] = useState(false);
@@ -37,16 +38,18 @@ export default function Participants() {
   const nextBib = useMemo(() => participants.reduce((m, p) => Math.max(m, p.bib), 0) + 1, [participants]);
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = norm(search);
     // D'abord ceux qui demandent une action : en cours, arrivés, puis inscrits.
     return participants
       .filter(
         (p) =>
           (filter === 'all' || p.status === filter) &&
-          (!q || p.name.toLowerCase().includes(q) || String(p.bib) === q || p.club.toLowerCase().includes(q)),
+          (!q ||
+            String(p.bib) === q ||
+            norm([p.name, listName(p), ...(contest ? filledFields(contest, p) : [])].join(' ')).includes(q)),
       )
       .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.bib - b.bib);
-  }, [participants, filter, search]);
+  }, [contest, participants, filter, search]);
 
   if (!isOrg && access?.role !== 'reception') return <NoAccess />;
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
@@ -54,36 +57,58 @@ export default function Participants() {
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
   const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Aucune table';
 
-  const add = async () => {
-    await backend.addParticipant(id, {
-      bib: nextBib,
-      name: name.trim(),
-      club: club.trim(),
-      category: category.trim(),
-      tableId: tableId ?? singleTable,
-    });
-    setName('');
-  };
+  const fields = contestFields(contest);
+  const saveFields = (next: ParticipantField[]) => backend.updateContest(id, { participantFields: next });
 
   const importFile = async () => {
     setImporting(true);
     try {
-      const rows = await pickParticipantsFile();
-      if (!rows) return;
+      const sheet = await pickParticipantsFile(fields);
+      if (!sheet) return;
+      const { rows, headers } = sheet;
       if (!rows.length) {
-        Alert.alert('Import', 'Aucun participant trouvé. Colonnes attendues : Nom, Prénom, Club, Catégorie, Dossard.');
+        Alert.alert('Import', 'Aucun participant trouvé. La première ligne doit contenir au moins le titre « Nom ».');
         return;
       }
+      const unknown = headers.filter(
+        (h, i) => !fieldForHeader(h, fields) && !fieldNameError(h, fields) && headers.findIndex((x) => norm(x) === norm(h)) === i,
+      );
+      // Une colonne inconnue devient un champ texte. Seul l'organisateur peut créer des champs.
+      const use = isOrg ? [...fields, ...unknown.map((h) => makeField(h, 'text'))] : fields;
+      if (use.length > fields.length) await saveFields(use);
+
       let bib = nextBib;
+      let incomplete = 0;
       const used = new Set(participants.map((p) => p.bib));
       for (const [i, r] of rows.entries()) {
-        const b = r.bib && !used.has(r.bib) ? r.bib : bib++;
+        while (used.has(bib)) bib++;
+        const b = r.bib && !used.has(r.bib) ? r.bib : bib;
         used.add(b);
+        const values: Record<string, FieldValue> = {};
+        for (const [header, cell] of Object.entries(r.cells)) {
+          const f = cell ? fieldForHeader(header, use) : undefined;
+          if (f) values[f.id] = parseCell(f, cell);
+        }
+        if (missingRequired(use, values).length) incomplete++;
         // Répartition automatique en tourniquet entre les tables.
         const t = contest.tables[i % contest.tables.length];
-        await backend.addParticipant(id, { bib: b, name: r.name, club: r.club, category: r.category, tableId: t.id });
+        await backend.addParticipant(id, {
+          ...participantData(r.lastName || r.firstName, r.lastName ? r.firstName : '', values),
+          bib: b,
+          tableId: t.id,
+        });
       }
-      Alert.alert('Import terminé', `${rows.length} participant(s) ajouté(s).`);
+      Alert.alert(
+        'Import terminé',
+        [
+          `Participants ajoutés : ${rows.length}.`,
+          unknown.length > 0 && isOrg && `Champs créés : ${unknown.join(', ')}.`,
+          unknown.length > 0 && !isOrg && `Colonnes ignorées : ${unknown.join(', ')}. L'organisateur peut créer ces champs.`,
+          incomplete > 0 && `Fiches avec un champ obligatoire vide : ${incomplete}.`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      );
     } catch (e) {
       Alert.alert('Import impossible', e instanceof Error ? e.message : String(e));
     } finally {
@@ -115,27 +140,14 @@ export default function Participants() {
   return (
     <Screen
       footer={
-        !showAdd && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
+        !showAdd && !showFields && !editing && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
       }>
       {showAdd && (
-        <Card>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <H2>Nouveau participant · n° {nextBib}</H2>
-            <IconButton icon="close" label="Fermer le formulaire" onPress={() => setShowAdd(false)} />
-          </Row>
-          <Field label="Nom" value={name} onChangeText={setName} />
-          <Row>
-            <Field containerStyle={{ flex: 1 }} label="Club" value={club} onChangeText={setClub} />
-            <Field containerStyle={{ flex: 1 }} label="Catégorie" value={category} onChangeText={setCategory} />
-          </Row>
-          {!singleTable && (
-            <Row wrap>
-              {contest.tables.map((t) => (
-                <Chip key={t.id} label={t.name} active={tableId === t.id} onPress={() => setTableId(t.id)} />
-              ))}
-            </Row>
-          )}
-          <Button big title="Ajouter" onPress={add} disabled={!name.trim()} />
+        <ParticipantForm
+          contest={contest}
+          participants={participants}
+          onSubmit={(data) => backend.addParticipant(id, { ...data, tableId: data.tableId ?? null })}
+          onClose={() => setShowAdd(false)}>
           <Button
             title="Importer un fichier Excel ou CSV"
             icon="file"
@@ -144,11 +156,23 @@ export default function Participants() {
             onPress={importFile}
           />
           <Muted>
-            La première ligne du fichier contient les titres : Nom, Prénom, Club, Catégorie, Dossard. Les dossards
-            manquants sont numérotés à la suite.
+            La première ligne du fichier contient les titres : Dossard, Nom, Prénom, puis le nom de tes champs. Dans une
+            colonne de type liste, sépare les valeurs par des virgules.{isOrg ? ' Une colonne inconnue devient un nouveau champ.' : ''}
           </Muted>
-        </Card>
+        </ParticipantForm>
       )}
+
+      {isOrg &&
+        (showFields ? (
+          <FieldsEditor fields={fields} onChange={saveFields} onClose={() => setShowFields(false)} />
+        ) : (
+          <NavCard
+            icon="settings"
+            title="Champs des participants"
+            sub={['Numéro', 'Nom', 'Prénom', ...fields.map((f) => f.name)].join(', ')}
+            onPress={() => setShowFields(true)}
+          />
+        ))}
 
       {isOrg &&
         (showMessage ? (
@@ -179,7 +203,7 @@ export default function Participants() {
           />
         ))}
 
-      <Field label="Rechercher" placeholder="Nom, dossard ou club" value={search} onChangeText={setSearch} />
+      <Field label="Rechercher" placeholder="Nom, numéro, ville…" value={search} onChangeText={setSearch} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
         {ORDER.map((s) => (
@@ -190,17 +214,30 @@ export default function Participants() {
       {visible.map((p) => {
         const r = computeResult(contest, p, scores);
         const open = menu === p.id;
+        const info = filledFields(contest, p).slice(0, 3);
+        if (contest.tables.length > 1) info.push(tableName(p.tableId));
+        if (editing === p.id)
+          return (
+            <ParticipantForm
+              key={p.id}
+              contest={contest}
+              participants={participants}
+              editing={p}
+              onSubmit={async (data) => {
+                await update(p, data);
+                setEditing(null);
+              }}
+              onClose={() => setEditing(null)}
+            />
+          );
         return (
           <Card key={p.id} style={p.status === 'ongoing' && { borderColor: C.warning, borderWidth: 2 }}>
             <Row style={{ alignItems: 'flex-start' }}>
               <View style={{ flex: 1, gap: 4 }}>
                 <T style={{ fontWeight: '700', fontSize: font.lg, lineHeight: 26 }}>
-                  {p.bib}. {p.name}
+                  {p.bib}. {listName(p)}
                 </T>
-                <Muted>
-                  {[p.club, p.category, contest.tables.length > 1 && tableName(p.tableId)].filter(Boolean).join(' · ') ||
-                    'Club non renseigné'}
-                </Muted>
+                {info.length > 0 && <Muted>{info.join(' · ')}</Muted>}
                 {isOrg && r.received > 0 && (
                   <Muted>
                     {r.received} juge{r.received > 1 ? 's' : ''} sur {r.expected}
@@ -240,6 +277,7 @@ export default function Participants() {
                   onPress={() => update(p, { status: 'arrived' })}
                 />
               )}
+              <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
               {p.status !== 'withdrawn' && p.status !== 'done' && (
                 <IconButton
                   icon={open ? 'close' : 'more'}

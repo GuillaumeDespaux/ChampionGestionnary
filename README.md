@@ -56,11 +56,11 @@ Firestore (`npm run test:rules`, 30 cas, JDK 25 requis par firebase-tools).
 |---|---|---|
 | Accueil | Régie | Créer un concours à partir d'une grille (Pizza 1000 pts ou simple), 1 table ou plus |
 | Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille (catégorie, critère, points max), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine), noms des juges par table |
-| Participants | Régie / accueil | Ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
+| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, choix, oui/non), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
 | Juge | Chaque juge | Lié à son siège par son code. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
 | Speaker | Speaker | En piste et à suivre par table, message de la régie, derniers passages. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
-| Classement | Régie | Classement live, filtre par catégorie, détail par type de jury et par juge |
+| Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge |
 
 **Calcul** (d'après la grille « Résultats Bdx ») : le juge saisit une note sur 100 par critère, ou Oui / Non
 (Oui = 100, Non = 0, ex. les 5 éléments de Tenue à 6 pts), convertie en points
@@ -68,8 +68,15 @@ Firestore (`npm run test:rules`, 30 cas, JDK 25 requis par firebase-tools).
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
 
-**Import des inscriptions** : 1re feuille du fichier, 1re ligne = en-têtes. Colonnes reconnues : *Dossard*, *Nom*,
-*Prénom*, *Club / Établissement / Restaurant / Pizzeria*, *Catégorie*. CSV en UTF-8 ou Windows-1252 (export Excel FR).
+**Champs des participants** : écran *Participants* → *Champs des participants* (organisateur). Chaque champ peut être
+obligatoire, visible par le speaker, visible par le juge. L'affichage public ne montre que le numéro et le nom.
+« Visible » règle l'affichage seulement : les fiches restent lisibles par tous les membres du concours (`firestore.rules`),
+donc pas de donnée confidentielle dans ces champs.
+
+**Import des inscriptions** : 1re feuille du fichier, 1re ligne = en-têtes. *Dossard*, *Nom* et *Prénom* sont reconnus,
+les autres colonnes vont dans le champ du même nom (accents et majuscules ignorés). Une colonne inconnue crée un champ
+texte si c'est l'organisateur qui importe ; à l'accueil elle est ignorée et signalée. Champ liste : valeurs séparées par « , » ou « ; ».
+CSV en UTF-8 ou Windows-1252 (export Excel FR).
 
 ## Coupure Wi-Fi / Internet
 
@@ -85,7 +92,7 @@ Limite : pendant la coupure, chaque tablette ne voit que ses propres modificatio
 
 ```
 contests/{contestId}                         concours + types de jury/grilles + sièges + tables + message speaker
-contests/{contestId}/participants/{id}       dossard, nom, club, catégorie, statut, table, horodatages
+contests/{contestId}/participants/{id}       dossard, nom, prénom, champs, statut, table, horodatages
 contests/{contestId}/scores/{pid_table_seat} une note par juge et par participant (% par critère + points)
 ```
 

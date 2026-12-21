@@ -5,6 +5,7 @@ import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { filledFields } from '@/lib/fields';
 import { pointsFor } from '@/lib/scoring';
 import { scoreId, type Criterion } from '@/lib/types';
 import { C, font, radius } from '@/theme/tokens';
@@ -90,6 +91,7 @@ export default function Judge() {
   const total = pointsFor(role, values);
   const filled = role.criteria.filter((c) => values[c.id] !== undefined).length;
   const missing = role.criteria.length - filled;
+  const currentInfo = current ? filledFields(contest, current, 'showToJudge') : [];
   const allFilled = role.criteria.every((c) => values[c.id] !== undefined);
   const setPct = (c: Criterion, v: number) => {
     setSentFor(null);
@@ -137,9 +139,7 @@ export default function Judge() {
                   <H1>
                     {current.bib}. {current.name}
                   </H1>
-                  {(!!current.club || !!current.category) && (
-                    <Muted>{[current.club, current.category].filter(Boolean).join(' · ')}</Muted>
-                  )}
+                  {currentInfo.length > 0 && <Muted>{currentInfo.join(' · ')}</Muted>}
                 </View>
                 <Badge
                   label={current.status === 'ongoing' ? 'En piste' : 'Terminé, à noter'}

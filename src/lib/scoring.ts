@@ -64,9 +64,9 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[])
 }
 
 /** Classement par total décroissant ; ex-aequo = même rang. */
-export function ranking(contest: Contest, participants: Participant[], scores: Score[], category?: string): Result[] {
+export function ranking(contest: Contest, participants: Participant[], scores: Score[], keep?: (p: Participant) => boolean): Result[] {
   const rows = participants
-    .filter((p) => p.status !== 'withdrawn' && (!category || p.category === category))
+    .filter((p) => p.status !== 'withdrawn' && (!keep || keep(p)))
     .map((p) => computeResult(contest, p, scores))
     .filter((r) => r.total !== null)
     .sort((a, b) => (b.total ?? 0) - (a.total ?? 0));

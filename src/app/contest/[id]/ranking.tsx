@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { Badge, Button, Card, Chip, Empty, Muted, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { contestFields, fieldValue, filledFields, valueText } from '@/lib/fields';
 import { fmt, maxTotal, ranking, roleMax, toPoints } from '@/lib/scoring';
 import { C, font } from '@/theme/tokens';
 
@@ -14,17 +15,34 @@ export default function Ranking() {
   const access = useMyAccess(id);
   const isOrg = access?.role === 'organizer';
   const scores = useScores(id, undefined, isOrg);
-  const [category, setCategory] = useState<string | undefined>();
+  const [fieldId, setFieldId] = useState<string | null>(null);
+  const [value, setValue] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
 
-  const categories = useMemo(
-    () => [...new Set(participants.map((p) => p.category).filter(Boolean))].sort(),
-    [participants],
+  // Champs qui peuvent servir de filtre, avec les valeurs présentes.
+  const filters = useMemo(
+    () =>
+      (contest ? contestFields(contest) : [])
+        .filter((f) => f.kind === 'choice' || f.kind === 'text' || f.kind === 'bool')
+        .map((f) => ({
+          field: f,
+          values: [...new Set(participants.map((p) => valueText(fieldValue(p, f))).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'fr')),
+        }))
+        .filter((f) => f.values.length > 0),
+    [contest, participants],
   );
+  const filter = filters.find((f) => f.field.id === fieldId);
   const rows = useMemo(
-    () => (contest ? ranking(contest, participants, scores, category) : []),
-    [contest, participants, scores, category],
+    () =>
+      contest
+        ? ranking(contest, participants, scores, (p) => !filter || !value || valueText(fieldValue(p, filter.field)) === value)
+        : [],
+    [contest, participants, scores, filter, value],
   );
+  const pickField = (f: string | null) => {
+    setFieldId(f);
+    setValue(null);
+  };
 
   if (!isOrg) return <NoAccess />;
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
@@ -32,11 +50,18 @@ export default function Ranking() {
 
   return (
     <Screen>
-      {categories.length > 0 && (
+      {filters.length > 0 && (
         <Row wrap>
-          <Chip label="Toutes catégories" active={!category} onPress={() => setCategory(undefined)} />
-          {categories.map((c) => (
-            <Chip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />
+          <Chip label="Tout le monde" active={!filter} onPress={() => pickField(null)} />
+          {filters.map(({ field }) => (
+            <Chip key={field.id} label={`Par ${field.name}`} active={filter?.field.id === field.id} onPress={() => pickField(field.id)} />
+          ))}
+        </Row>
+      )}
+      {filter && (
+        <Row wrap>
+          {filter.values.map((v) => (
+            <Chip key={v} label={v} active={value === v} onPress={() => setValue(value === v ? null : v)} />
           ))}
         </Row>
       )}
@@ -60,7 +85,7 @@ export default function Ranking() {
               </Row>
             </Row>
             <Progress value={r.total ?? 0} max={max} tone="success" />
-            <Muted>{[`Dossard ${r.participant.bib}`, r.participant.club, r.participant.category].filter(Boolean).join(' · ')}</Muted>
+            <Muted>{[`Dossard ${r.participant.bib}`, ...filledFields(contest, r.participant)].join(' · ')}</Muted>
             <Muted>
               {r.perRole
                 .map((pr) => `${pr.role.name} ${fmt(pr.average)}/${fmt(roleMax(pr.role))}`)

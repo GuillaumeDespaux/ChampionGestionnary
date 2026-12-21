@@ -1,4 +1,4 @@
-import type { JuryRole, NewContest, Seat } from './types';
+import type { JuryRole, NewContest, ParticipantField, Seat } from './types';
 import { newId } from './types';
 
 type Line = [group: string, name: string, max: number, kind?: 'bool'];
@@ -74,6 +74,12 @@ export const SIMPLE_SEATS: Seat[] = [
 
 export type PresetId = 'pizza' | 'simple';
 
+/** Exemples de champs : l'organisateur peut les changer ou les retirer. */
+const PIZZA_FIELDS: ParticipantField[] = [
+  { id: 'ville', name: 'Ville', kind: 'text' },
+  { id: 'ingredients', name: 'Ingrédients', kind: 'list' },
+];
+
 export const PRESETS: Record<PresetId, { label: string; roles: JuryRole[]; seats: Seat[] }> = {
   pizza: { label: 'Grille Pizza (Fab / Pizza / Cuisine, 1000 pts)', roles: PIZZA_ROLES, seats: PIZZA_SEATS },
   simple: { label: 'Grille simple (2 juges, 100 pts)', roles: SIMPLE_ROLES, seats: SIMPLE_SEATS },
@@ -100,6 +106,7 @@ export function buildContest(name: string, discipline: string, preset: PresetId,
       name: tableCount === 1 ? 'Jury' : `Table ${i + 1}`,
       judges: defaultJudgeNames(seats, roles),
     })),
+    participantFields: preset === 'pizza' ? PIZZA_FIELDS : [],
     speakerMessage: '',
   };
 }
