@@ -147,11 +147,11 @@ export default function Judge() {
           {groups.map((g) => (
             <Card key={g}>
               <H2>{g}</H2>
-              <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: 'wrap', gap: 10 }}>
+              <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: wide ? 'wrap' : 'nowrap', gap: 10 }}>
                 {role.criteria
                   .filter((c) => c.group === g)
                   .map((c) => (
-                    <View key={c.id} style={[{ gap: 6, paddingVertical: 4 }, wide && { width: '48%' }]}>
+                    <View key={c.id} style={[{ gap: 6, paddingVertical: 4 }, { width: wide ? '48%' : '100%' }]}>
                       <Row style={{ justifyContent: 'space-between' }}>
                         <T style={{ flexShrink: 1 }}>{c.name}</T>
                         <Muted>
@@ -172,6 +172,7 @@ export default function Judge() {
                           placeholderTextColor={C.muted}
                           style={{
                             flex: 1,
+                            minWidth: 80,
                             textAlign: 'center',
                             fontSize: 26,
                             fontWeight: '800',

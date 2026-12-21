@@ -59,12 +59,12 @@ export default function Speaker() {
         </View>
       )}
 
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14, flexWrap: 'wrap' }}>
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14, flexWrap: wide ? 'wrap' : 'nowrap' }}>
         {contest.tables.map((t) => {
           const onStage = participants.find((p) => p.status === 'ongoing' && p.tableId === t.id);
           const next = nextFor(t.id);
           return (
-            <View key={t.id} style={[st.panel, wide && { flex: 1, minWidth: 360 }]}>
+            <View key={t.id} style={[st.panel, { alignSelf: 'stretch' }, wide && { flex: 1, minWidth: 360 }]}>
               <Text style={st.panelLabel}>{t.name.toUpperCase()} · EN PISTE</Text>
               {onStage ? (
                 <>
@@ -85,8 +85,8 @@ export default function Speaker() {
         })}
       </View>
 
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
-        <View style={[st.panel, wide && { flex: 1 }]}>
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14, flexWrap: wide ? 'wrap' : 'nowrap' }}>
+        <View style={[st.panel, { alignSelf: 'stretch' }, wide && { flex: 1 }]}>
           <Text style={st.panelLabel}>DERNIERS PASSAGES</Text>
           {lastDone.length === 0 && <Text style={st.sub}>—</Text>}
           {lastDone.map((p) => (
@@ -100,7 +100,7 @@ export default function Speaker() {
         </View>
 
         {contest.resultsPublished && (
-          <View style={[st.panel, wide && { flex: 1 }]}>
+          <View style={[st.panel, { alignSelf: 'stretch' }, wide && { flex: 1 }]}>
             <Text style={st.panelLabel}>RÉSULTATS</Text>
             {top.length === 0 && <Text style={st.sub}>—</Text>}
             {top.map((r) => (
