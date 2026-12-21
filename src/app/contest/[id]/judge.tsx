@@ -4,7 +4,7 @@ import { TextInput, useWindowDimensions, View } from 'react-native';
 
 import { Badge, Button, C, Card, Chip, H1, H2, Muted, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useDevicePref, useParticipants, useScores } from '@/lib/BackendContext';
-import { fmt, pointsFor, roleMax, toPoints } from '@/lib/scoring';
+import { pointsFor } from '@/lib/scoring';
 import { scoreId, type Criterion } from '@/lib/types';
 
 interface MySeat {
@@ -152,12 +152,7 @@ export default function Judge() {
                   .filter((c) => c.group === g)
                   .map((c) => (
                     <View key={c.id} style={[{ gap: 6, paddingVertical: 4 }, { width: wide ? '48%' : '100%' }]}>
-                      <Row style={{ justifyContent: 'space-between' }}>
-                        <T style={{ flexShrink: 1 }}>{c.name}</T>
-                        <Muted>
-                          {values[c.id] === undefined ? '–' : fmt(toPoints(c, values[c.id]))} / {c.max} pts
-                        </Muted>
-                      </Row>
+                      <T>{c.name}</T>
                       <Row>
                         <Button title="−5" variant="secondary" onPress={() => setPct(c, (values[c.id] ?? 0) - 5)} />
                         <TextInput
@@ -193,12 +188,6 @@ export default function Judge() {
           ))}
 
           <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <H2>Total {role.name}</H2>
-              <T style={{ fontSize: 30, fontWeight: '800' }}>
-                {fmt(total)} <T style={{ color: C.muted }}>/ {fmt(roleMax(role))} pts</T>
-              </T>
-            </Row>
             <Button
               big
               variant="success"
