@@ -1,0 +1,13 @@
+rules_version = '2';
+// Prototype : tout appareil connecté (connexion anonyme Firebase) peut lire et écrire les concours.
+// À durcir avant un vrai événement (rôles régie / juge / speaker, code d'accès par concours).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /contests/{contestId} {
+      allow read, write: if request.auth != null;
+      match /{sub=**} {
+        allow read, write: if request.auth != null;
+      }
+    }
+  }
+}

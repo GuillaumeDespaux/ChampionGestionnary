@@ -1,0 +1,80 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+
+import { Button, Card, Chip, Field, H2, Muted, Row, Screen, T } from '@/components/ui';
+import { useBackendCtx, type AppSettings } from '@/lib/BackendContext';
+
+/** Extrait apiKey/projectId/appId/authDomain d'un bloc `const firebaseConfig = {...}` collé depuis la console. */
+function parseSnippet(text: string): Partial<AppSettings['firebase']> {
+  const pick = (k: string) => text.match(new RegExp(`${k}["']?\\s*:\\s*["']([^"']+)["']`))?.[1];
+  return {
+    apiKey: pick('apiKey'),
+    projectId: pick('projectId'),
+    appId: pick('appId'),
+    authDomain: pick('authDomain'),
+  };
+}
+
+export default function Settings() {
+  const { settings, saveSettings, connectionError } = useBackendCtx();
+  const [mode, setMode] = useState(settings.mode);
+  const [fb, setFb] = useState(settings.firebase);
+  const [snippet, setSnippet] = useState('');
+
+  const applySnippet = (text: string) => {
+    setSnippet(text);
+    const parsed = parseSnippet(text);
+    setFb((cur) => ({
+      apiKey: parsed.apiKey ?? cur.apiKey,
+      projectId: parsed.projectId ?? cur.projectId,
+      appId: parsed.appId ?? cur.appId,
+      authDomain: parsed.authDomain ?? cur.authDomain,
+    }));
+  };
+
+  const valid = mode === 'local' || (fb.apiKey && fb.projectId && fb.appId);
+
+  return (
+    <Screen>
+      <Card>
+        <H2>Mode</H2>
+        <Row wrap>
+          <Chip label="Démo (cet appareil)" active={mode === 'local'} onPress={() => setMode('local')} />
+          <Chip label="Direct multi-appareils (Firebase)" active={mode === 'firebase'} onPress={() => setMode('firebase')} />
+        </Row>
+        <Muted>
+          En mode Firebase, tous les appareils (régie, juges, speaker) qui ont la même configuration voient les
+          mêmes concours et les mises à jour arrivent instantanément.
+        </Muted>
+      </Card>
+
+      {mode === 'firebase' && (
+        <Card>
+          <H2>Configuration Firebase</H2>
+          {connectionError && settings.mode === 'firebase' && (
+            <T style={{ color: '#FCA5A5' }}>Erreur de connexion : {connectionError}</T>
+          )}
+          <Field
+            label="Coller ici le bloc firebaseConfig (optionnel, remplit les champs)"
+            value={snippet}
+            onChangeText={applySnippet}
+            multiline
+            style={{ minHeight: 80 }}
+          />
+          <Field label="apiKey" value={fb.apiKey} onChangeText={(apiKey) => setFb({ ...fb, apiKey })} autoCapitalize="none" />
+          <Field label="projectId" value={fb.projectId} onChangeText={(projectId) => setFb({ ...fb, projectId })} autoCapitalize="none" />
+          <Field label="appId" value={fb.appId} onChangeText={(appId) => setFb({ ...fb, appId })} autoCapitalize="none" />
+        </Card>
+      )}
+
+      <Button
+        title="Enregistrer"
+        disabled={!valid}
+        onPress={async () => {
+          await saveSettings({ mode, firebase: fb });
+          router.back();
+        }}
+      />
+    </Screen>
+  );
+}

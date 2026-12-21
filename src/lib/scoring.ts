@@ -1,0 +1,87 @@
+import type { Contest, Criterion, JuryRole, Participant, Score } from './types';
+
+/** Points d'un critère à partir d'une note sur 100. */
+export function toPoints(c: Criterion, pct: number | undefined): number {
+  return ((pct ?? 0) * c.max) / 100;
+}
+
+export function pointsFor(role: JuryRole, values: Record<string, number>): number {
+  return role.criteria.reduce((s, c) => s + toPoints(c, values[c.id]), 0);
+}
+
+export function roleMax(role: JuryRole): number {
+  return role.criteria.reduce((s, c) => s + c.max, 0);
+}
+
+export function maxTotal(contest: Contest): number {
+  return contest.roles.reduce((s, r) => s + roleMax(r), 0);
+}
+
+export interface RoleResult {
+  role: JuryRole;
+  /** Moyenne des juges de ce rôle ayant noté (en points), null si aucune note. */
+  average: number | null;
+  received: number;
+  expected: number;
+}
+
+export interface Result {
+  participant: Participant;
+  /** Somme, sur les rôles, de la moyenne des juges du rôle. */
+  total: number | null;
+  perRole: RoleResult[];
+  received: number;
+  expected: number;
+  complete: boolean;
+  rank: number | null;
+}
+
+/**
+ * Note d'un participant : pour chaque type de jury, moyenne des juges de ce type
+ * (ex. 2 juges Cuisine → moyenne des deux), puis somme des types.
+ */
+export function computeResult(contest: Contest, p: Participant, scores: Score[]): Omit<Result, 'rank'> {
+  const mine = scores.filter((s) => s.participantId === p.id && s.tableId === p.tableId);
+  const perRole = contest.roles.map((role) => {
+    const rs = mine.filter((s) => s.roleId === role.id);
+    return {
+      role,
+      average: rs.length ? rs.reduce((a, s) => a + s.points, 0) / rs.length : null,
+      received: rs.length,
+      expected: contest.seats.filter((seat) => seat.roleId === role.id).length,
+    };
+  });
+  const scored = perRole.filter((r) => r.average !== null);
+  const expected = contest.seats.length;
+  return {
+    participant: p,
+    total: scored.length ? scored.reduce((a, r) => a + (r.average ?? 0), 0) : null,
+    perRole,
+    received: mine.length,
+    expected,
+    complete: mine.length >= expected,
+  };
+}
+
+/** Classement par total décroissant ; ex-aequo = même rang. */
+export function ranking(contest: Contest, participants: Participant[], scores: Score[], category?: string): Result[] {
+  const rows = participants
+    .filter((p) => p.status !== 'withdrawn' && (!category || p.category === category))
+    .map((p) => computeResult(contest, p, scores))
+    .filter((r) => r.total !== null)
+    .sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
+  let last: number | null = null;
+  let lastRank = 0;
+  return rows.map((r, i) => {
+    const rank = r.total === last ? lastRank : i + 1;
+    last = r.total;
+    lastRank = rank;
+    return { ...r, rank };
+  });
+}
+
+export function fmt(n: number | null | undefined, digits = 2): string {
+  if (n === null || n === undefined) return '–';
+  const txt = n.toFixed(digits);
+  return digits > 0 ? txt.replace(/\.?0+$/, '') : txt;
+}
