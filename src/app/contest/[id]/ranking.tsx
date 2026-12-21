@@ -2,15 +2,17 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { Badge, C, Card, Chip, Muted, Row, Screen, T } from '@/components/ui';
-import { useContest, useParticipants, useScores } from '@/lib/BackendContext';
+import { Badge, C, Card, Chip, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { fmt, maxTotal, ranking, roleMax, toPoints } from '@/lib/scoring';
 
 export default function Ranking() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const contest = useContest(id);
   const participants = useParticipants(id);
-  const scores = useScores(id);
+  const access = useMyAccess(id);
+  const isOrg = access?.role === 'organizer';
+  const scores = useScores(id, undefined, isOrg);
   const [category, setCategory] = useState<string | undefined>();
   const [open, setOpen] = useState<string | null>(null);
 
@@ -23,6 +25,7 @@ export default function Ranking() {
     [contest, participants, scores, category],
   );
 
+  if (!isOrg) return <NoAccess />;
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
   const max = maxTotal(contest);
 
@@ -75,7 +78,11 @@ export default function Ranking() {
                     </T>
                     <Muted>
                       {role?.criteria
-                        .map((c) => `${c.name} ${s.values[c.id] ?? '–'}% (${fmt(toPoints(c, s.values[c.id]))})`)
+                        .map((c) =>
+                          c.kind === 'bool'
+                            ? `${c.name} ${s.values[c.id] === 100 ? 'Oui' : s.values[c.id] === 0 ? 'Non' : '–'} (${fmt(toPoints(c, s.values[c.id]))})`
+                            : `${c.name} ${s.values[c.id] ?? '–'}/100 (${fmt(toPoints(c, s.values[c.id]))})`,
+                        )
                         .join(' · ')}
                     </Muted>
                   </View>

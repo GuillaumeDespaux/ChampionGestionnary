@@ -2,8 +2,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, View } from 'react-native';
 
-import { Badge, Button, C, Card, Chip, Field, H2, Muted, Row, Screen, STATUS_COLORS, T } from '@/components/ui';
-import { useBackend, useContest, useParticipants, useScores } from '@/lib/BackendContext';
+import { Badge, Button, C, Card, Chip, Field, H2, Muted, NoAccess, Row, Screen, STATUS_COLORS, T } from '@/components/ui';
+import { useBackend, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { pickParticipantsFile } from '@/lib/importParticipants';
 import { computeResult, fmt } from '@/lib/scoring';
 import { STATUS_LABELS, type Participant, type ParticipantStatus } from '@/lib/types';
@@ -14,8 +14,11 @@ export default function Participants() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const backend = useBackend();
   const contest = useContest(id);
+  const access = useMyAccess(id);
+  const isOrg = access?.role === 'organizer';
   const participants = useParticipants(id);
-  const scores = useScores(id);
+  // L'accueil ne lit jamais les notes (bloqué aussi par les règles Firestore).
+  const scores = useScores(id, undefined, isOrg);
 
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
@@ -42,6 +45,7 @@ export default function Participants() {
     );
   }, [participants, filter, search]);
 
+  if (!isOrg && access?.role !== 'reception') return <NoAccess />;
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
 
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
@@ -107,6 +111,7 @@ export default function Participants() {
 
   return (
     <Screen>
+      {isOrg && (
       <Card>
         <H2>Message pour le speaker</H2>
         <Field
@@ -123,6 +128,7 @@ export default function Participants() {
           onPress={() => backend.updateContest(id, { speakerMessage: message ?? '' })}
         />
       </Card>
+      )}
 
       <Row wrap>
         <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
@@ -177,10 +183,12 @@ export default function Participants() {
               </View>
               <View style={{ alignItems: 'flex-end', gap: 4 }}>
                 <Badge label={STATUS_LABELS[p.status]} color={STATUS_COLORS[p.status]} />
-                <Muted>
-                  Notes {r.received}/{r.expected}
-                  {r.total !== null ? ` · ${fmt(r.total)} pts` : ''}
-                </Muted>
+                {isOrg && (
+                  <Muted>
+                    Juges {r.received}/{r.expected}
+                    {r.total !== null ? ` · ${fmt(r.total)} pts` : ''}
+                  </Muted>
+                )}
               </View>
             </Row>
             <Row wrap>

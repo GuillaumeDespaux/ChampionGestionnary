@@ -1,20 +1,30 @@
 import type { JuryRole, NewContest, Seat } from './types';
 import { newId } from './types';
 
-type Line = [group: string, name: string, max: number];
+type Line = [group: string, name: string, max: number, kind?: 'bool'];
 
 function role(id: string, name: string, lines: Line[]): JuryRole {
-  return { id, name, criteria: lines.map(([group, n, max], i) => ({ id: `${id}-${i + 1}`, group, name: n, max })) };
+  return {
+    id,
+    name,
+    criteria: lines.map(([group, n, max, kind], i) => ({
+      id: `${id}-${i + 1}`,
+      group,
+      name: n,
+      max,
+      kind: kind ?? 'percent',
+    })),
+  };
 }
 
 /** Grille « Concours Pizza » (Résultats Bdx) : 1000 pts = Fab 250 + Pizza 450 + Cuisine 300. */
 export const PIZZA_ROLES: JuryRole[] = [
   role('fab', 'J Fab', [
-    ['Tenue', 'Couvre-chef', 6],
-    ['Tenue', 'Veste', 6],
-    ['Tenue', 'Tablier', 6],
-    ['Tenue', 'Pantalon', 6],
-    ['Tenue', 'Chaussures', 6],
+    ['Tenue', 'Couvre-chef', 6, 'bool'],
+    ['Tenue', 'Veste', 6, 'bool'],
+    ['Tenue', 'Tablier', 6, 'bool'],
+    ['Tenue', 'Pantalon', 6, 'bool'],
+    ['Tenue', 'Chaussures', 6, 'bool'],
     ['Hygiène', 'Lavage de main', 9],
     ['Hygiène', 'Ustensiles propres / Plan de travail', 36],
     ['Fabrication', 'Étalage', 90],

@@ -1,12 +1,79 @@
 rules_version = '2';
-// Prototype : tout appareil connecté (connexion anonyme Firebase) peut lire et écrire les concours.
-// À durcir avant un vrai événement (rôles régie / juge / speaker, code d'accès par concours).
+// Accès par code : chaque appareil (compte anonyme Firebase) s'enregistre dans contests/{id}/members/{uid}
+// avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
+//   organizer : tout
+//   reception : participants (lecture + écriture), aucune note
+//   judge     : participants (lecture), uniquement SES notes (sa table + son siège)
+//   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
+//   public    : concours + participants (lecture), aucune note
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /contests/{contestId} {
-      allow read, write: if request.auth != null;
-      match /{sub=**} {
-        allow read, write: if request.auth != null;
+
+    function signedIn() { return request.auth != null; }
+    function memberPath(cid) { return /databases/$(database)/documents/contests/$(cid)/members/$(request.auth.uid); }
+    function isMember(cid) { return signedIn() && exists(memberPath(cid)); }
+    function me(cid) { return get(memberPath(cid)).data; }
+    function hasRole(cid, roles) { return isMember(cid) && me(cid).role in roles; }
+    function isOrg(cid) { return hasRole(cid, ['organizer']); }
+    // Version « après écriture », pour les lots atomiques (création du concours + accès + codes).
+    function isOrgAfter(cid) {
+      return signedIn() && existsAfter(memberPath(cid)) && getAfter(memberPath(cid)).data.role == 'organizer';
+    }
+
+    // Codes : on peut lire UN code dont on connaît la valeur, jamais la liste.
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if isOrgAfter(request.resource.data.contestId) && request.resource.data.code == code;
+      allow delete: if isOrg(resource.data.contestId);
+    }
+
+    match /contests/{cid} {
+      allow get: if isMember(cid);
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isOrg(cid);
+
+      match /members/{uid} {
+        allow read: if isOrg(cid) || (signedIn() && request.auth.uid == uid);
+        // Un appareil ne peut s'inscrire que lui-même, avec un code existant qui correspond exactement
+        // au rôle/siège demandé, ou comme organisateur s'il vient de créer le concours.
+        allow create, update: if signedIn() && request.auth.uid == uid && (
+          (request.resource.data.role == 'organizer'
+            && getAfter(/databases/$(database)/documents/contests/$(cid)).data.ownerUid == uid)
+          || (
+            existsAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code))
+            && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.contestId == cid
+            && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.role == request.resource.data.role
+            && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.tableId == request.resource.data.tableId
+            && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.seatId == request.resource.data.seatId
+          )
+        );
+        allow delete: if isOrg(cid) || (signedIn() && request.auth.uid == uid);
+      }
+
+      match /codes/{code} {
+        allow read: if isOrg(cid);
+        allow create, update: if isOrgAfter(cid);
+        allow delete: if isOrg(cid);
+      }
+
+      match /participants/{pid} {
+        allow read: if isMember(cid);
+        allow write: if hasRole(cid, ['organizer', 'reception']);
+      }
+
+      match /scores/{sid} {
+        allow read: if isOrg(cid)
+          || (hasRole(cid, ['judge'])
+              && resource.data.tableId == me(cid).tableId
+              && resource.data.seatId == me(cid).seatId);
+        allow create, update: if isOrg(cid)
+          || (hasRole(cid, ['judge'])
+              && request.resource.data.tableId == me(cid).tableId
+              && request.resource.data.seatId == me(cid).seatId
+              && sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId);
+        allow delete: if isOrg(cid);
       }
     }
   }

@@ -5,6 +5,7 @@
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.4",
+    "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-document-picker": "~58.0.5",
     "expo-file-system": "~58.0.18",
@@ -16,8 +17,10 @@
     "react": "19.3.0",
     "react-dom": "^19.3.0",
     "react-native": "0.88.2",
+    "react-native-qrcode-svg": "^6.3.59",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
+    "react-native-svg": "^15.16.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -29,7 +32,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:rules": "cd tests && npm install --no-audit --no-fund && npm test"
   },
   "private": true
 }

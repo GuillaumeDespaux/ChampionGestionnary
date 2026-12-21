@@ -3,9 +3,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { C } from '@/components/ui';
-import { useContest, useParticipants, useScores } from '@/lib/BackendContext';
-import { fmt, maxTotal, ranking } from '@/lib/scoring';
+import { C, NoAccess } from '@/components/ui';
+import { useContest, useMyAccess, useParticipants } from '@/lib/BackendContext';
+import { fmt, maxTotal } from '@/lib/scoring';
 import type { Participant } from '@/lib/types';
 
 /**
@@ -19,14 +19,12 @@ export default function Speaker() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const contest = useContest(id);
   const participants = useParticipants(id);
-  const scores = useScores(id);
+  const access = useMyAccess(id);
   const { width } = useWindowDimensions();
   const wide = width > 800;
 
-  const top = useMemo(
-    () => (contest ? ranking(contest, participants, scores).filter((r) => r.complete).slice(0, 10) : []),
-    [contest, participants, scores],
-  );
+  // Le speaker ne lit jamais les notes : seulement le classement figé publié par la régie.
+  const top = contest?.publishedResults ?? [];
   const lastDone = useMemo(
     () =>
       participants
@@ -36,6 +34,7 @@ export default function Speaker() {
     [participants],
   );
 
+  if (access?.role !== 'organizer' && access?.role !== 'speaker') return <NoAccess />;
   if (!contest) return <View style={st.root} />;
 
   const max = maxTotal(contest);
@@ -64,7 +63,7 @@ export default function Speaker() {
           const onStage = participants.find((p) => p.status === 'ongoing' && p.tableId === t.id);
           const next = nextFor(t.id);
           return (
-            <View key={t.id} style={[st.panel, { alignSelf: 'stretch' }, wide && { flex: 1, minWidth: 360 }]}>
+            <View key={t.id} style={[st.panel, wide && { flex: 1, minWidth: 360 }]}>
               <Text style={st.panelLabel}>{t.name.toUpperCase()} · EN PISTE</Text>
               {onStage ? (
                 <>
@@ -85,8 +84,8 @@ export default function Speaker() {
         })}
       </View>
 
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14, flexWrap: wide ? 'wrap' : 'nowrap' }}>
-        <View style={[st.panel, { alignSelf: 'stretch' }, wide && { flex: 1 }]}>
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
+        <View style={[st.panel, wide && { flex: 1 }]}>
           <Text style={st.panelLabel}>DERNIERS PASSAGES</Text>
           {lastDone.length === 0 && <Text style={st.sub}>—</Text>}
           {lastDone.map((p) => (
@@ -100,13 +99,13 @@ export default function Speaker() {
         </View>
 
         {contest.resultsPublished && (
-          <View style={[st.panel, { alignSelf: 'stretch' }, wide && { flex: 1 }]}>
+          <View style={[st.panel, wide && { flex: 1 }]}>
             <Text style={st.panelLabel}>RÉSULTATS</Text>
             {top.length === 0 && <Text style={st.sub}>—</Text>}
             {top.map((r) => (
-              <View key={r.participant.id} style={st.row}>
+              <View key={`${r.rank}-${r.bib}`} style={st.row}>
                 <Text style={st.rowName}>
-                  {r.rank}. {r.participant.name}
+                  {r.rank}. {r.name}
                 </Text>
                 <Text style={st.rowScore}>
                   {fmt(r.total)} / {max}
@@ -127,7 +126,7 @@ const st = StyleSheet.create({
   counts: { color: C.muted, fontSize: 18 },
   message: { backgroundColor: C.live, borderRadius: 14, padding: 16 },
   messageText: { color: '#fff', fontSize: 24, fontWeight: '700' },
-  panel: { backgroundColor: C.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: C.border, gap: 4 },
+  panel: { alignSelf: 'stretch', backgroundColor: C.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: C.border, gap: 4 },
   panelLabel: { color: C.warning, fontSize: 14, fontWeight: '800', letterSpacing: 1.5 },
   bigName: { color: C.text, fontSize: 40, fontWeight: '900' },
   nextName: { color: C.text, fontSize: 26, fontWeight: '700' },

@@ -12,6 +12,8 @@ export interface Criterion {
   name: string;
   /** Points max de ce critère. */
   max: number;
+  /** 'percent' (défaut) : note de 0 à 100. 'bool' : Oui/Non (Oui = 100 %, Non = 0). */
+  kind?: 'percent' | 'bool';
 }
 
 /** Un type de jury (ex. J Fab, J Pizza, J Cuisine) avec sa propre grille. */
@@ -49,7 +51,53 @@ export interface Contest {
   speakerMessage: string;
   /** La régie publie le classement au speaker (après le concours). Par défaut, le speaker ne voit aucune note. */
   resultsPublished?: boolean;
+  /** Classement figé envoyé au speaker quand la régie publie (le speaker ne lit jamais les notes). */
+  publishedResults?: PublishedResult[];
+  /** Compte (anonyme) qui a créé le concours : sert uniquement à créer le premier accès organisateur. */
+  ownerUid?: string;
   createdAt: number;
+}
+
+export interface PublishedResult {
+  rank: number;
+  bib: number;
+  name: string;
+  club: string;
+  category: string;
+  total: number;
+}
+
+/** Rôles d'accès. Chaque personne reçoit un code qui lui donne un seul rôle. */
+export type AccessRole = 'organizer' | 'reception' | 'judge' | 'speaker' | 'public';
+
+export const ROLE_LABELS: Record<AccessRole, string> = {
+  organizer: 'Organisateur',
+  reception: 'Accueil',
+  judge: 'Juge',
+  speaker: 'Speaker',
+  public: 'Affichage public',
+};
+
+/** Code d'accès : stocké dans joinCodes/{code} (lecture d'un code précis seulement) et contests/{id}/codes/{code}. */
+export interface AccessCode {
+  code: string;
+  contestId: string;
+  role: AccessRole;
+  /** Pour un juge : sa table et son siège. */
+  tableId: string | null;
+  seatId: string | null;
+  label: string;
+  createdAt: number;
+}
+
+/** Ce que l'appareil a rejoint (mémorisé sur la tablette). */
+export interface Membership {
+  code: string;
+  contestId: string;
+  role: AccessRole;
+  tableId: string | null;
+  seatId: string | null;
+  label: string;
 }
 
 export type ParticipantStatus = 'registered' | 'arrived' | 'ongoing' | 'done' | 'withdrawn';
@@ -99,6 +147,13 @@ export const CONTEST_STATUS_LABELS: Record<ContestStatus, string> = {
   live: 'En direct',
   finished: 'Terminé',
 };
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Code de 6 caractères sans 0/O/1/I pour éviter les confusions. */
+export function newCode(): string {
+  return Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+}
 
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

@@ -50,7 +50,6 @@ yarn-error.*
 *service-account*.json
 google-services.json
 .env*
+tests/node_modules/
 _to_delete/
-
-# Captures locales
 screenshots/

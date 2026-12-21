@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { Backend } from './backend';
 import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { LocalBackend } from './local';
-import type { Contest, Participant, Score } from './types';
+import type { AccessCode, AccessRole, Contest, Membership, Participant, Score } from './types';
+import type { ScoreFilter } from './backend';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
 
@@ -24,6 +25,10 @@ interface Ctx {
   saveSettings: (s: AppSettings) => Promise<void>;
   /** Message d'erreur de connexion Firebase, s'il y en a. */
   connectionError: string | null;
+  /** Accès (concours + rôle) mémorisés sur cet appareil. */
+  memberships: Membership[];
+  addMembership: (m: Membership) => Promise<void>;
+  removeMembership: (code: string) => Promise<void>;
 }
 
 const BackendCtx = createContext<Ctx | null>(null);
@@ -47,6 +52,23 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const backend = useMemo(() => (settings ? build(settings) : null), [settings]);
+  const [memberships, setMemberships] = useState<Membership[] | null>(null);
+  const membershipKey = settings
+    ? `championnat.memberships.${settings.mode === 'firebase' ? settings.firebase.projectId : 'local'}`
+    : null;
+
+  // Au changement de backend : relire les accès mémorisés et les réactiver côté serveur.
+  useEffect(() => {
+    if (!backend || !membershipKey) return;
+    setMemberships(null);
+    AsyncStorage.getItem(membershipKey)
+      .then((raw) => (raw ? (JSON.parse(raw) as Membership[]) : []))
+      .catch(() => [] as Membership[])
+      .then((list) => {
+        backend.setMemberships(list);
+        setMemberships(list);
+      });
+  }, [backend, membershipKey]);
 
   useEffect(() => {
     setConnectionError(null);
@@ -56,7 +78,14 @@ export function BackendProvider({ children }: { children: ReactNode }) {
     return () => backend?.dispose();
   }, [backend]);
 
-  if (!settings || !backend) return null;
+  if (!settings || !backend || !memberships || !membershipKey) return null;
+
+  const persist = async (list: Membership[]) => {
+    setMemberships(list);
+    await AsyncStorage.setItem(membershipKey, JSON.stringify(list));
+  };
+  const addMembership = (m: Membership) => persist([m, ...memberships.filter((x) => x.code !== m.code)]);
+  const removeMembership = (code: string) => persist(memberships.filter((x) => x.code !== code));
 
   const saveSettings = async (s: AppSettings) => {
     await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
@@ -64,7 +93,8 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <BackendCtx.Provider value={{ backend, settings, saveSettings, connectionError }}>
+    <BackendCtx.Provider
+      value={{ backend, settings, saveSettings, connectionError, memberships, addMembership, removeMembership }}>
       {children}
     </BackendCtx.Provider>
   );
@@ -78,13 +108,6 @@ export function useBackendCtx(): Ctx {
 
 export function useBackend(): Backend {
   return useBackendCtx().backend;
-}
-
-export function useContests(): Contest[] | undefined {
-  const backend = useBackend();
-  const [v, setV] = useState<Contest[]>();
-  useEffect(() => backend.watchContests(setV), [backend]);
-  return v;
 }
 
 /** undefined = chargement, null = introuvable. */
@@ -102,11 +125,37 @@ export function useParticipants(contestId: string): Participant[] {
   return v;
 }
 
-export function useScores(contestId: string): Score[] {
+/** enabled=false : ne pas lire les notes du tout (accueil, speaker…). */
+export function useScores(contestId: string, filter?: ScoreFilter | null, enabled = true): Score[] {
   const backend = useBackend();
   const [v, setV] = useState<Score[]>([]);
-  useEffect(() => backend.watchScores(contestId, setV), [backend, contestId]);
+  const tableId = filter?.tableId;
+  const seatId = filter?.seatId;
+  useEffect(() => {
+    if (!enabled || filter === null) return;
+    return backend.watchScores(contestId, setV, tableId && seatId ? { tableId, seatId } : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, contestId, tableId, seatId, enabled]);
   return v;
+}
+
+export function useCodes(contestId: string, enabled = true): AccessCode[] {
+  const backend = useBackend();
+  const [v, setV] = useState<AccessCode[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.watchCodes(contestId, setV);
+  }, [backend, contestId, enabled]);
+  return v;
+}
+
+/** Mon accès à ce concours sur cet appareil (le plus fort s'il y en a plusieurs). */
+export function useMyAccess(contestId: string): Membership | null {
+  const { memberships } = useBackendCtx();
+  const order: AccessRole[] = ['organizer', 'reception', 'judge', 'speaker', 'public'];
+  const mine = memberships.filter((m) => m.contestId === contestId);
+  mine.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role));
+  return mine[0] ?? null;
 }
 
 /** Nombre d'écritures pas encore confirmées par le serveur (0 = tout est envoyé). */

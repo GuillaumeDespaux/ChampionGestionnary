@@ -2,8 +2,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { TextInput, useWindowDimensions, View } from 'react-native';
 
-import { Badge, Button, C, Card, Chip, H1, H2, Muted, Row, Screen, T } from '@/components/ui';
-import { useBackend, useContest, useDevicePref, useParticipants, useScores } from '@/lib/BackendContext';
+import { Badge, Button, C, Card, Chip, H1, H2, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { pointsFor } from '@/lib/scoring';
 import { scoreId, type Criterion } from '@/lib/types';
 
@@ -17,9 +17,19 @@ export default function Judge() {
   const backend = useBackend();
   const contest = useContest(id);
   const participants = useParticipants(id);
-  const scores = useScores(id);
   const { width } = useWindowDimensions();
-  const [seat, setSeat] = useDevicePref<MySeat | null>(`judge2.${id}`, null);
+  const access = useMyAccess(id);
+  const isOrg = access?.role === 'organizer';
+  // Le juge est lié à son siège par son code. L'organisateur peut choisir un siège (test, remplacement).
+  const [orgSeat, setSeat] = useDevicePref<MySeat | null>(`judge2.${id}`, null);
+  const seat: MySeat | null =
+    access?.role === 'judge' && access.tableId && access.seatId
+      ? { tableId: access.tableId, seatId: access.seatId }
+      : isOrg
+        ? orgSeat
+        : null;
+  // Un juge ne lit que ses propres notes (requête filtrée, imposée par les règles Firestore).
+  const scores = useScores(id, seat, !!seat);
   const [selected, setSelected] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
   const [sending, setSending] = useState(false);
@@ -28,6 +38,7 @@ export default function Judge() {
   const seatDef = contest?.seats.find((s) => s.id === seat?.seatId);
   const role = contest?.roles.find((r) => r.id === seatDef?.roleId);
 
+  // Le juge ne voit que des notes sur 100 : la conversion en points (pointsFor) reste interne.
   // À noter : en piste sur ma table, puis terminés que je n'ai pas encore notés.
   const queue = useMemo(() => {
     if (!seat) return [];
@@ -38,14 +49,16 @@ export default function Judge() {
 
   const current = participants.find((p) => p.id === selected) ?? queue[0] ?? null;
   const myScore = current && seat ? scores.find((s) => s.id === scoreId(current.id, seat.tableId, seat.seatId)) : undefined;
-  const tableScores = current && seat ? scores.filter((s) => s.participantId === current.id && s.tableId === seat.tableId) : [];
 
   useEffect(() => {
     setValues(myScore?.values ?? {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, myScore?.submittedAt]);
 
+  if (!isOrg && access?.role !== 'judge') return <NoAccess />;
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!isOrg && (!table || !seatDef || !role))
+    return <Screen><Muted>Ce siège n'existe plus. Demande un nouveau code à l'organisateur.</Muted></Screen>;
 
   if (!seat || !table || !seatDef || !role) {
     return (
@@ -107,7 +120,7 @@ export default function Judge() {
         <T style={{ fontWeight: '700', flexShrink: 1 }}>
           {table.name} · {role.name} · {table.judges[seat.seatId]}
         </T>
-        <Button title="Changer" variant="ghost" onPress={() => setSeat(null)} />
+        {isOrg && <Button title="Changer" variant="ghost" onPress={() => setSeat(null)} />}
       </Row>
 
       {queue.length > 1 && (
@@ -138,10 +151,7 @@ export default function Judge() {
                 color={current.status === 'ongoing' ? C.warning : C.success}
               />
             </Row>
-            <Muted>
-              Juges de la table ayant validé : {tableScores.length}/{contest.seats.length}
-              {myScore ? ' · Vous avez déjà noté : vous pouvez corriger' : ''}
-            </Muted>
+            {myScore && <Muted>Vous avez déjà noté ce candidat : vous pouvez corriger.</Muted>}
           </Card>
 
           {groups.map((g) => (
@@ -153,34 +163,53 @@ export default function Judge() {
                   .map((c) => (
                     <View key={c.id} style={[{ gap: 6, paddingVertical: 4 }, { width: wide ? '48%' : '100%' }]}>
                       <T>{c.name}</T>
+                      {c.kind === 'bool' ? (
+                        <Row>
+                          <Button
+                            title="Oui"
+                            big
+                            variant={values[c.id] === 100 ? 'success' : 'secondary'}
+                            style={{ flex: 1 }}
+                            onPress={() => setPct(c, 100)}
+                          />
+                          <Button
+                            title="Non"
+                            big
+                            variant={values[c.id] === 0 ? 'danger' : 'secondary'}
+                            style={{ flex: 1 }}
+                            onPress={() => setPct(c, 0)}
+                          />
+                        </Row>
+                      ) : (
                       <Row>
-                        <Button title="−5" variant="secondary" onPress={() => setPct(c, (values[c.id] ?? 0) - 5)} />
-                        <TextInput
-                          value={values[c.id] === undefined ? '' : String(values[c.id])}
-                          onChangeText={(v) => {
-                            const n = Number(v.replace(',', '.'));
-                            if (v === '') setValues(({ [c.id]: _drop, ...rest }) => rest);
-                            else if (!Number.isNaN(n)) setPct(c, n);
-                          }}
-                          keyboardType="number-pad"
-                          placeholder="/100"
-                          placeholderTextColor={C.muted}
-                          style={{
-                            flex: 1,
-                            minWidth: 80,
-                            textAlign: 'center',
-                            fontSize: 26,
-                            fontWeight: '800',
-                            color: C.text,
-                            backgroundColor: C.bg,
-                            borderRadius: 10,
-                            borderWidth: 1,
-                            borderColor: C.border,
-                            paddingVertical: 8,
-                          }}
-                        />
-                        <Button title="+5" onPress={() => setPct(c, (values[c.id] ?? 0) + 5)} />
-                      </Row>
+                          <Button title="−5" variant="secondary" onPress={() => setPct(c, (values[c.id] ?? 0) - 5)} />
+                          <TextInput
+                            value={values[c.id] === undefined ? '' : String(values[c.id])}
+                            onChangeText={(v) => {
+                              const n = Number(v.replace(',', '.'));
+                              if (v === '') setValues(({ [c.id]: _drop, ...rest }) => rest);
+                              else if (!Number.isNaN(n)) setPct(c, n);
+                            }}
+                            keyboardType="number-pad"
+                            placeholder="/100"
+                            placeholderTextColor={C.muted}
+                            style={{
+                              flex: 1,
+                              minWidth: 80,
+                              textAlign: 'center',
+                              fontSize: 26,
+                              fontWeight: '800',
+                              color: C.text,
+                              backgroundColor: C.bg,
+                              borderRadius: 10,
+                              borderWidth: 1,
+                              borderColor: C.border,
+                              paddingVertical: 8,
+                            }}
+                          />
+                          <Button title="+5" onPress={() => setPct(c, (values[c.id] ?? 0) + 5)} />
+                        </Row>
+                      )}
                     </View>
                   ))}
               </View>
@@ -188,6 +217,7 @@ export default function Judge() {
           ))}
 
           <Card>
+
             <Button
               big
               variant="success"
@@ -195,7 +225,7 @@ export default function Judge() {
               disabled={!allFilled || sending}
               onPress={submit}
             />
-            {!allFilled && <Muted>Notez tous les critères (sur 100) pour valider.</Muted>}
+            {!allFilled && <Muted>Notez tous les critères (sur 100 ou Oui / Non) pour valider.</Muted>}
           </Card>
         </>
       )}

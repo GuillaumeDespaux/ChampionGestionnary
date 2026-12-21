@@ -3,8 +3,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { C } from '@/components/ui';
-import { useContest, useParticipants } from '@/lib/BackendContext';
+import { C, NoAccess } from '@/components/ui';
+import { useContest, useMyAccess, useParticipants } from '@/lib/BackendContext';
 
 const DEFAULT_SLOT_MIN = 15;
 
@@ -17,12 +17,14 @@ export default function PublicScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const contest = useContest(id);
   const participants = useParticipants(id);
+  const access = useMyAccess(id);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
 
+  if (!access) return <NoAccess />;
   if (!contest) return <View style={st.root} />;
 
   // Durée moyenne d'un passage, mesurée sur les passages terminés (sinon 15 min par défaut).

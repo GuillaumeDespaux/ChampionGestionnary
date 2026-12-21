@@ -5,21 +5,24 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   initializeFirestore,
   onSnapshot,
-  orderBy,
   query,
   setDoc,
   updateDoc,
-  type DocumentData,
+  where,
   writeBatch,
+  type DocumentData,
   type Firestore,
+  type Query,
+  DocumentReference,
 } from 'firebase/firestore';
 
-import type { Backend } from './backend';
-import { sortParticipants } from './backend';
-import type { Contest, NewContest, NewParticipant, Participant, Score } from './types';
+import type { Backend, ScoreFilter, Unsubscribe } from './backend';
+import { membershipFromCode, sortParticipants } from './backend';
+import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Score } from './types';
 import { newId } from './types';
 
 export interface FirebaseSettings {
@@ -29,13 +32,17 @@ export interface FirebaseSettings {
   authDomain?: string;
 }
 
-/** Une écriture en attente, gardée sur la tablette jusqu'à confirmation du serveur. */
-interface PendingOp {
-  id: string;
+interface WriteOp {
   kind: 'set' | 'update' | 'delete';
-  /** Chemin du document, ex. ['contests', 'abc', 'scores', 'p1_t1_1']. */
+  /** Chemin du document, ex. ['contests', 'abc', 'scores', 'p1_t1_s1']. */
   path: string[];
   data?: DocumentData;
+}
+
+/** Une écriture (ou un lot atomique) en attente, gardée sur la tablette jusqu'à confirmation du serveur. */
+interface PendingOp {
+  id: string;
+  ops: WriteOp[];
   at: number;
 }
 
@@ -44,17 +51,24 @@ const FATAL_CODES = new Set(['not-found', 'permission-denied', 'invalid-argument
 
 /**
  * Firestore :
+ *   joinCodes/{code}                         code d'accès (lisible un par un, jamais listable)
  *   contests/{contestId}
- *   contests/{contestId}/participants/{participantId}
- *   contests/{contestId}/scores/{participantId_tableId_slot}
- * onSnapshot pousse chaque modification à tous les appareils connectés en < 1 s.
+ *   contests/{contestId}/members/{uid}       rôle de chaque appareil connecté (vérifié par les règles)
+ *   contests/{contestId}/codes/{code}        copie des codes, visible par l'organisateur
+ *   contests/{contestId}/participants/{id}
+ *   contests/{contestId}/scores/{participantId_tableId_seatId}
+ * Les droits de chaque rôle sont imposés par firestore.rules, pas seulement par l'écran.
  */
 export class FirebaseBackend implements Backend {
   readonly kind = 'firebase' as const;
   private app: FirebaseApp;
   private db: Firestore;
-  /** Résolu quand la connexion anonyme est faite (ou a échoué : on tente quand même). */
+  private uid: string | null = null;
+  /** Résolu quand la connexion anonyme est faite : null si OK, sinon le message d'erreur. */
   readonly authReady: Promise<string | null>;
+  /** Résolu quand les accès mémorisés ont été réenregistrés pour ce compte anonyme. */
+  private membersReady: Promise<void>;
+  private resolveMembers!: () => void;
 
   /*
    * File d'attente hors ligne (« outbox »).
@@ -82,21 +96,60 @@ export class FirebaseBackend implements Backend {
     // Le long-polling auto-détecté rend Firestore fiable sur React Native et sur les Wi-Fi de salle.
     this.db = initializeFirestore(this.app, { experimentalAutoDetectLongPolling: true });
     this.authReady = signInAnonymously(getAuth(this.app))
-      .then(() => null)
+      .then((cred) => {
+        this.uid = cred.user.uid;
+        return null;
+      })
       .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+    this.membersReady = new Promise((r) => (this.resolveMembers = r));
 
-    this.outboxKey = `championnat.outbox.${settings.projectId}`;
+    this.outboxKey = `championnat.outbox.v2.${settings.projectId}`;
     this.outboxReady = AsyncStorage.getItem(this.outboxKey)
       .then((raw) => {
         this.outbox = raw ? JSON.parse(raw) : [];
       })
       .catch(() => undefined);
     // Au démarrage : renvoyer dans l'ordre ce qui n'avait pas été confirmé avant l'arrêt de l'app.
-    Promise.all([this.outboxReady, this.authReady]).then(() => {
+    Promise.all([this.outboxReady, this.membersReady]).then(() => {
       this.emitPending();
       this.outbox.forEach((op) => this.send(op));
     });
   }
+
+  // ---------- Accès ----------
+
+  private memberDoc(m: Membership) {
+    return { role: m.role, code: m.code, tableId: m.tableId, seatId: m.seatId, joinedAt: Date.now() };
+  }
+
+  /**
+   * Le compte anonyme change à chaque lancement : on réenregistre chaque accès mémorisé
+   * (contests/{id}/members/{uid}). Les règles vérifient que le code existe et correspond au rôle.
+   */
+  setMemberships(list: Membership[]) {
+    this.authReady
+      .then(() =>
+        Promise.all(
+          list.map((m) =>
+            setDoc(doc(this.db, 'contests', m.contestId, 'members', this.uid!), this.memberDoc(m)).catch((e) =>
+              console.warn('Accès refusé', m.code, e),
+            ),
+          ),
+        ),
+      )
+      .finally(() => this.resolveMembers());
+  }
+
+  async join(code: string) {
+    await this.authReady;
+    const snap = await getDoc(doc(this.db, 'joinCodes', code.toUpperCase()));
+    if (!snap.exists()) return null;
+    const m = membershipFromCode(snap.data() as AccessCode);
+    await setDoc(doc(this.db, 'contests', m.contestId, 'members', this.uid!), this.memberDoc(m));
+    return m;
+  }
+
+  // ---------- File d'attente ----------
 
   private emitPending() {
     this.pendingListeners.forEach((l) => l(this.outbox.length));
@@ -107,23 +160,37 @@ export class FirebaseBackend implements Backend {
   }
 
   /** Enregistre l'écriture sur l'appareil puis l'envoie. Rend la main tout de suite, même hors ligne. */
-  private async write(kind: PendingOp['kind'], path: string[], data?: DocumentData) {
+  private async write(ops: WriteOp[]) {
     await this.outboxReady;
-    const op: PendingOp = { id: newId(), kind, path, data, at: Date.now() };
+    const op: PendingOp = { id: newId(), ops, at: Date.now() };
     this.outbox.push(op);
     await this.persistOutbox();
     this.emitPending();
     this.send(op);
   }
 
+  private ref(path: string[]): DocumentReference {
+    return doc(this.db, path[0], ...path.slice(1));
+  }
+
   /** La promesse Firestore ne se résout qu'à la confirmation du serveur : alors seulement on efface. */
   private async send(op: PendingOp) {
-    await this.authReady; // évite un refus des règles si la connexion anonyme n'est pas encore faite
-    const ref = doc(this.db, op.path[0], ...op.path.slice(1));
+    await this.membersReady; // sinon les règles refuseraient l'écriture
     try {
-      if (op.kind === 'set') await setDoc(ref, op.data!);
-      else if (op.kind === 'update') await updateDoc(ref, op.data!);
-      else await deleteDoc(ref);
+      if (op.ops.length === 1) {
+        const w = op.ops[0];
+        if (w.kind === 'set') await setDoc(this.ref(w.path), w.data!);
+        else if (w.kind === 'update') await updateDoc(this.ref(w.path), w.data!);
+        else await deleteDoc(this.ref(w.path));
+      } else {
+        const batch = writeBatch(this.db);
+        for (const w of op.ops) {
+          if (w.kind === 'set') batch.set(this.ref(w.path), w.data!);
+          else if (w.kind === 'update') batch.update(this.ref(w.path), w.data!);
+          else batch.delete(this.ref(w.path));
+        }
+        await batch.commit();
+      }
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       if (!FATAL_CODES.has(code)) return; // erreur réseau : on garde, ça repartira
@@ -143,90 +210,127 @@ export class FirebaseBackend implements Backend {
     };
   }
 
-  private contestRef(id: string) {
-    return doc(this.db, 'contests', id);
-  }
+  // ---------- Lectures en direct ----------
 
-  private sub(contestId: string, name: 'participants' | 'scores') {
-    return collection(this.db, 'contests', contestId, name);
-  }
-
-  watchContests(cb: (c: Contest[]) => void) {
-    return onSnapshot(
-      query(collection(this.db, 'contests'), orderBy('createdAt', 'desc')),
-      (snap) => cb(snap.docs.map((d) => d.data() as Contest)),
-      (err) => console.warn('watchContests', err),
-    );
+  /** Attend que les accès soient en place, puis écoute ; réessaie si les règles refusent encore. */
+  private listen<T>(target: DocumentReference | Query, map: (snap: any) => T, cb: (v: T) => void): Unsubscribe {
+    let unsub: Unsubscribe | null = null;
+    let stopped = false;
+    let tries = 0;
+    const start = () => {
+      if (stopped) return;
+      const onError = (err: { code?: string }) => {
+        console.warn('listen', err);
+        if (err.code === 'permission-denied' && tries++ < 5) setTimeout(start, 2000 * tries);
+      };
+      unsub =
+        target instanceof DocumentReference
+          ? onSnapshot(target, (s) => cb(map(s)), onError)
+          : onSnapshot(target, (s) => cb(map(s)), onError);
+    };
+    this.membersReady.then(start);
+    return () => {
+      stopped = true;
+      unsub?.();
+    };
   }
 
   watchContest(id: string, cb: (c: Contest | null) => void) {
-    return onSnapshot(
-      this.contestRef(id),
-      (snap) => cb(snap.exists() ? (snap.data() as Contest) : null),
-      (err) => console.warn('watchContest', err),
-    );
+    return this.listen(doc(this.db, 'contests', id), (s) => (s.exists() ? (s.data() as Contest) : null), cb);
   }
 
   watchParticipants(contestId: string, cb: (p: Participant[]) => void) {
-    return onSnapshot(
-      this.sub(contestId, 'participants'),
-      (snap) => cb(sortParticipants(snap.docs.map((d) => d.data() as Participant))),
-      (err) => console.warn('watchParticipants', err),
+    return this.listen(
+      collection(this.db, 'contests', contestId, 'participants'),
+      (s) => sortParticipants(s.docs.map((d: { data: () => Participant }) => d.data())),
+      cb,
     );
   }
 
-  watchScores(contestId: string, cb: (s: Score[]) => void) {
-    return onSnapshot(
-      this.sub(contestId, 'scores'),
-      (snap) => cb(snap.docs.map((d) => d.data() as Score)),
-      (err) => console.warn('watchScores', err),
+  watchScores(contestId: string, cb: (s: Score[]) => void, filter?: ScoreFilter) {
+    const col = collection(this.db, 'contests', contestId, 'scores');
+    const q = filter ? query(col, where('tableId', '==', filter.tableId), where('seatId', '==', filter.seatId)) : col;
+    return this.listen(q, (s) => s.docs.map((d: { data: () => Score }) => d.data()), cb);
+  }
+
+  watchCodes(contestId: string, cb: (c: AccessCode[]) => void) {
+    return this.listen(
+      collection(this.db, 'contests', contestId, 'codes'),
+      (s) => s.docs.map((d: { data: () => AccessCode }) => d.data()),
+      cb,
     );
   }
 
-  async createContest(data: NewContest) {
+  // ---------- Écritures ----------
+
+  private codeOps(codes: AccessCode[]): WriteOp[] {
+    return codes.flatMap((c) => [
+      { kind: 'set' as const, path: ['joinCodes', c.code], data: c },
+      { kind: 'set' as const, path: ['contests', c.contestId, 'codes', c.code], data: c },
+    ]);
+  }
+
+  async createContest(data: NewContest, makeCodes: (contestId: string) => AccessCode[]) {
+    const err = await this.authReady;
+    if (err) throw new Error(`Connexion Firebase impossible : ${err}`);
     const id = newId();
-    await this.write('set', ['contests', id], { ...data, id, createdAt: Date.now() });
-    return id;
+    const codes = makeCodes(id);
+    const m = membershipFromCode(codes.find((c) => c.role === 'organizer')!);
+    // Lot atomique : concours + accès organisateur de cet appareil + codes.
+    await this.write([
+      { kind: 'set', path: ['contests', id], data: { ...data, id, ownerUid: this.uid, createdAt: Date.now() } },
+      { kind: 'set', path: ['contests', id, 'members', this.uid!], data: this.memberDoc(m) },
+      ...this.codeOps(codes),
+    ]);
+    return m;
   }
 
   async updateContest(id: string, patch: Partial<Contest>) {
-    await this.write('update', ['contests', id], patch);
+    await this.write([{ kind: 'update', path: ['contests', id], data: patch }]);
   }
 
   async deleteContest(id: string) {
+    await this.membersReady;
     const batch = writeBatch(this.db);
-    for (const name of ['participants', 'scores'] as const) {
-      const snap = await getDocs(this.sub(id, name));
-      snap.docs.forEach((d) => batch.delete(d.ref));
+    for (const name of ['participants', 'scores', 'codes'] as const) {
+      const snap = await getDocs(collection(this.db, 'contests', id, name));
+      snap.docs.forEach((d) => {
+        batch.delete(d.ref);
+        if (name === 'codes') batch.delete(doc(this.db, 'joinCodes', d.id));
+      });
     }
-    batch.delete(this.contestRef(id));
+    batch.delete(doc(this.db, 'contests', id));
     await batch.commit();
+  }
+
+  async addCodes(_contestId: string, codes: AccessCode[]) {
+    await this.write(this.codeOps(codes));
+  }
+
+  async deleteCode(contestId: string, code: string) {
+    await this.write([
+      { kind: 'delete', path: ['joinCodes', code] },
+      { kind: 'delete', path: ['contests', contestId, 'codes', code] },
+    ]);
   }
 
   async addParticipant(contestId: string, data: NewParticipant) {
     const id = newId();
-    const p: Participant = {
-      ...data,
-      id,
-      status: 'registered',
-      arrivedAt: null,
-      startedAt: null,
-      endedAt: null,
-    };
-    await this.write('set', ['contests', contestId, 'participants', id], p);
+    const p: Participant = { ...data, id, status: 'registered', arrivedAt: null, startedAt: null, endedAt: null };
+    await this.write([{ kind: 'set', path: ['contests', contestId, 'participants', id], data: p }]);
     return id;
   }
 
   async updateParticipant(contestId: string, id: string, patch: Partial<Participant>) {
-    await this.write('update', ['contests', contestId, 'participants', id], patch);
+    await this.write([{ kind: 'update', path: ['contests', contestId, 'participants', id], data: patch }]);
   }
 
   async deleteParticipant(contestId: string, id: string) {
-    await this.write('delete', ['contests', contestId, 'participants', id]);
+    await this.write([{ kind: 'delete', path: ['contests', contestId, 'participants', id] }]);
   }
 
   async submitScore(contestId: string, score: Score) {
-    await this.write('set', ['contests', contestId, 'scores', score.id], score);
+    await this.write([{ kind: 'set', path: ['contests', contestId, 'scores', score.id], data: score }]);
   }
 
   dispose() {

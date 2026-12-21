@@ -2,8 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Button, C, Card, Chip, Field, H2, Muted, Row, Screen, T } from '@/components/ui';
-import { useBackend, useContest } from '@/lib/BackendContext';
+import { Button, C, Card, Chip, Field, H2, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
 import { fmt, roleMax } from '@/lib/scoring';
 import { newId, type Contest, type Criterion, type JuryRole, type JuryTable } from '@/lib/types';
 
@@ -19,6 +19,8 @@ export default function Setup() {
     if (contest && !draft) setDraft(contest);
   }, [contest, draft]);
 
+  const access = useMyAccess(id);
+  if (access?.role !== 'organizer') return <NoAccess />;
   if (!draft) return <Screen><Muted>Chargement…</Muted></Screen>;
 
   const setRole = (rid: string, patch: Partial<JuryRole>) =>
@@ -60,7 +62,8 @@ export default function Setup() {
       <Card>
         <H2>Grille de notation · {fmt(total)} pts au total</H2>
         <Muted>
-          Chaque juge note chaque critère sur 100 (%). L'app convertit en points : 80 % d'un critère à 30 pts = 24 pts.
+          Chaque critère se note sur 100, ou en Oui / Non (Oui = tous les points, Non = 0). Touche « Sur 100 » pour
+          basculer. L'app convertit en points : 80 % d'un critère à 30 pts = 24 pts. Le juge ne voit jamais les points.
           Si plusieurs juges ont le même type, on fait la moyenne entre eux, puis on additionne les types.
         </Muted>
         {draft.roles.map((role) => {
@@ -96,6 +99,11 @@ export default function Setup() {
                           onChangeText={(v) => setCrit(role, c.id, { max: Number(v.replace(',', '.')) || 0 })}
                         />
                       </View>
+                      <Chip
+                        label={c.kind === 'bool' ? 'Oui / Non' : 'Sur 100'}
+                        active={c.kind === 'bool'}
+                        onPress={() => setCrit(role, c.id, { kind: c.kind === 'bool' ? 'percent' : 'bool' })}
+                      />
                       <Button
                         title="✕"
                         variant="danger"
@@ -110,7 +118,10 @@ export default function Setup() {
                       variant="secondary"
                       onPress={() =>
                         setRole(role.id, {
-                          criteria: [...role.criteria, { id: newId(), group: role.criteria.at(-1)?.group ?? '', name: '', max: 10 }],
+                          criteria: [
+                            ...role.criteria,
+                            { id: newId(), group: role.criteria.at(-1)?.group ?? '', name: '', max: 10, kind: 'percent' },
+                          ],
                         })
                       }
                     />
@@ -144,7 +155,10 @@ export default function Setup() {
 
       <Card>
         <H2>Composition d'une table ({draft.seats.length} juges)</H2>
-        <Muted>Toutes les tables ont la même composition. Choisis le type de chaque siège.</Muted>
+        <Muted>
+          Toutes les tables ont la même composition. Choisis le type de chaque siège. Après un ajout de siège ou de table,
+          crée les nouveaux codes dans « Codes d'accès ».
+        </Muted>
         {draft.seats.map((seat, i) => (
           <Row key={seat.id} wrap>
             <T style={{ width: 80 }}>Siège {i + 1}</T>

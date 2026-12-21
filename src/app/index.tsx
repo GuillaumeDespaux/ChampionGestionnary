@@ -1,29 +1,44 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { Alert, Pressable } from 'react-native';
 
 import { Badge, Button, C, Card, Chip, Field, H1, H2, Muted, Row, Screen, T } from '@/components/ui';
-import { useBackend, useBackendCtx, useContests } from '@/lib/BackendContext';
+import { expectedCodes, homeRoute } from '@/lib/access';
+import { useJoin } from '@/lib/useJoin';
+import { useBackend, useBackendCtx, useContest } from '@/lib/BackendContext';
 import { buildContest, PRESETS, type PresetId } from '@/lib/presets';
-import { CONTEST_STATUS_LABELS } from '@/lib/types';
+import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type Membership } from '@/lib/types';
 
 export default function Home() {
   const backend = useBackend();
-  const { settings, connectionError } = useBackendCtx();
-  const contests = useContests();
+  const { settings, connectionError, memberships, addMembership } = useBackendCtx();
+  const [code, setCode] = useState('');
+  const { join: joinWith, joining } = useJoin();
+  const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [discipline, setDiscipline] = useState('');
   const [tables, setTables] = useState(1);
   const [preset, setPreset] = useState<PresetId>('pizza');
   const [busy, setBusy] = useState(false);
 
+  const join = async () => {
+    if (await joinWith(code)) setCode('');
+  };
+
   const create = async () => {
     setBusy(true);
     try {
-      const id = await backend.createContest(buildContest(name.trim(), discipline.trim(), preset, tables));
+      const data = buildContest(name.trim(), discipline.trim(), preset, tables);
+      const m = await backend.createContest(data, (id) =>
+        expectedCodes({ ...data, id }).map((c) => ({ ...c, code: newCode(), createdAt: Date.now() })),
+      );
+      await addMembership(m);
       setName('');
       setDiscipline('');
-      router.push(`/contest/${id}/setup`);
+      setShowCreate(false);
+      router.push(`/contest/${m.contestId}/setup`);
+    } catch (e) {
+      Alert.alert('Création impossible', e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -45,45 +60,89 @@ export default function Home() {
       </Pressable>
 
       <Card>
-        <H2>Nouveau concours</H2>
-        <Field label="Nom du concours" value={name} onChangeText={setName} placeholder="Championnat régional 2027" />
-        <Field label="Discipline / type" value={discipline} onChangeText={setDiscipline} placeholder="Danse, gym, cuisine…" />
-        <Muted>Grille de notation de départ (modifiable ensuite)</Muted>
-        <Row wrap>
-          {(Object.keys(PRESETS) as PresetId[]).map((k) => (
-            <Chip key={k} label={PRESETS[k].label} active={preset === k} onPress={() => setPreset(k)} />
-          ))}
+        <H2>Rejoindre avec un code</H2>
+        <Muted>Juge, speaker, accueil, affichage public : scanne le QR code ou tape le code donné par l'organisateur.</Muted>
+        <Button title="📷 Scanner un QR code" onPress={() => router.push('/scan')} />
+        <Row style={{ alignItems: 'flex-end' }}>
+          <Field
+            label="Code d'accès"
+            value={code}
+            onChangeText={(v) => setCode(v.toUpperCase())}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={6}
+            placeholder="ABC123"
+            style={{ fontSize: 24, letterSpacing: 4, textAlign: 'center' }}
+          />
+          <Button title={joining ? '…' : 'Rejoindre'} onPress={join} disabled={code.trim().length < 6 || joining} style={{ marginBottom: 12 }} />
         </Row>
-        <Muted>Tables de jury (toutes avec la même composition)</Muted>
-        <Row wrap>
-          <Chip label="Une seule table" active={tables === 1} onPress={() => setTables(1)} />
-          {[2, 3, 4].map((n) => (
-            <Chip key={n} label={`${n} tables`} active={tables === n} onPress={() => setTables(n)} />
-          ))}
-        </Row>
-        <Button title="Créer le concours" onPress={create} disabled={!name.trim() || busy} />
       </Card>
 
-      <H1>Concours</H1>
-      {contests === undefined && <Muted>Chargement…</Muted>}
-      {contests?.length === 0 && <Muted>Aucun concours pour l'instant.</Muted>}
-      {contests?.map((c) => (
-        <Pressable key={c.id} onPress={() => router.push(`/contest/${c.id}`)}>
-          <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <H2>{c.name}</H2>
-              <Badge
-                label={CONTEST_STATUS_LABELS[c.status]}
-                color={c.status === 'live' ? C.live : c.status === 'finished' ? C.success : '#64748B'}
-              />
-            </Row>
-            <Muted>
-              {c.discipline || 'Discipline libre'} · {c.tables.length} table{c.tables.length > 1 ? 's' : ''} ·{' '}
-              {c.seats.length} juges par table · {c.roles.map((r) => r.name).join(', ')}
-            </Muted>
-          </Card>
-        </Pressable>
+      <H1>Mes accès</H1>
+      {memberships.length === 0 && <Muted>Aucun accès sur cet appareil pour l'instant.</Muted>}
+      {memberships.map((m) => (
+        <AccessRow key={m.code} m={m} />
       ))}
+
+      <Button
+        title={showCreate ? 'Fermer' : '+ Créer un concours (organisateur)'}
+        variant="secondary"
+        onPress={() => setShowCreate(!showCreate)}
+      />
+      {showCreate && (
+        <Card>
+          <H2>Nouveau concours</H2>
+          <Field label="Nom du concours" value={name} onChangeText={setName} placeholder="Championnat régional 2027" />
+          <Field label="Discipline / type" value={discipline} onChangeText={setDiscipline} placeholder="Pizza, cuisine…" />
+          <Muted>Grille de notation de départ (modifiable ensuite)</Muted>
+          <Row wrap>
+            {(Object.keys(PRESETS) as PresetId[]).map((k) => (
+              <Chip key={k} label={PRESETS[k].label} active={preset === k} onPress={() => setPreset(k)} />
+            ))}
+          </Row>
+          <Muted>Tables de jury (toutes avec la même composition)</Muted>
+          <Row wrap>
+            <Chip label="Une seule table" active={tables === 1} onPress={() => setTables(1)} />
+            {[2, 3, 4].map((n) => (
+              <Chip key={n} label={`${n} tables`} active={tables === n} onPress={() => setTables(n)} />
+            ))}
+          </Row>
+          <Muted>Cet appareil deviendra organisateur. Les codes des juges, du speaker et de l'accueil sont créés automatiquement.</Muted>
+          <Button title="Créer le concours" onPress={create} disabled={!name.trim() || busy} />
+        </Card>
+      )}
     </Screen>
+  );
+}
+
+function AccessRow({ m }: { m: Membership }) {
+  const contest = useContest(m.contestId);
+  const { removeMembership } = useBackendCtx();
+  return (
+    <Pressable
+      onPress={() => router.push(homeRoute(m.contestId, m.role) as never)}
+      onLongPress={() =>
+        Alert.alert('Retirer cet accès de la tablette ?', m.label, [
+          { text: 'Annuler', style: 'cancel' },
+          { text: 'Retirer', style: 'destructive', onPress: () => removeMembership(m.code) },
+        ])
+      }>
+      <Card>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <H2>{contest?.name ?? (contest === null ? 'Concours introuvable' : 'Chargement…')}</H2>
+          {contest && (
+            <Badge
+              label={CONTEST_STATUS_LABELS[contest.status]}
+              color={contest.status === 'live' ? C.live : contest.status === 'finished' ? C.success : '#64748B'}
+            />
+          )}
+        </Row>
+        <Row>
+          <Badge label={ROLE_LABELS[m.role]} color={C.primary} />
+          {m.role === 'judge' && <Muted>{m.label}</Muted>}
+        </Row>
+        <Muted>Appui long pour retirer cet accès de la tablette.</Muted>
+      </Card>
+    </Pressable>
   );
 }

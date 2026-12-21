@@ -16,6 +16,24 @@ création du concours, jury (un seul jury ou plusieurs tables de **2 juges**), s
 
 La config Firebase se saisit **dans l'app** (écran *Synchronisation*) : le même APK marche avec n'importe quel projet Firebase, sans recompiler.
 
+## Accès par rôle (codes personnels / QR code)
+
+Chaque personne reçoit de l'organisation **son propre code** (6 caractères) ou le **QR code** correspondant
+(écran *Codes d'accès* du concours). Elle le saisit ou le scanne une fois sur sa tablette (*Rejoindre avec un code*),
+et ne voit que les écrans de son rôle :
+
+| Rôle | Écrans | Notes |
+|---|---|---|
+| Organisateur | Tout (gestion, codes, participants, juge, speaker, public, classement) | Lit toutes les notes |
+| Accueil | Participants (arrivées, passages, import) | Aucune note |
+| Juge | Notation de **son** siège seulement (un code par siège et par table) | Ne lit que ses propres notes |
+| Speaker | Écran speaker | Aucune note ; voit le classement figé quand l'organisateur le publie |
+| Affichage public | Ordre de passage et horaires estimés | Aucune note |
+
+Le créateur d'un concours devient organisateur. Un code peut être changé à tout moment (l'ancien ne marche plus).
+Ces droits sont **imposés par le serveur** (`firestore.rules`), pas seulement par l'écran : testés avec l'émulateur
+Firestore (`npm run test:rules`, 30 cas, JDK 25 requis par firebase-tools).
+
 ## Les écrans
 
 | Écran | Pour qui | Ce qu'il fait |
@@ -23,12 +41,13 @@ La config Firebase se saisit **dans l'app** (écran *Synchronisation*) : le mêm
 | Accueil | Régie | Créer un concours à partir d'une grille (Pizza 1000 pts ou simple), 1 table ou plus |
 | Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille (catégorie, critère, points max), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine), noms des juges par table |
 | Participants | Régie / accueil | Ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
-| Juge | Chaque juge | Choisit sa table et son siège (mémorisé). Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100**, voit la conversion en points, valide. Peut corriger. Ne voit jamais les notes des autres |
+| Juge | Chaque juge | Lié à son siège par son code. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
 | Speaker | Speaker | En piste et à suivre par table, message de la régie, derniers passages. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
 | Classement | Régie | Classement live, filtre par catégorie, détail par type de jury et par juge |
 
-**Calcul** (d'après la grille « Résultats Bdx ») : le juge saisit un % par critère, converti en points
+**Calcul** (d'après la grille « Résultats Bdx ») : le juge saisit une note sur 100 par critère, ou Oui / Non
+(Oui = 100, Non = 0, ex. les 5 éléments de Tenue à 6 pts), convertie en points
 (`points = % × points max / 100`, ex. 80 % de Rondeur sur 30 = 24). Total d'un juge = somme de ses critères.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
@@ -91,5 +110,5 @@ cd android && ./gradlew assembleRelease
 
 ## Limites du prototype
 
-- Pas encore de rôles : tout appareil configuré peut tout faire. Le blocage des notes pour le speaker est fait à l'écran, pas encore dans les règles Firestore.
+- Les accès se font par code, pas par compte e-mail.
 - Pas d'export PDF/CSV des résultats.

@@ -1,6 +1,11 @@
-import type { Contest, NewContest, NewParticipant, Participant, Score } from './types';
+import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Score } from './types';
 
 export type Unsubscribe = () => void;
+
+export interface ScoreFilter {
+  tableId: string;
+  seatId: string;
+}
 
 /**
  * Tout ce que l'app sait faire avec les données. Deux implémentations :
@@ -10,14 +15,25 @@ export type Unsubscribe = () => void;
  */
 export interface Backend {
   readonly kind: 'local' | 'firebase';
-  watchContests(cb: (contests: Contest[]) => void): Unsubscribe;
+
+  /** Réactive les accès mémorisés sur l'appareil (au démarrage). */
+  setMemberships(list: Membership[]): void;
+  /** Rejoint un concours avec un code. Renvoie null si le code est inconnu. */
+  join(code: string): Promise<Membership | null>;
+
   watchContest(id: string, cb: (contest: Contest | null) => void): Unsubscribe;
   watchParticipants(contestId: string, cb: (participants: Participant[]) => void): Unsubscribe;
-  watchScores(contestId: string, cb: (scores: Score[]) => void): Unsubscribe;
+  /** Organisateur : toutes les notes. Juge : seulement les siennes (filter). */
+  watchScores(contestId: string, cb: (scores: Score[]) => void, filter?: ScoreFilter): Unsubscribe;
+  watchCodes(contestId: string, cb: (codes: AccessCode[]) => void): Unsubscribe;
 
-  createContest(data: NewContest): Promise<string>;
+  /** Crée le concours, ses codes d'accès, et fait de cet appareil l'organisateur. */
+  createContest(data: NewContest, codes: (contestId: string) => AccessCode[]): Promise<Membership>;
   updateContest(id: string, patch: Partial<Contest>): Promise<void>;
   deleteContest(id: string): Promise<void>;
+
+  addCodes(contestId: string, codes: AccessCode[]): Promise<void>;
+  deleteCode(contestId: string, code: string): Promise<void>;
 
   addParticipant(contestId: string, data: NewParticipant): Promise<string>;
   updateParticipant(contestId: string, id: string, patch: Partial<Participant>): Promise<void>;
@@ -33,4 +49,8 @@ export interface Backend {
 
 export function sortParticipants(list: Participant[]): Participant[] {
   return [...list].sort((a, b) => a.bib - b.bib);
+}
+
+export function membershipFromCode(c: AccessCode): Membership {
+  return { code: c.code, contestId: c.contestId, role: c.role, tableId: c.tableId, seatId: c.seatId, label: c.label };
 }

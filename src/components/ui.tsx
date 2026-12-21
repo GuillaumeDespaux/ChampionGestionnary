@@ -161,3 +161,13 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: C.border },
 });
+
+/** Écran affiché quand cet appareil n'a pas le rôle requis. */
+export function NoAccess() {
+  return (
+    <Screen>
+      <H2>Accès réservé</H2>
+      <Muted>Cet appareil n'a pas le rôle nécessaire pour cet écran. Rejoins avec le bon code depuis l'accueil.</Muted>
+    </Screen>
+  );
+}
