@@ -3,10 +3,11 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { C, NoAccess } from '@/components/ui';
+import { NoAccess } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants } from '@/lib/BackendContext';
 import { fmt, maxTotal } from '@/lib/scoring';
 import type { Participant } from '@/lib/types';
+import { D } from '@/theme/tokens';
 
 /**
  * Écran pensé pour une tablette en paysage, lisible de loin, 100 % lecture seule.
@@ -54,7 +55,7 @@ export default function Speaker() {
 
       {!!contest.speakerMessage && (
         <View style={st.message}>
-          <Text style={st.messageText}>📣 {contest.speakerMessage}</Text>
+          <Text style={st.messageText}>{contest.speakerMessage}</Text>
         </View>
       )}
 
@@ -77,7 +78,7 @@ export default function Speaker() {
               )}
               <View style={st.sep} />
               <Text style={st.panelLabel}>À SUIVRE</Text>
-              <Text style={st.nextName}>{next ? `#${next.bib} ${next.name}` : '—'}</Text>
+              <Text style={st.nextName}>{next ? `#${next.bib} ${next.name}` : 'Personne en attente'}</Text>
               {next && <Text style={st.sub}>{line(next)}</Text>}
             </View>
           );
@@ -87,7 +88,7 @@ export default function Speaker() {
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
         <View style={[st.panel, wide && { flex: 1 }]}>
           <Text style={st.panelLabel}>DERNIERS PASSAGES</Text>
-          {lastDone.length === 0 && <Text style={st.sub}>—</Text>}
+          {lastDone.length === 0 && <Text style={st.sub}>Aucun passage terminé</Text>}
           {lastDone.map((p) => (
             <View key={p.id} style={st.row}>
               <Text style={st.rowName}>
@@ -101,7 +102,7 @@ export default function Speaker() {
         {contest.resultsPublished && (
           <View style={[st.panel, wide && { flex: 1 }]}>
             <Text style={st.panelLabel}>RÉSULTATS</Text>
-            {top.length === 0 && <Text style={st.sub}>—</Text>}
+            {top.length === 0 && <Text style={st.sub}>Aucun résultat publié</Text>}
             {top.map((r) => (
               <View key={`${r.rank}-${r.bib}`} style={st.row}>
                 <Text style={st.rowName}>
@@ -120,20 +121,20 @@ export default function Speaker() {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#020617' },
+  root: { flex: 1, backgroundColor: D.bg },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  title: { color: C.text, fontSize: 30, fontWeight: '900' },
-  counts: { color: C.muted, fontSize: 18 },
-  message: { backgroundColor: C.live, borderRadius: 14, padding: 16 },
+  title: { color: D.text, fontSize: 30, fontWeight: '900' },
+  counts: { color: D.muted, fontSize: 18 },
+  message: { backgroundColor: D.live, borderRadius: 14, padding: 16 },
   messageText: { color: '#fff', fontSize: 24, fontWeight: '700' },
-  panel: { alignSelf: 'stretch', backgroundColor: C.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: C.border, gap: 4 },
-  panelLabel: { color: C.warning, fontSize: 14, fontWeight: '800', letterSpacing: 1.5 },
-  bigName: { color: C.text, fontSize: 40, fontWeight: '900' },
-  nextName: { color: C.text, fontSize: 26, fontWeight: '700' },
-  sub: { color: '#CBD5E1', fontSize: 20 },
-  sep: { height: 1, backgroundColor: C.border, marginVertical: 10 },
+  panel: { alignSelf: 'stretch', backgroundColor: D.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: D.border, gap: 4 },
+  panelLabel: { color: D.accent, fontSize: 17, fontWeight: '800', letterSpacing: 1 },
+  bigName: { color: D.text, fontSize: 40, fontWeight: '900' },
+  nextName: { color: D.text, fontSize: 26, fontWeight: '700' },
+  sub: { color: D.sub, fontSize: 20 },
+  sep: { height: 1, backgroundColor: D.border, marginVertical: 10 },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, gap: 8 },
-  rowName: { color: C.text, fontSize: 22, flexShrink: 1 },
-  rowScore: { color: C.success, fontSize: 22, fontWeight: '800' },
-  small: { color: C.muted, fontSize: 14 },
+  rowName: { color: D.text, fontSize: 22, flexShrink: 1 },
+  rowScore: { color: D.success, fontSize: 22, fontWeight: '800' },
+  small: { color: D.muted, fontSize: 18 },
 });

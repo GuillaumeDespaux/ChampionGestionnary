@@ -3,11 +3,12 @@ import { useState } from 'react';
 import QRCode from 'react-native-qrcode-svg';
 import { Alert, View } from 'react-native';
 
-import { Badge, Button, C, Card, H2, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { Badge, Button, Card, IconButton, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
 import { missingCodes } from '@/lib/access';
 import { qrPayload } from '@/lib/useJoin';
 import { useBackend, useCodes, useContest, useMyAccess } from '@/lib/BackendContext';
 import { newCode, ROLE_LABELS, type AccessCode, type AccessRole } from '@/lib/types';
+import { font } from '@/theme/tokens';
 
 const ORDER: AccessRole[] = ['organizer', 'reception', 'speaker', 'public', 'judge'];
 
@@ -51,42 +52,45 @@ export default function Access() {
 
   return (
     <Screen>
-      <Card>
-        <H2>Codes d'accès</H2>
-        <Muted>
-          Donne à chaque personne son code ou fais-lui scanner le QR code. Elle le fait une fois sur sa tablette et ne voit
-          que les écrans de son rôle : le juge ne note que pour son siège, l'accueil gère les arrivées sans voir les
-          notes, le speaker et l'affichage public ne voient aucune note.
-        </Muted>
-        {missing.length > 0 && (
-          <Button
-            title={`Créer les ${missing.length} code(s) manquant(s)`}
-            onPress={() => backend.addCodes(id, missing)}
-          />
-        )}
-      </Card>
+      <Muted>
+        Donne à chaque personne son code, ou fais-lui scanner le QR code. Elle ne le fait qu'une fois et ne voit que les
+        écrans de son rôle.
+      </Muted>
+      {missing.length > 0 && (
+        <Button
+          big
+          icon="plus"
+          title={missing.length > 1 ? `Créer les ${missing.length} codes manquants` : 'Créer le code manquant'}
+          onPress={() => backend.addCodes(id, missing)}
+        />
+      )}
 
       {sorted.map((c) => (
         <Card key={c.code}>
-          <Row style={{ justifyContent: 'space-between' }} wrap>
-            <View style={{ flexShrink: 1, gap: 4 }}>
-              <Badge label={ROLE_LABELS[c.role]} color={c.role === 'organizer' ? C.live : C.primary} />
-              <T>{c.label}</T>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Badge label={ROLE_LABELS[c.role]} tone={c.role === 'organizer' ? 'danger' : 'primary'} />
+              {c.role === 'judge' && <Muted>{c.label}</Muted>}
+              <T
+                style={{ fontFamily: 'monospace', fontSize: font.xxl, lineHeight: 42, fontWeight: '700', letterSpacing: 4 }}>
+                {c.code}
+              </T>
             </View>
-            <T style={{ fontSize: 30, fontWeight: '900', letterSpacing: 4 }}>{c.code}</T>
           </Row>
           {qr === c.code && (
-            <View style={{ alignItems: 'center', padding: 16, backgroundColor: '#fff', borderRadius: 12 }}>
-              <QRCode value={qrPayload(c.code)} size={220} />
+            <View style={{ alignItems: 'center', padding: 16 }}>
+              <QRCode value={qrPayload(c.code)} size={240} />
             </View>
           )}
-          <Row wrap>
+          <Row>
             <Button
+              style={{ flex: 1 }}
+              icon="scan"
               title={qr === c.code ? 'Masquer le QR code' : 'Afficher le QR code'}
               variant="secondary"
               onPress={() => setQr(qr === c.code ? null : c.code)}
             />
-            <Button title="Changer le code" variant="ghost" onPress={() => regenerate(c)} />
+            <IconButton icon="refresh" label={`Changer le code ${c.label}`} onPress={() => regenerate(c)} />
           </Row>
         </Card>
       ))}

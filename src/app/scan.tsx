@@ -16,7 +16,7 @@ export default function Scan() {
     return (
       <Screen>
         <T>La caméra est nécessaire pour scanner le QR code d'accès.</T>
-        <Button title="Autoriser la caméra" onPress={requestPermission} />
+        <Button big title="Autoriser la caméra" onPress={requestPermission} />
       </Screen>
     );
   }
@@ -36,7 +36,7 @@ export default function Scan() {
         }}
       />
       <View style={{ position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center' }}>
-        <T style={{ backgroundColor: 'rgba(0,0,0,0.6)', padding: 10, borderRadius: 8 }}>
+        <T style={{ color: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.75)', padding: 14, borderRadius: 12 }}>
           Vise le QR code donné par l'organisateur
         </T>
       </View>

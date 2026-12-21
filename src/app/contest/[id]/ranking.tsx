@@ -2,9 +2,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { Badge, C, Card, Chip, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, Empty, Muted, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { fmt, maxTotal, ranking, roleMax, toPoints } from '@/lib/scoring';
+import { C, font } from '@/theme/tokens';
 
 export default function Ranking() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,32 +41,34 @@ export default function Ranking() {
         </Row>
       )}
       <Muted>
-        Total sur {fmt(max)} pts = somme, par type de jury, de la moyenne des juges de ce type. Toucher « Détail » pour
-        voir chaque juge.
+        Total sur {fmt(max)} pts. Quand plusieurs juges ont le même type, leurs notes sont moyennées.
       </Muted>
-      {rows.length === 0 && <Muted>Aucune note pour l'instant.</Muted>}
+      {rows.length === 0 && (
+        <Empty icon="trophy" title="Aucune note pour l'instant" text="Le classement se remplit dès qu'un juge valide." />
+      )}
       {rows.map((r) => {
         const detail = scores.filter((s) => s.participantId === r.participant.id && s.tableId === r.participant.tableId);
         return (
           <Card key={r.participant.id}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <T style={{ fontSize: 20, fontWeight: '800', flexShrink: 1 }}>
-                {r.rank}. #{r.participant.bib} {r.participant.name}
+              <T style={{ fontSize: font.lg, lineHeight: 26, fontWeight: '800', flex: 1 }}>
+                {r.rank}. {r.participant.name}
               </T>
               <Row>
-                {!r.complete && <Badge label={`${r.received}/${r.expected} juges`} color={C.warning} />}
-                <T style={{ fontSize: 22, fontWeight: '800', color: C.success }}>{fmt(r.total)}</T>
+                {!r.complete && <Badge label={`${r.received}/${r.expected} juges`} tone="warning" />}
+                <T style={{ fontSize: font.xl, lineHeight: 30, fontWeight: '800', color: C.success }}>{fmt(r.total)}</T>
               </Row>
             </Row>
-            <Muted>{[r.participant.club, r.participant.category].filter(Boolean).join(' · ')}</Muted>
+            <Progress value={r.total ?? 0} max={max} tone="success" />
+            <Muted>{[`Dossard ${r.participant.bib}`, r.participant.club, r.participant.category].filter(Boolean).join(' · ')}</Muted>
             <Muted>
               {r.perRole
                 .map((pr) => `${pr.role.name} ${fmt(pr.average)}/${fmt(roleMax(pr.role))}`)
                 .join('  ·  ')}
             </Muted>
-            <Chip
-              label={open === r.participant.id ? 'Masquer le détail' : 'Détail'}
-              active={false}
+            <Button
+              title={open === r.participant.id ? 'Masquer le détail' : 'Voir le détail par juge'}
+              variant="secondary"
               onPress={() => setOpen(open === r.participant.id ? null : r.participant.id)}
             />
             {open === r.participant.id &&

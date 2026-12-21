@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { Button, Card, Chip, Field, H2, Muted, Row, Screen, T } from '@/components/ui';
+import { Button, Card, Field, H2, Muted, Screen, Segmented, T } from '@/components/ui';
 import { useBackendCtx, type AppSettings } from '@/lib/BackendContext';
+import { C } from '@/theme/tokens';
 
 /** Extrait apiKey/projectId/appId/authDomain d'un bloc `const firebaseConfig = {...}` collé depuis la console. */
 function parseSnippet(text: string): Partial<AppSettings['firebase']> {
@@ -37,14 +38,19 @@ export default function Settings() {
   return (
     <Screen>
       <Card>
-        <H2>Mode</H2>
-        <Row wrap>
-          <Chip label="Démo (cet appareil)" active={mode === 'local'} onPress={() => setMode('local')} />
-          <Chip label="Direct multi-appareils (Firebase)" active={mode === 'firebase'} onPress={() => setMode('firebase')} />
-        </Row>
+        <H2>Où sont les données ?</H2>
+        <Segmented
+          options={[
+            { key: 'local', label: 'Démo' },
+            { key: 'firebase', label: 'Plusieurs appareils' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
         <Muted>
-          En mode Firebase, tous les appareils (régie, juges, speaker) qui ont la même configuration voient les
-          mêmes concours et les mises à jour arrivent instantanément.
+          {mode === 'local'
+            ? 'Les données restent sur cet appareil. Pratique pour essayer.'
+            : 'Tous les appareils qui ont la même configuration Firebase voient les mêmes concours, en direct.'}
         </Muted>
       </Card>
 
@@ -52,7 +58,7 @@ export default function Settings() {
         <Card>
           <H2>Configuration Firebase</H2>
           {connectionError && settings.mode === 'firebase' && (
-            <T style={{ color: '#FCA5A5' }}>Erreur de connexion : {connectionError}</T>
+            <T style={{ color: C.danger }}>Erreur de connexion : {connectionError}</T>
           )}
           <Field
             label="Coller ici le bloc firebaseConfig (optionnel, remplit les champs)"
@@ -68,6 +74,7 @@ export default function Settings() {
       )}
 
       <Button
+        big
         title="Enregistrer"
         disabled={!valid}
         onPress={async () => {

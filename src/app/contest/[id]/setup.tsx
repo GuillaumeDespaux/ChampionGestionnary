@@ -2,10 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Button, C, Card, Chip, Field, H2, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { Button, Card, Chip, Field, H2, IconButton, Muted, NoAccess, Row, Screen, Segmented, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
 import { fmt, roleMax } from '@/lib/scoring';
 import { newId, type Contest, type Criterion, type JuryRole, type JuryTable } from '@/lib/types';
+import { C } from '@/theme/tokens';
 
 export default function Setup() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,7 +54,13 @@ export default function Setup() {
   };
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <>
+          {!valid && <Muted>Donne un nom à chaque type et à chaque critère, avec un nombre de points supérieur à 0.</Muted>}
+          <Button big icon="check" title="Enregistrer" onPress={save} disabled={!valid} />
+        </>
+      }>
       <Card>
         <H2>Concours</H2>
         <Field label="Nom" value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
@@ -62,59 +70,67 @@ export default function Setup() {
       <Card>
         <H2>Grille de notation · {fmt(total)} pts au total</H2>
         <Muted>
-          Chaque critère se note sur 100, ou en Oui / Non (Oui = tous les points, Non = 0). Touche « Sur 100 » pour
-          basculer. L'app convertit en points : 80 % d'un critère à 30 pts = 24 pts. Le juge ne voit jamais les points.
-          Si plusieurs juges ont le même type, on fait la moyenne entre eux, puis on additionne les types.
+          Le juge met une note sur 100, ou répond Oui / Non. L'app convertit en points : 80 sur 100 pour un critère à 30 pts
+          donne 24 pts. Le juge ne voit jamais les points.
         </Muted>
         {draft.roles.map((role) => {
           const open = openRole === role.id;
           return (
             <Card key={role.id} style={{ backgroundColor: C.cardAlt }}>
-              <Pressable onPress={() => setOpenRole(open ? null : role.id)}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <T style={{ fontWeight: '800' }}>
-                    {open ? '▾' : '▸'} {role.name || 'Sans nom'}
-                  </T>
-                  <Muted>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpenRole(open ? null : role.id)}>
+                <Row style={{ minHeight: 48 }}>
+                  <View style={{ flex: 1 }}>
+                    <T style={{ fontWeight: '700' }}>{role.name || 'Sans nom'}</T>
+                    <Muted>
                     {role.criteria.length} critères · {fmt(roleMax(role))} pts ({total ? fmt((roleMax(role) / total) * 100, 1) : 0} %)
-                  </Muted>
+                    </Muted>
+                  </View>
+                  <Icon name={open ? 'down' : 'right'} color={C.muted} />
                 </Row>
               </Pressable>
               {open && (
                 <>
                   <Field label="Nom du type de jury" value={role.name} onChangeText={(name) => setRole(role.id, { name })} />
-                  {role.criteria.map((c) => (
-                    <Row key={c.id} style={{ alignItems: 'flex-end' }} wrap>
-                      <View style={{ width: 130 }}>
-                        <Field label="Catégorie" value={c.group} onChangeText={(group) => setCrit(role, c.id, { group })} />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 160 }}>
-                        <Field label="Critère" value={c.name} onChangeText={(name) => setCrit(role, c.id, { name })} />
-                      </View>
-                      <View style={{ width: 80 }}>
+                  {role.criteria.map((c, i) => (
+                    <View key={c.id} style={{ gap: 12, paddingTop: 16, borderTopWidth: 1, borderColor: C.border }}>
+                      <Row style={{ justifyContent: 'space-between' }}>
+                        <T style={{ fontWeight: '700' }}>Critère {i + 1}</T>
+                        <IconButton
+                          icon="trash"
+                          tone="danger"
+                          label={`Supprimer le critère ${c.name || i + 1}`}
+                          onPress={() => setRole(role.id, { criteria: role.criteria.filter((x) => x.id !== c.id) })}
+                        />
+                      </Row>
+                      <Field label="Nom" value={c.name} onChangeText={(name) => setCrit(role, c.id, { name })} />
+                      <Row>
                         <Field
-                          label="Pts max"
+                          containerStyle={{ flex: 2 }}
+                          label="Catégorie"
+                          value={c.group}
+                          onChangeText={(group) => setCrit(role, c.id, { group })}
+                        />
+                        <Field
+                          containerStyle={{ flex: 1 }}
+                          label="Points max"
                           value={String(c.max)}
                           keyboardType="numeric"
                           onChangeText={(v) => setCrit(role, c.id, { max: Number(v.replace(',', '.')) || 0 })}
                         />
-                      </View>
-                      <Chip
-                        label={c.kind === 'bool' ? 'Oui / Non' : 'Sur 100'}
-                        active={c.kind === 'bool'}
-                        onPress={() => setCrit(role, c.id, { kind: c.kind === 'bool' ? 'percent' : 'bool' })}
+                      </Row>
+                      <Segmented
+                        options={[
+                          { key: 'percent', label: 'Note sur 100' },
+                          { key: 'bool', label: 'Oui / Non' },
+                        ]}
+                        value={c.kind === 'bool' ? 'bool' : 'percent'}
+                        onChange={(kind) => setCrit(role, c.id, { kind })}
                       />
-                      <Button
-                        title="✕"
-                        variant="danger"
-                        style={{ marginBottom: 12 }}
-                        onPress={() => setRole(role.id, { criteria: role.criteria.filter((x) => x.id !== c.id) })}
-                      />
-                    </Row>
+                    </View>
                   ))}
                   <Row wrap>
                     <Button
-                      title="+ Critère"
+                      icon="plus" title="Ajouter un critère"
                       variant="secondary"
                       onPress={() =>
                         setRole(role.id, {
@@ -143,7 +159,7 @@ export default function Setup() {
           );
         })}
         <Button
-          title="+ Type de jury"
+          icon="plus" title="Ajouter un type de jury"
           variant="secondary"
           onPress={() => {
             const rid = newId();
@@ -160,29 +176,33 @@ export default function Setup() {
           crée les nouveaux codes dans « Codes d'accès ».
         </Muted>
         {draft.seats.map((seat, i) => (
-          <Row key={seat.id} wrap>
-            <T style={{ width: 80 }}>Siège {i + 1}</T>
-            {draft.roles.map((r) => (
-              <Chip
-                key={r.id}
-                label={r.name}
-                active={seat.roleId === r.id}
-                onPress={() =>
-                  setDraft({ ...draft, seats: draft.seats.map((s) => (s.id === seat.id ? { ...s, roleId: r.id } : s)) })
-                }
-              />
-            ))}
-            {draft.seats.length > 1 && (
-              <Button
-                title="✕"
-                variant="ghost"
-                onPress={() => setDraft({ ...draft, seats: draft.seats.filter((s) => s.id !== seat.id) })}
-              />
-            )}
-          </Row>
+          <View key={seat.id} style={{ gap: 8 }}>
+            <Row style={{ justifyContent: 'space-between', minHeight: 48 }}>
+              <T style={{ fontWeight: '700' }}>Siège {i + 1}</T>
+              {draft.seats.length > 1 && (
+                <IconButton
+                  icon="close"
+                  label={`Retirer le siège ${i + 1}`}
+                  onPress={() => setDraft({ ...draft, seats: draft.seats.filter((s) => s.id !== seat.id) })}
+                />
+              )}
+            </Row>
+            <Row wrap>
+              {draft.roles.map((r) => (
+                <Chip
+                  key={r.id}
+                  label={r.name}
+                  active={seat.roleId === r.id}
+                  onPress={() =>
+                    setDraft({ ...draft, seats: draft.seats.map((s) => (s.id === seat.id ? { ...s, roleId: r.id } : s)) })
+                  }
+                />
+              ))}
+            </Row>
+          </View>
         ))}
         <Button
-          title="+ Siège"
+          icon="plus" title="Ajouter un siège"
           variant="secondary"
           disabled={!draft.roles.length}
           onPress={() => setDraft({ ...draft, seats: [...draft.seats, { id: newId(), roleId: draft.roles[0].id }] })}
@@ -198,17 +218,17 @@ export default function Setup() {
                 <Field label="Nom de la table" value={t.name} onChangeText={(name) => setTable(t.id, { name })} />
               </View>
               {draft.tables.length > 1 && (
-                <Button
-                  title="✕"
-                  variant="danger"
-                  style={{ marginBottom: 12 }}
+                <IconButton
+                  icon="trash"
+                  tone="danger"
+                  label="Supprimer"
                   onPress={() => setDraft({ ...draft, tables: draft.tables.filter((x) => x.id !== t.id) })}
                 />
               )}
             </Row>
             <Row wrap>
               {draft.seats.map((seat, i) => (
-                <View key={seat.id} style={{ minWidth: 180, flex: 1 }}>
+                <View key={seat.id} style={{ flexGrow: 1, flexBasis: 240 }}>
                   <Field
                     label={seatLabel(i)}
                     value={t.judges[seat.id] ?? ''}
@@ -220,7 +240,7 @@ export default function Setup() {
           </Card>
         ))}
         <Button
-          title="+ Table"
+          icon="plus" title="Ajouter une table"
           variant="secondary"
           onPress={() =>
             setDraft({
@@ -231,7 +251,6 @@ export default function Setup() {
         />
       </Card>
 
-      <Button title="Enregistrer" onPress={save} disabled={!valid} big />
     </Screen>
   );
 }
