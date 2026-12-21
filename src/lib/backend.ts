@@ -1,10 +1,28 @@
-import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Score } from './types';
+import type {
+  AccessCode,
+  BlockedDevice,
+  Contest,
+  Device,
+  Membership,
+  NewContest,
+  NewParticipant,
+  Participant,
+  PlacementChange,
+  Score,
+  ScoredMark,
+} from './types';
+import { ACCESS_ORDER } from './types';
 
 export type Unsubscribe = () => void;
 
-export interface ScoreFilter {
-  tableId: string;
-  seatId: string;
+/** Notes d'un siège (organisateur, anciens codes) ou notes d'un juge (badge personnel). */
+export type ScoreFilter = { tableId: string; seatId: string } | { judgeId: string };
+
+export interface BackendEvents {
+  /** L'organisateur a déconnecté cet appareil (ou son code n'est plus valable). */
+  accessLost: (contestId: string) => void;
+  /** Le serveur a refusé une note : elle n'est pas enregistrée. */
+  scoreRejected: (score: Score) => void;
 }
 
 /**
@@ -16,8 +34,11 @@ export interface ScoreFilter {
 export interface Backend {
   readonly kind: 'local' | 'firebase';
 
-  /** Réactive les accès mémorisés sur l'appareil (au démarrage). */
-  setMemberships(list: Membership[]): void;
+  /** La tablette a changé de numéro : le dire aux organisateurs. */
+  deviceRenamed(): void;
+  setEvents(events: BackendEvents): void;
+  /** Accès mémorisés sur l'appareil. Au démarrage, puis à chaque ajout ou retrait. Renvoie la liste à mémoriser. */
+  setMemberships(list: Membership[]): Promise<Membership[]>;
   /** Rejoint un concours avec un code. Renvoie null si le code est inconnu. */
   join(code: string): Promise<Membership | null>;
 
@@ -25,6 +46,8 @@ export interface Backend {
   watchParticipants(contestId: string, cb: (participants: Participant[]) => void): Unsubscribe;
   /** Organisateur : toutes les notes. Juge : seulement les siennes (filter). */
   watchScores(contestId: string, cb: (scores: Score[]) => void, filter?: ScoreFilter): Unsubscribe;
+  /** Sièges qui ont déjà noté, sans les notes. */
+  watchScored(contestId: string, cb: (marks: ScoredMark[]) => void): Unsubscribe;
   watchCodes(contestId: string, cb: (codes: AccessCode[]) => void): Unsubscribe;
 
   /** Crée le concours, ses codes d'accès, et fait de cet appareil l'organisateur. */
@@ -33,7 +56,20 @@ export interface Backend {
   deleteContest(id: string): Promise<void>;
 
   addCodes(contestId: string, codes: AccessCode[]): Promise<void>;
+  /** Supprime le code et déconnecte les appareils qui l'utilisent. */
   deleteCode(contestId: string, code: string): Promise<void>;
+
+  /** Change les placements et ajoute les lignes d'historique, en une seule fois. */
+  changePlacements(contestId: string, patch: Partial<Contest>, log: PlacementChange[]): Promise<void>;
+  watchPlacementLog(contestId: string, cb: (log: PlacementChange[]) => void): Unsubscribe;
+
+  /** Identifiant de cet appareil sur le serveur (null en démo). */
+  deviceUid(): string | null;
+  watchDevices(contestId: string, cb: (devices: Device[]) => void): Unsubscribe;
+  watchBlocked(contestId: string, cb: (devices: BlockedDevice[]) => void): Unsubscribe;
+  /** Déconnecte des appareils. `block` : ils ne pourront plus revenir, même avec un code. */
+  disconnect(contestId: string, devices: Device[], block?: BlockedDevice): Promise<void>;
+  unblock(contestId: string, uid: string): Promise<void>;
 
   addParticipant(contestId: string, data: NewParticipant): Promise<string>;
   updateParticipant(contestId: string, id: string, patch: Partial<Participant>): Promise<void>;
@@ -52,5 +88,12 @@ export function sortParticipants(list: Participant[]): Participant[] {
 }
 
 export function membershipFromCode(c: AccessCode): Membership {
-  return { code: c.code, contestId: c.contestId, role: c.role, tableId: c.tableId, seatId: c.seatId, label: c.label };
+  return { code: c.code, contestId: c.contestId, role: c.role, judgeId: c.judgeId ?? null, tableId: c.tableId, seatId: c.seatId, label: c.label };
+}
+
+/** Un appareil n'a qu'un rôle par concours côté serveur : le plus fort de ses accès. */
+export function strongest(list: Membership[], contestId: string): Membership | undefined {
+  return list
+    .filter((m) => m.contestId === contestId)
+    .sort((a, b) => ACCESS_ORDER.indexOf(a.role) - ACCESS_ORDER.indexOf(b.role))[0];
 }

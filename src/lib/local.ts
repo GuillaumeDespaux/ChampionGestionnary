@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Backend, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants } from './backend';
-import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Score } from './types';
+import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, PlacementChange, Score, ScoredMark } from './types';
 import { newId } from './types';
 
 const KEY = 'championnat.localdb.v2';
@@ -12,6 +12,7 @@ interface Db {
   participants: Record<string, Record<string, Participant>>;
   scores: Record<string, Record<string, Score>>;
   codes: Record<string, AccessCode>;
+  placementLog?: Record<string, PlacementChange[]>;
 }
 
 /** Stockage local à l'appareil (AsyncStorage). Utile pour tester sans Firebase. Aucun contrôle d'accès serveur. */
@@ -49,7 +50,13 @@ export class LocalBackend implements Backend {
     };
   }
 
-  setMemberships() {}
+  deviceRenamed() {}
+
+  setEvents() {}
+
+  async setMemberships(list: Membership[]) {
+    return list;
+  }
 
   async join(code: string) {
     await this.ready;
@@ -69,8 +76,25 @@ export class LocalBackend implements Backend {
     return this.watch(() =>
       cb(
         Object.values(this.db.scores[contestId] ?? {}).filter(
-          (s) => !filter || (s.tableId === filter.tableId && s.seatId === filter.seatId),
+          (s) =>
+            !filter ||
+            ('judgeId' in filter ? s.judgeId === filter.judgeId : s.tableId === filter.tableId && s.seatId === filter.seatId),
         ),
+      ),
+    );
+  }
+
+  watchScored(contestId: string, cb: (m: ScoredMark[]) => void) {
+    return this.watch(() =>
+      cb(
+        Object.values(this.db.scores[contestId] ?? {}).map((s) => ({
+          id: s.id,
+          participantId: s.participantId,
+          tableId: s.tableId,
+          seatId: s.seatId,
+          judgeId: s.judgeId ?? null,
+          judgeName: s.judgeName,
+        })),
       ),
     );
   }
@@ -100,6 +124,7 @@ export class LocalBackend implements Backend {
       delete db.contests[id];
       delete db.participants[id];
       delete db.scores[id];
+      delete db.placementLog?.[id];
       Object.values(db.codes)
         .filter((c) => c.contestId === id)
         .forEach((c) => delete db.codes[c.code]);
@@ -115,6 +140,36 @@ export class LocalBackend implements Backend {
       delete db.codes[code];
     });
   }
+
+  async changePlacements(contestId: string, patch: Partial<Contest>, log: PlacementChange[]) {
+    await this.commit((db) => {
+      db.contests[contestId] = { ...db.contests[contestId], ...patch };
+      db.placementLog = { ...db.placementLog, [contestId]: [...(db.placementLog?.[contestId] ?? []), ...log] };
+    });
+  }
+
+  watchPlacementLog(contestId: string, cb: (l: PlacementChange[]) => void) {
+    return this.watch(() => cb([...(this.db.placementLog?.[contestId] ?? [])].sort((a, b) => b.at - a.at)));
+  }
+
+  // En démo il n'y a qu'un appareil : rien à lister ni à déconnecter.
+  deviceUid() {
+    return null;
+  }
+
+  watchDevices(_contestId: string, cb: (d: never[]) => void) {
+    cb([]);
+    return () => undefined;
+  }
+
+  watchBlocked(_contestId: string, cb: (d: never[]) => void) {
+    cb([]);
+    return () => undefined;
+  }
+
+  async disconnect() {}
+
+  async unblock() {}
 
   async addParticipant(contestId: string, data: NewParticipant) {
     const id = newId();

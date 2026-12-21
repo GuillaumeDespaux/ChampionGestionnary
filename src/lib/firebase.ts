@@ -1,11 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
+import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+// @ts-expect-error getReactNativePersistence n'est typé que dans la version React Native de Firebase Auth, celle que Metro utilise.
+import { connectAuthEmulator, getReactNativePersistence, initializeAuth, signInAnonymously } from 'firebase/auth';
 import {
   collection,
+  connectFirestoreEmulator,
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   initializeFirestore,
   onSnapshot,
@@ -20,9 +23,22 @@ import {
   DocumentReference,
 } from 'firebase/firestore';
 
-import type { Backend, ScoreFilter, Unsubscribe } from './backend';
-import { membershipFromCode, sortParticipants } from './backend';
-import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Score } from './types';
+import type { Backend, BackendEvents, ScoreFilter, Unsubscribe } from './backend';
+import { membershipFromCode, sortParticipants, strongest } from './backend';
+import { getDeviceName } from './device';
+import type {
+  AccessCode,
+  BlockedDevice,
+  Contest,
+  Device,
+  Membership,
+  NewContest,
+  NewParticipant,
+  Participant,
+  PlacementChange,
+  Score,
+  ScoredMark,
+} from './types';
 import { newId } from './types';
 
 export interface FirebaseSettings {
@@ -57,6 +73,9 @@ const FATAL_CODES = new Set(['not-found', 'permission-denied', 'invalid-argument
  *   contests/{contestId}/codes/{code}        copie des codes, visible par l'organisateur
  *   contests/{contestId}/participants/{id}
  *   contests/{contestId}/scores/{participantId_tableId_seatId}
+ *   contests/{contestId}/scored/{même id}    « ce siège a déjà noté », sans la note (lisible par tous les membres)
+ *   contests/{contestId}/placementLog/{id}   historique des changements de juge (organisateur)
+ *   contests/{contestId}/blocked/{uid}       appareils bloqués (organisateur)
  * Les droits de chaque rôle sont imposés par firestore.rules, pas seulement par l'écran.
  */
 export class FirebaseBackend implements Backend {
@@ -82,8 +101,17 @@ export class FirebaseBackend implements Backend {
   private outboxReady: Promise<void>;
   private pendingListeners = new Set<(n: number) => void>();
   private disposed = false;
+  private events: BackendEvents | null = null;
+  private memberships: Membership[] = [];
+  /** Écoute de ma propre fiche d'accès, par concours. */
+  private memberWatch = new Map<string, Unsubscribe>();
 
   constructor(settings: FirebaseSettings) {
+    // Nom fixe : le compte anonyme est mémorisé sous ce nom et reste le même à chaque lancement.
+    const appName = `championnat-${settings.projectId}`;
+    getApps()
+      .filter((a) => a.name === appName)
+      .forEach((a) => deleteApp(a).catch(() => undefined));
     this.app = initializeApp(
       {
         apiKey: settings.apiKey,
@@ -91,11 +119,18 @@ export class FirebaseBackend implements Backend {
         appId: settings.appId,
         authDomain: settings.authDomain || `${settings.projectId}.firebaseapp.com`,
       },
-      `championnat-${Date.now()}`,
+      appName,
     );
     // Le long-polling auto-détecté rend Firestore fiable sur React Native et sur les Wi-Fi de salle.
     this.db = initializeFirestore(this.app, { experimentalAutoDetectLongPolling: true });
-    this.authReady = signInAnonymously(getAuth(this.app))
+    const auth = initializeAuth(this.app, { persistence: getReactNativePersistence(AsyncStorage) });
+    // Développement seulement : EXPO_PUBLIC_FIREBASE_EMULATOR=10.0.2.2 vise les émulateurs Firebase du PC.
+    const emulator = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR;
+    if (__DEV__ && emulator) {
+      connectFirestoreEmulator(this.db, emulator, 8085);
+      connectAuthEmulator(auth, `http://${emulator}:9099`, { disableWarnings: true });
+    }
+    this.authReady = signInAnonymously(auth)
       .then((cred) => {
         this.uid = cred.user.uid;
         return null;
@@ -118,35 +153,129 @@ export class FirebaseBackend implements Backend {
 
   // ---------- Accès ----------
 
-  private memberDoc(m: Membership) {
-    return { role: m.role, code: m.code, tableId: m.tableId, seatId: m.seatId, joinedAt: Date.now() };
+  setEvents(events: BackendEvents) {
+    this.events = events;
+  }
+
+  private memberRef(contestId: string) {
+    return doc(this.db, 'contests', contestId, 'members', this.uid!);
+  }
+
+  private async memberDoc(m: Membership) {
+    const now = Date.now();
+    return {
+      role: m.role,
+      code: m.code,
+      judgeId: m.judgeId ?? null,
+      tableId: m.tableId,
+      seatId: m.seatId,
+      device: await getDeviceName(),
+      joinedAt: now,
+      lastSeenAt: now,
+    };
   }
 
   /**
-   * Le compte anonyme change à chaque lancement : on réenregistre chaque accès mémorisé
-   * (contests/{id}/members/{uid}). Les règles vérifient que le code existe et correspond au rôle.
+   * Le compte anonyme est gardé sur l'appareil : sa fiche d'accès (contests/{id}/members/{uid}) aussi.
+   * On ne la recrée jamais toute seule, sinon une tablette déconnectée par l'organisateur reviendrait au
+   * lancement suivant. Seules exceptions : le compte a changé (mise à jour de l'app), ou l'accès le plus
+   * fort de cet appareil a changé (un appareil n'a qu'un rôle par concours).
    */
-  setMemberships(list: Membership[]) {
-    this.authReady
-      .then(() =>
-        Promise.all(
-          list.map((m) =>
-            setDoc(doc(this.db, 'contests', m.contestId, 'members', this.uid!), this.memberDoc(m)).catch((e) =>
-              console.warn('Accès refusé', m.code, e),
-            ),
-          ),
-        ),
-      )
-      .finally(() => this.resolveMembers());
+  async setMemberships(list: Membership[]): Promise<Membership[]> {
+    const err = await this.authReady;
+    const before = this.memberships;
+    this.memberships = list;
+    if (err || !this.uid) {
+      this.resolveMembers();
+      return list;
+    }
+    const uid = this.uid;
+    const lost = new Set<string>();
+    const contests = new Set([...before, ...list].map((m) => m.contestId));
+    await Promise.all(
+      [...contests].map(async (cid) => {
+        const mine = strongest(list, cid);
+        const previous = strongest(before, cid);
+        if (!mine) {
+          this.memberWatch.get(cid)?.();
+          this.memberWatch.delete(cid);
+          // Accès retiré sur l'appareil : on libère aussi sa place côté serveur.
+          await deleteDoc(this.memberRef(cid)).catch(() => undefined);
+          return;
+        }
+        if (mine.uid !== uid || (previous && previous.code !== mine.code)) {
+          try {
+            await setDoc(this.memberRef(cid), await this.memberDoc(mine));
+          } catch (e) {
+            console.warn('Accès refusé', e);
+            lost.add(cid);
+            return;
+          }
+        } else if (!previous) this.touch(cid);
+        this.watchMember(cid);
+      }),
+    );
+    this.resolveMembers();
+    lost.forEach((cid) => this.events?.accessLost(cid));
+    return list.filter((m) => !lost.has(m.contestId)).map((m) => ({ ...m, uid }));
+  }
+
+  /** Dernière activité de l'appareil. Une mise à jour ne recrée jamais une fiche supprimée. */
+  private touch(contestId: string) {
+    getDeviceName()
+      .then((device) => updateDoc(this.memberRef(contestId), { lastSeenAt: Date.now(), device }))
+      .catch(() => undefined);
+  }
+
+  deviceRenamed() {
+    new Set(this.memberships.map((m) => m.contestId)).forEach((cid) => this.touch(cid));
+  }
+
+  /** Si l'organisateur supprime ma fiche, l'accès est retiré de l'appareil. */
+  private watchMember(contestId: string) {
+    if (this.memberWatch.has(contestId)) return;
+    const check = async () => {
+      // Une création de concours peut encore être en route : on revérifie auprès du serveur.
+      await new Promise((r) => setTimeout(r, 1500));
+      if (this.disposed || !this.memberWatch.has(contestId)) return;
+      if (this.outbox.some((o) => o.ops.some((w) => w.path[1] === contestId && w.path[2] === 'members'))) return;
+      const snap = await getDocFromServer(this.memberRef(contestId)).catch(() => null);
+      if (snap && !snap.exists()) this.events?.accessLost(contestId);
+    };
+    this.memberWatch.set(
+      contestId,
+      onSnapshot(
+        this.memberRef(contestId),
+        (s) => {
+          if (!s.exists() && !s.metadata.fromCache) check();
+        },
+        () => undefined,
+      ),
+    );
+  }
+
+  deviceUid() {
+    return this.uid;
   }
 
   async join(code: string) {
-    await this.authReady;
+    const err = await this.authReady;
+    if (err) throw new Error(`Connexion Firebase impossible : ${err}`);
     const snap = await getDoc(doc(this.db, 'joinCodes', code.toUpperCase()));
     if (!snap.exists()) return null;
     const m = membershipFromCode(snap.data() as AccessCode);
-    await setDoc(doc(this.db, 'contests', m.contestId, 'members', this.uid!), this.memberDoc(m));
-    return m;
+    // Un accès plus fort existe déjà ici : on ne l'affaiblit pas.
+    const others = this.memberships.filter((x) => x.role !== m.role);
+    if (strongest([m, ...others], m.contestId) === m) {
+      try {
+        await setDoc(this.memberRef(m.contestId), await this.memberDoc(m));
+      } catch (e) {
+        if ((e as { code?: string }).code === 'permission-denied')
+          throw new Error("Cette tablette a été bloquée, ou ce code n'est plus valable. Vois avec l'organisateur.");
+        throw e;
+      }
+    }
+    return { ...m, uid: this.uid! };
   }
 
   // ---------- File d'attente ----------
@@ -195,6 +324,8 @@ export class FirebaseBackend implements Backend {
       const code = (e as { code?: string }).code ?? '';
       if (!FATAL_CODES.has(code)) return; // erreur réseau : on garde, ça repartira
       console.warn('Écriture abandonnée', op, e);
+      const score = op.ops.find((w) => w.path[2] === 'scores' && w.kind === 'set');
+      if (score) this.events?.scoreRejected(score.data as Score);
     }
     if (this.disposed) return;
     this.outbox = this.outbox.filter((o) => o.id !== op.id);
@@ -249,8 +380,36 @@ export class FirebaseBackend implements Backend {
 
   watchScores(contestId: string, cb: (s: Score[]) => void, filter?: ScoreFilter) {
     const col = collection(this.db, 'contests', contestId, 'scores');
-    const q = filter ? query(col, where('tableId', '==', filter.tableId), where('seatId', '==', filter.seatId)) : col;
+    const q = !filter
+      ? col
+      : 'judgeId' in filter
+        ? query(col, where('judgeId', '==', filter.judgeId))
+        : query(col, where('tableId', '==', filter.tableId), where('seatId', '==', filter.seatId));
     return this.listen(q, (s) => s.docs.map((d: { data: () => Score }) => d.data()), cb);
+  }
+
+  private watchList<T>(contestId: string, name: string, cb: (v: T[]) => void) {
+    return this.listen(
+      collection(this.db, 'contests', contestId, name),
+      (s) => s.docs.map((d: { id: string; data: () => object }) => ({ uid: d.id, ...d.data() }) as T),
+      cb,
+    );
+  }
+
+  watchScored(contestId: string, cb: (m: ScoredMark[]) => void) {
+    return this.watchList<ScoredMark>(contestId, 'scored', cb);
+  }
+
+  watchPlacementLog(contestId: string, cb: (l: PlacementChange[]) => void) {
+    return this.watchList<PlacementChange>(contestId, 'placementLog', (l) => cb(l.sort((a, b) => b.at - a.at)));
+  }
+
+  watchDevices(contestId: string, cb: (d: Device[]) => void) {
+    return this.watchList<Device>(contestId, 'members', cb);
+  }
+
+  watchBlocked(contestId: string, cb: (d: BlockedDevice[]) => void) {
+    return this.watchList<BlockedDevice>(contestId, 'blocked', cb);
   }
 
   watchCodes(contestId: string, cb: (c: AccessCode[]) => void) {
@@ -279,10 +438,10 @@ export class FirebaseBackend implements Backend {
     // Lot atomique : concours + accès organisateur de cet appareil + codes.
     await this.write([
       { kind: 'set', path: ['contests', id], data: { ...data, id, ownerUid: this.uid, createdAt: Date.now() } },
-      { kind: 'set', path: ['contests', id, 'members', this.uid!], data: this.memberDoc(m) },
+      { kind: 'set', path: ['contests', id, 'members', this.uid!], data: await this.memberDoc(m) },
       ...this.codeOps(codes),
     ]);
-    return m;
+    return { ...m, uid: this.uid! };
   }
 
   async updateContest(id: string, patch: Partial<Contest>) {
@@ -291,15 +450,26 @@ export class FirebaseBackend implements Backend {
 
   async deleteContest(id: string) {
     await this.membersReady;
-    const batch = writeBatch(this.db);
-    for (const name of ['participants', 'scores', 'codes'] as const) {
-      const snap = await getDocs(collection(this.db, 'contests', id, name));
+    const base = `contests/${id}`;
+    const refs: DocumentReference[] = [];
+    // Les fiches d'accès en dernier, avec le concours : elles donnent le droit de supprimer le reste.
+    for (const name of ['participants', 'scores', 'scored', 'placementLog', 'blocked', 'codes', 'members'] as const) {
+      const snap = await getDocs(collection(this.db, base, name));
       snap.docs.forEach((d) => {
-        batch.delete(d.ref);
-        if (name === 'codes') batch.delete(doc(this.db, 'joinCodes', d.id));
+        refs.push(d.ref);
+        if (name === 'codes') refs.push(doc(this.db, 'joinCodes', d.id));
       });
     }
-    batch.delete(doc(this.db, 'contests', id));
+    refs.push(doc(this.db, base));
+    // Firestore limite un lot à 500 écritures.
+    const last = refs.splice(-Math.min(refs.length, 400));
+    for (let i = 0; i < refs.length; i += 400) {
+      const part = writeBatch(this.db);
+      refs.slice(i, i + 400).forEach((r) => part.delete(r));
+      await part.commit();
+    }
+    const batch = writeBatch(this.db);
+    last.forEach((r) => batch.delete(r));
     await batch.commit();
   }
 
@@ -308,10 +478,33 @@ export class FirebaseBackend implements Backend {
   }
 
   async deleteCode(contestId: string, code: string) {
+    // Les appareils entrés avec ce code sont déconnectés aussi (jamais celui-ci).
+    const users = await getDocs(query(collection(this.db, 'contests', contestId, 'members'), where('code', '==', code)));
     await this.write([
+      ...users.docs
+        .filter((d) => d.id !== this.uid)
+        .map((d) => ({ kind: 'delete' as const, path: ['contests', contestId, 'members', d.id] })),
       { kind: 'delete', path: ['joinCodes', code] },
       { kind: 'delete', path: ['contests', contestId, 'codes', code] },
     ]);
+  }
+
+  async changePlacements(contestId: string, patch: Partial<Contest>, log: PlacementChange[]) {
+    await this.write([
+      { kind: 'update', path: ['contests', contestId], data: patch },
+      ...log.map((l) => ({ kind: 'set' as const, path: ['contests', contestId, 'placementLog', l.id], data: l })),
+    ]);
+  }
+
+  async disconnect(contestId: string, devices: Device[], block?: BlockedDevice) {
+    await this.write([
+      ...devices.map((d) => ({ kind: 'delete' as const, path: ['contests', contestId, 'members', d.uid] })),
+      ...(block ? [{ kind: 'set' as const, path: ['contests', contestId, 'blocked', block.uid], data: block }] : []),
+    ]);
+  }
+
+  async unblock(contestId: string, uid: string) {
+    await this.write([{ kind: 'delete', path: ['contests', contestId, 'blocked', uid] }]);
   }
 
   async addParticipant(contestId: string, data: NewParticipant) {
@@ -330,12 +523,27 @@ export class FirebaseBackend implements Backend {
   }
 
   async submitScore(contestId: string, score: Score) {
-    await this.write([{ kind: 'set', path: ['contests', contestId, 'scores', score.id], data: score }]);
+    const mark: ScoredMark = {
+      id: score.id,
+      participantId: score.participantId,
+      tableId: score.tableId,
+      seatId: score.seatId,
+      judgeId: score.judgeId ?? null,
+      judgeName: score.judgeName,
+    };
+    // Une seule opération : la note, et la marque « déjà noté » sans la note.
+    await this.write([
+      { kind: 'set', path: ['contests', contestId, 'scores', score.id], data: score },
+      { kind: 'set', path: ['contests', contestId, 'scored', score.id], data: mark },
+    ]);
+    this.touch(contestId);
   }
 
   dispose() {
     this.disposed = true;
     this.pendingListeners.clear();
+    this.memberWatch.forEach((stop) => stop());
+    this.memberWatch.clear();
     deleteApp(this.app).catch(() => undefined);
   }
 }

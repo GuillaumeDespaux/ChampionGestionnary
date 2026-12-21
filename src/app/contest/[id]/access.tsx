@@ -4,7 +4,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { Alert, View } from 'react-native';
 
 import { Badge, Button, Card, IconButton, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
-import { missingCodes } from '@/lib/access';
+import { missingCodes, staleCodes } from '@/lib/access';
 import { qrPayload } from '@/lib/useJoin';
 import { useBackend, useCodes, useContest, useMyAccess } from '@/lib/BackendContext';
 import { newCode, ROLE_LABELS, type AccessCode, type AccessRole } from '@/lib/types';
@@ -25,10 +25,8 @@ export default function Access() {
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
 
   const missing = missingCodes(contest, codes);
-  // Codes de sièges qui n'existent plus (table ou siège supprimé).
-  const orphan = codes.filter(
-    (c) => c.role === 'judge' && !contest.tables.some((t) => t.id === c.tableId && contest.seats.some((s) => s.id === c.seatId)),
-  );
+  // Anciens codes de juge qui ne servent plus.
+  const orphan = staleCodes(contest, codes);
   const sorted = [...codes]
     .filter((c) => !orphan.includes(c))
     .sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role) || a.label.localeCompare(b.label));
@@ -36,7 +34,7 @@ export default function Access() {
   const regenerate = (c: AccessCode) =>
     Alert.alert(
       'Changer ce code ?',
-      `L'ancien code ${c.code} ne marchera plus. Les tablettes qui l'utilisent devront saisir le nouveau.`,
+      `L'ancien code ${c.code} ne marchera plus. Les tablettes qui l'utilisent sont déconnectées et devront saisir le nouveau.`,
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -97,7 +95,7 @@ export default function Access() {
 
       {orphan.length > 0 && (
         <Card>
-          <Muted>{orphan.length} ancien(s) code(s) de juge ne correspondent plus à un siège.</Muted>
+          <Muted>Anciens codes de juge qui ne servent plus : {orphan.length}.</Muted>
           <Button
             title="Les supprimer"
             variant="danger"

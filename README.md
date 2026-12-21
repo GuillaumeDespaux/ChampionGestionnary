@@ -40,24 +40,49 @@ et ne voit que les écrans de son rôle :
 
 | Rôle | Écrans | Notes |
 |---|---|---|
-| Organisateur | Tout (gestion, codes, participants, juge, speaker, public, classement) | Lit toutes les notes |
+| Organisateur | Tout (gestion, juges, codes, appareils, participants, notation, speaker, public, classement) | Lit toutes les notes |
 | Accueil | Participants (arrivées, passages, import) | Aucune note |
-| Juge | Notation de **son** siège seulement (un code par siège et par table) | Ne lit que ses propres notes |
+| Juge | Notation du siège où l'organisateur l'a placé (**un badge par juge**) | Ne lit que ses propres notes |
 | Speaker | Écran speaker | Aucune note ; voit le classement figé quand l'organisateur le publie |
 | Affichage public | Ordre de passage et horaires estimés | Aucune note |
 
 Le créateur d'un concours devient organisateur. Un code peut être changé à tout moment (l'ancien ne marche plus).
 Ces droits sont **imposés par le serveur** (`firestore.rules`), pas seulement par l'écran : testés avec l'émulateur
-Firestore (`npm run test:rules`, 30 cas, JDK 25 requis par firebase-tools).
+Firestore (`npm run test:rules`, 74 cas, JDK 25 requis par firebase-tools).
+
+## Juges, remplaçants et tablettes
+
+- **Liste des juges** (écran *Juges*) : nom, prénom, une ou plusieurs spécialités (types de jury), remplaçants compris.
+  Ajout à la main ou import Excel / CSV (*Nom*, *Prénom*, *Spécialité*). Un juge qui n'est assis nulle part est **en réserve**.
+- **Badge personnel** : un code / QR code par juge, valable tout le concours, sur n'importe quelle tablette.
+  Une tablette n'a qu'un juge à la fois ; scanner un autre badge change de juge.
+- **Placement** : l'organisateur place, remplace, échange deux juges ou libère un siège. L'écran du juge suit tout seul ;
+  sans siège il affiche « En attente d'une table ». L'app prévient s'il reste des candidats que le juge qui part n'a pas notés.
+- **Notes déjà envoyées** : elles restent au nom de leur auteur. Le remplaçant ne les voit pas et ne peut pas les modifier ;
+  il ne note que les candidats que ce siège n'a pas encore notés.
+- **Historique** : heure, siège, ancien et nouveau juge, raison (facultative). Visible par l'organisateur.
+- **Appareils** : quelle tablette (numéro choisi dans *Synchronisation*) est utilisée par qui, et sa dernière activité.
+  *Déconnecter* retire l'accès à distance, le badge reste valable. *Bloquer* empêche aussi la tablette de revenir
+  (perdue ou volée). Une tablette hors ligne n'est déconnectée qu'à son retour en ligne.
+- **Publication** : un candidat noté par au moins un juge de chaque type peut être publié, après confirmation.
+  S'il manque toutes les notes d'un type, il n'est pas publié.
+
+Les anciens concours gardent leurs codes par siège. Tant qu'aucune note n'est enregistrée, l'écran *Juges* propose
+de les passer aux badges personnels.
+
+**Après une mise à jour de l'app, publier aussi les nouvelles règles** `firestore.rules` dans la console Firebase
+(*Firestore → Règles*), sinon les notes des juges seront refusées.
 
 ## Les écrans
 
 | Écran | Pour qui | Ce qu'il fait |
 |---|---|---|
 | Accueil | Régie | Créer un concours à partir d'une grille (Pizza 1000 pts ou simple), 1 table ou plus |
-| Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille (catégorie, critère, points max), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine), noms des juges par table |
+| Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille (catégorie, critère, points max), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
+| Juges | Régie | Liste, badges, placement aux tables, remplacements, historique |
+| Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
 | Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, choix, oui/non), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
-| Juge | Chaque juge | Lié à son siège par son code. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
+| Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
 | Speaker | Speaker | En piste et à suivre par table, message de la régie, derniers passages. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
 | Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge |
@@ -91,9 +116,13 @@ Limite : pendant la coupure, chaque tablette ne voit que ses propres modificatio
 ## Données (Firestore)
 
 ```
-contests/{contestId}                         concours + types de jury/grilles + sièges + tables + message speaker
+contests/{contestId}                         concours + types de jury/grilles + sièges + tables + juges + placements + message speaker
 contests/{contestId}/participants/{id}       dossard, nom, prénom, champs, statut, table, horodatages
 contests/{contestId}/scores/{pid_table_seat} une note par juge et par participant (% par critère + points)
+contests/{contestId}/scored/{pid_table_seat} « ce siège a déjà noté », sans la note
+contests/{contestId}/members/{uid}           appareils connectés : rôle, juge, numéro de tablette, dernière activité
+contests/{contestId}/blocked/{uid}           appareils bloqués
+contests/{contestId}/placementLog/{id}       historique des changements de juge
 ```
 
 ## Lancer en développement
@@ -103,6 +132,14 @@ npm install
 npx expo start          # puis "a" pour un émulateur/appareil Android
 npm run typecheck
 ```
+
+Pour essayer la synchronisation sans toucher au vrai projet Firebase (émulateurs sur le PC, JDK requis) :
+
+```bash
+cd tests && npx firebase emulators:start --project demo-champ --config ../firebase.json
+EXPO_PUBLIC_FIREBASE_EMULATOR=10.0.2.2 npx expo start   # dans un autre terminal
+```
+Puis dans l'app, *Synchronisation → Plusieurs appareils* avec `projectId` = `demo-champ` et n'importe quelles autres valeurs.
 
 ## Construire l'APK
 

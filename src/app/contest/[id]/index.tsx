@@ -4,8 +4,9 @@ import { Alert, Pressable, useWindowDimensions, View } from 'react-native';
 import { Icon, type IconName } from '@/components/Icon';
 import { Badge, Button, Card, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, T } from '@/components/ui';
 import { useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { allSeats } from '@/lib/judges';
 import { ranking } from '@/lib/scoring';
-import { CONTEST_STATUS_LABELS, type ContestStatus } from '@/lib/types';
+import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 export default function ContestHub() {
@@ -29,24 +30,68 @@ export default function ContestHub() {
   const done = count('done');
   const active = participants.length - count('withdrawn');
 
+  const emptySeats = contest.judges ? allSeats(contest).filter((s) => !s.judge).length : 0;
+  const judgesSub = emptySeats > 0 ? `${emptySeats} siège${emptySeats > 1 ? 's' : ''} à remplir` : 'Placement et réserve';
+
   const sections: { title: string; tiles: Tile[] }[] = [
     {
       title: 'Préparer',
       tiles: [
-        { icon: 'settings', title: 'Gestion', sub: 'Grille, tables, juges', href: 'setup' },
+        { icon: 'settings', title: 'Gestion', sub: 'Grille et tables', href: 'setup' },
+        { icon: 'swap', title: 'Juges', sub: judgesSub, href: 'judges' },
         { icon: 'key', title: "Codes d'accès", sub: "Inviter l'équipe", href: 'access' },
+        { icon: 'tablet', title: 'Appareils', sub: 'Tablettes connectées', href: 'devices' },
       ],
     },
     {
       title: 'Pendant le concours',
       tiles: [
         { icon: 'users', title: 'Participants', sub: 'Arrivées et passages', href: 'participants' },
-        { icon: 'star', title: 'Juge', sub: 'Saisir les notes', href: 'judge' },
+        { icon: 'star', title: 'Noter', sub: 'À la place d\'un juge', href: 'judge' },
         { icon: 'mic', title: 'Speaker', sub: 'Infos en direct', href: 'speaker' },
         { icon: 'monitor', title: 'Affichage public', sub: 'Ordre et horaires', href: 'public' },
       ],
     },
   ];
+
+  const publish = () => {
+    const rows = ranking(contest, participants, scores);
+    // Un type de jury sans aucune note ferait perdre tous ses points au candidat : on ne le publie pas.
+    const ready = rows.filter((r) => r.perRole.every((x) => x.average !== null));
+    const partial = ready.filter((r) => !r.complete);
+    const out = participants.filter(
+      (p) => (p.status === 'done' || p.status === 'ongoing') && !ready.some((r) => r.participant.id === p.id),
+    );
+    const go = () =>
+      backend.updateContest(id, {
+        resultsPublished: true,
+        // Copie figée du classement : le speaker la lit sans jamais avoir accès aux notes.
+        publishedResults: ranking(contest, participants, scores, (p) => ready.some((r) => r.participant.id === p.id)).map((r) => ({
+          rank: r.rank ?? 0,
+          bib: r.participant.bib,
+          name: r.participant.name,
+          club: r.participant.club,
+          category: r.participant.category,
+          total: Math.round((r.total ?? 0) * 100) / 100,
+        })),
+      });
+    if (!partial.length && !out.length) return go();
+    const names = (list: Participant[]) => list.map((p) => p.name).join(', ');
+    Alert.alert(
+      'Il manque des notes',
+      [
+        partial.length > 0 &&
+          `Publiés avec un juge en moins (l'autre juge du même type a noté) : ${names(partial.map((r) => r.participant))}.`,
+        out.length > 0 && `Pas publiés, un type de jury n'a donné aucune note : ${names(out)}.`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Publier quand même', onPress: go },
+      ],
+    );
+  };
 
   const setStatus = (status: ContestStatus) => backend.updateContest(id, { status });
 
@@ -117,27 +162,7 @@ export default function ContestHub() {
         <Button
           title={contest.resultsPublished ? 'Masquer le classement' : 'Publier le classement'}
           variant={contest.resultsPublished ? 'secondary' : 'success'}
-          onPress={() =>
-            backend.updateContest(
-              id,
-              contest.resultsPublished
-                ? { resultsPublished: false, publishedResults: [] }
-                : {
-                    resultsPublished: true,
-                    // Copie figée du classement : le speaker la lit sans jamais avoir accès aux notes.
-                    publishedResults: ranking(contest, participants, scores)
-                      .filter((r) => r.complete)
-                      .map((r) => ({
-                        rank: r.rank ?? 0,
-                        bib: r.participant.bib,
-                        name: r.participant.name,
-                        club: r.participant.club,
-                        category: r.participant.category,
-                        total: Math.round((r.total ?? 0) * 100) / 100,
-                      })),
-                  },
-            )
-          }
+          onPress={() => (contest.resultsPublished ? backend.updateContest(id, { resultsPublished: false, publishedResults: [] }) : publish())}
         />
       </Card>
 

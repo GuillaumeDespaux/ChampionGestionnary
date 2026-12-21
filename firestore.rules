@@ -3,7 +3,8 @@ rules_version = '2';
 // avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
 //   organizer : tout
 //   reception : participants (lecture + écriture), aucune note
-//   judge     : participants (lecture), uniquement SES notes (sa table + son siège)
+//   judge     : participants (lecture), uniquement SES notes. Son siège vient de contests/{id}.placements,
+//               que seul l'organisateur modifie (anciens concours : siège écrit dans son code)
 //   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
 //   public    : concours + participants (lecture), aucune note
 service cloud.firestore {
@@ -18,6 +19,35 @@ service cloud.firestore {
     // Version « après écriture », pour les lots atomiques (création du concours + accès + codes).
     function isOrgAfter(cid) {
       return signedIn() && existsAfter(memberPath(cid)) && getAfter(memberPath(cid)).data.role == 'organizer';
+    }
+
+    function contestData(cid) { return get(/databases/$(database)/documents/contests/$(cid)).data; }
+    function isJudge(cid) { return hasRole(cid, ['judge']); }
+    function myJudgeId(cid) { return me(cid).get('judgeId', null); }
+
+    // Le juge est placé sur ce siège, ou l'a été : une note faite hors ligne juste avant un remplacement
+    // doit encore pouvoir arriver.
+    function heldSeat(cid, tableId, seatId) {
+      let key = tableId + '|' + seatId;
+      return contestData(cid).get('placements', {}).get(key, null) == myJudgeId(cid)
+        || myJudgeId(cid) in contestData(cid).get('pastPlacements', {}).get(key, []);
+    }
+    // Badge personnel : je signe la note, et personne d'autre n'a déjà noté pour ce siège.
+    function signsOwn(cid) {
+      return isJudge(cid) && myJudgeId(cid) != null
+        && request.resource.data.judgeId == myJudgeId(cid)
+        && (resource == null || resource.data.get('judgeId', null) == myJudgeId(cid))
+        && heldSeat(cid, request.resource.data.tableId, request.resource.data.seatId);
+    }
+    // Ancien concours : code lié à un siège.
+    function signsSeat(cid) {
+      return isJudge(cid) && myJudgeId(cid) == null
+        && !('judges' in contestData(cid))
+        && request.resource.data.tableId == me(cid).tableId
+        && request.resource.data.seatId == me(cid).seatId;
+    }
+    function scoreIdOk(sid) {
+      return sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId;
     }
 
     // Codes : on peut lire UN code dont on connaît la valeur, jamais la liste.
@@ -38,18 +68,32 @@ service cloud.firestore {
         allow read: if isOrg(cid) || (signedIn() && request.auth.uid == uid);
         // Un appareil ne peut s'inscrire que lui-même, avec un code existant qui correspond exactement
         // au rôle/siège demandé, ou comme organisateur s'il vient de créer le concours.
-        allow create, update: if signedIn() && request.auth.uid == uid && (
+        // Un appareil bloqué par l'organisateur ne peut plus entrer, même avec un code valable.
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && !exists(/databases/$(database)/documents/contests/$(cid)/blocked/$(uid)) && (
           (request.resource.data.role == 'organizer'
             && getAfter(/databases/$(database)/documents/contests/$(cid)).data.ownerUid == uid)
           || (
             existsAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code))
             && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.contestId == cid
             && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.role == request.resource.data.role
+            && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.get('judgeId', null) == request.resource.data.get('judgeId', null)
             && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.tableId == request.resource.data.tableId
             && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.seatId == request.resource.data.seatId
           )
         );
+        // Dernière activité et numéro de tablette, sans rien changer à l'accès.
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'device']);
         allow delete: if isOrg(cid) || (signedIn() && request.auth.uid == uid);
+      }
+
+      match /blocked/{uid} {
+        allow read, write: if isOrg(cid);
+      }
+
+      match /placementLog/{id} {
+        allow read, write: if isOrg(cid);
       }
 
       match /codes/{code} {
@@ -65,14 +109,20 @@ service cloud.firestore {
 
       match /scores/{sid} {
         allow read: if isOrg(cid)
-          || (hasRole(cid, ['judge'])
+          || (isJudge(cid) && myJudgeId(cid) != null && resource.data.judgeId == myJudgeId(cid))
+          || (isJudge(cid) && myJudgeId(cid) == null
               && resource.data.tableId == me(cid).tableId
               && resource.data.seatId == me(cid).seatId);
+        allow create, update: if isOrg(cid) || (scoreIdOk(sid) && (signsOwn(cid) || signsSeat(cid)));
+        allow delete: if isOrg(cid);
+      }
+
+      // « Ce siège a déjà noté ce candidat », sans la note : le remplaçant ne voit pas la note précédente.
+      match /scored/{sid} {
+        allow read: if isMember(cid);
         allow create, update: if isOrg(cid)
-          || (hasRole(cid, ['judge'])
-              && request.resource.data.tableId == me(cid).tableId
-              && request.resource.data.seatId == me(cid).seatId
-              && sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId);
+          || (scoreIdOk(sid) && (signsOwn(cid) || signsSeat(cid))
+              && request.resource.data.keys().hasOnly(['id', 'participantId', 'tableId', 'seatId', 'judgeId', 'judgeName']));
         allow delete: if isOrg(cid);
       }
     }

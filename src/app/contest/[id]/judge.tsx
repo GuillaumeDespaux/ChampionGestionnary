@@ -4,10 +4,11 @@ import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
-import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields } from '@/lib/fields';
+import { findJudge, judgeName, seatKey, seatOf } from '@/lib/judges';
 import { pointsFor } from '@/lib/scoring';
-import { scoreId, type Criterion } from '@/lib/types';
+import { scoreId, type Criterion, type JuryTable } from '@/lib/types';
 import { C, font, radius } from '@/theme/tokens';
 
 interface MySeat {
@@ -25,14 +26,22 @@ export default function Judge() {
   const isOrg = access?.role === 'organizer';
   // Le juge est lié à son siège par son code. L'organisateur peut choisir un siège (test, remplacement).
   const [orgSeat, setSeat] = useDevicePref<MySeat | null>(`judge2.${id}`, null);
-  const seat: MySeat | null =
-    access?.role === 'judge' && access.tableId && access.seatId
+  // Badge personnel : l'organisateur décide du siège, l'écran suit tout seul.
+  const judgeId = access?.role === 'judge' ? (access.judgeId ?? null) : null;
+  const placed = contest && judgeId ? seatOf(contest, judgeId) : undefined;
+  const seat: MySeat | null = judgeId
+    ? placed
+      ? { tableId: placed.tableId, seatId: placed.seatId }
+      : null
+    : access?.role === 'judge' && access.tableId && access.seatId
       ? { tableId: access.tableId, seatId: access.seatId }
       : isOrg
         ? orgSeat
         : null;
   // Un juge ne lit que ses propres notes (requête filtrée, imposée par les règles Firestore).
-  const scores = useScores(id, seat, !!seat);
+  const scores = useScores(id, judgeId ? { judgeId } : seat, !!judgeId || !!seat);
+  // Candidats déjà notés pour ce siège par un autre juge (avant un remplacement) : je ne les renote pas.
+  const marks = useScored(id);
   const [selected, setSelected] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
   const [sending, setSending] = useState(false);
@@ -47,11 +56,13 @@ export default function Judge() {
   const queue = useMemo(() => {
     if (!seat) return [];
     const mine = participants.filter((p) => p.tableId === seat.tableId);
-    const done = (pid: string) => scores.some((s) => s.id === scoreId(pid, seat.tableId, seat.seatId));
-    return [...mine.filter((p) => p.status === 'ongoing'), ...mine.filter((p) => p.status === 'done' && !done(p.id))];
-  }, [participants, scores, seat]);
+    const sid = (pid: string) => scoreId(pid, seat.tableId, seat.seatId);
+    const other = (pid: string) => !!judgeId && marks.some((m) => m.id === sid(pid) && m.judgeId !== judgeId);
+    const done = (pid: string) => other(pid) || scores.some((s) => s.id === sid(pid));
+    return [...mine.filter((p) => p.status === 'ongoing' && !other(p.id)), ...mine.filter((p) => p.status === 'done' && !done(p.id))];
+  }, [participants, scores, seat, marks, judgeId]);
 
-  const current = participants.find((p) => p.id === selected) ?? queue[0] ?? null;
+  const current = queue.find((p) => p.id === selected) ?? queue[0] ?? null;
   const myScore = current && seat ? scores.find((s) => s.id === scoreId(current.id, seat.tableId, seat.seatId)) : undefined;
 
   useEffect(() => {
@@ -61,8 +72,26 @@ export default function Judge() {
 
   if (!isOrg && access?.role !== 'judge') return <NoAccess />;
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (judgeId && !contest.judges?.some((j) => j.id === judgeId))
+    return <Screen><Muted>Tu n'es plus dans la liste des juges. Vois avec l'organisateur.</Muted></Screen>;
+  if (judgeId && !placed)
+    return (
+      <Screen>
+        <H1>{access?.label ?? 'Juge'}</H1>
+        <Empty
+          icon="star"
+          title="En attente d'une table"
+          text="L'organisateur ne t'a pas encore placé. Garde cet écran ouvert : il change tout seul dès que tu as une table."
+        />
+      </Screen>
+    );
   if (!isOrg && (!table || !seatDef || !role))
     return <Screen><Muted>Ce siège n'existe plus. Demande un nouveau code à l'organisateur.</Muted></Screen>;
+
+  const nameAt = (t: JuryTable, sid: string) => {
+    const j = findJudge(contest, contest.placements?.[seatKey(t.id, sid)]);
+    return j ? judgeName(j) : (t.judges[sid] ?? '');
+  };
 
   if (!seat || !table || !seatDef || !role) {
     return (
@@ -76,7 +105,7 @@ export default function Judge() {
               <NavCard
                 key={s.id}
                 icon="star"
-                title={t.judges[s.id] || `Siège ${i + 1}`}
+                title={nameAt(t, s.id) || `Siège ${i + 1}`}
                 sub={contest.roles.find((r) => r.id === s.roleId)?.name}
                 onPress={() => setSeat({ tableId: t.id, seatId: s.id })}
               />
@@ -108,7 +137,9 @@ export default function Judge() {
         tableId: seat.tableId,
         seatId: seat.seatId,
         roleId: role.id,
-        judgeName: table.judges[seat.seatId] ?? '',
+        // L'organisateur qui corrige une note la laisse au nom de son auteur.
+        judgeId: myScore?.judgeId ?? judgeId ?? contest.placements?.[seatKey(seat.tableId, seat.seatId)] ?? null,
+        judgeName: myScore?.judgeName || nameAt(table, seat.seatId),
         values,
         points: total,
         submittedAt: Date.now(),
@@ -128,7 +159,7 @@ export default function Judge() {
         <>
           <Row style={{ justifyContent: 'space-between' }}>
             <Muted style={{ flexShrink: 1 }}>
-              {[table.name, role.name, table.judges[seat.seatId]].filter(Boolean).join(' · ')}
+              {[table.name, role.name, nameAt(table, seat.seatId)].filter(Boolean).join(' · ')}
             </Muted>
             {isOrg && <Button title="Changer" icon="swap" variant="ghost" onPress={() => setSeat(null)} />}
           </Row>

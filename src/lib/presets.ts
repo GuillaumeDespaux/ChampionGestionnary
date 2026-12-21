@@ -85,14 +85,6 @@ export const PRESETS: Record<PresetId, { label: string; roles: JuryRole[]; seats
   simple: { label: 'Grille simple (2 juges, 100 pts)', roles: SIMPLE_ROLES, seats: SIMPLE_SEATS },
 };
 
-export function defaultJudgeNames(seats: Seat[], roles: JuryRole[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  seats.forEach((s, i) => {
-    out[s.id] = `${roles.find((r) => r.id === s.roleId)?.name ?? 'Juge'} ${i + 1}`;
-  });
-  return out;
-}
-
 export function buildContest(name: string, discipline: string, preset: PresetId, tableCount: number): NewContest {
   const { roles, seats } = PRESETS[preset];
   return {
@@ -104,9 +96,11 @@ export function buildContest(name: string, discipline: string, preset: PresetId,
     tables: Array.from({ length: tableCount }, (_, i) => ({
       id: newId() + i,
       name: tableCount === 1 ? 'Jury' : `Table ${i + 1}`,
-      judges: defaultJudgeNames(seats, roles),
+      judges: {},
     })),
     participantFields: preset === 'pizza' ? PIZZA_FIELDS : [],
+    judges: [],
+    placements: {},
     speakerMessage: '',
   };
 }

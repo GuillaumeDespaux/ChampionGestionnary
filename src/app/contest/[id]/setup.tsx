@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon';
 import { Button, Card, Chip, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, Segmented, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
 import { contestFields } from '@/lib/fields';
+import { cleanPlacements } from '@/lib/judges';
 import { fmt, roleMax } from '@/lib/scoring';
 import { newId, type Contest, type Criterion, type JuryRole, type JuryTable } from '@/lib/types';
 import { C } from '@/theme/tokens';
@@ -44,12 +45,18 @@ export default function Setup() {
     draft.tables.length > 0;
 
   const save = async () => {
+    const current = contest ?? draft;
     await backend.updateContest(id, {
       name: draft.name.trim(),
       discipline: draft.discipline.trim(),
       roles: draft.roles,
       seats: draft.seats,
       tables: draft.tables,
+      // Un siège, une table ou un type supprimé libère les juges concernés.
+      ...(current.judges && {
+        judges: current.judges.map((j) => ({ ...j, roleIds: j.roleIds.filter((r) => draft.roles.some((x) => x.id === r)) })),
+        placements: cleanPlacements({ ...current, seats: draft.seats, tables: draft.tables }),
+      }),
     });
     router.back();
   };
@@ -180,8 +187,10 @@ export default function Setup() {
       <Card>
         <H2>Composition d'une table ({draft.seats.length} juges)</H2>
         <Muted>
-          Toutes les tables ont la même composition. Choisis le type de chaque siège. Après un ajout de siège ou de table,
-          crée les nouveaux codes dans « Codes d'accès ».
+          Toutes les tables ont la même composition. Choisis le type de chaque siège.{' '}
+          {draft.judges
+            ? 'Tu choisis ensuite qui s\'y assoit dans « Juges ».'
+            : "Après un ajout de siège ou de table, crée les nouveaux codes dans « Codes d'accès »."}
         </Muted>
         {draft.seats.map((seat, i) => (
           <View key={seat.id} style={{ gap: 8 }}>
@@ -234,7 +243,7 @@ export default function Setup() {
                 />
               )}
             </Row>
-            <Row wrap>
+            {!draft.judges && <Row wrap>
               {draft.seats.map((seat, i) => (
                 <View key={seat.id} style={{ flexGrow: 1, flexBasis: 240 }}>
                   <Field
@@ -244,7 +253,7 @@ export default function Setup() {
                   />
                 </View>
               ))}
-            </Row>
+            </Row>}
           </Card>
         ))}
         <Button
