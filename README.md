@@ -121,6 +121,9 @@ Changer un poids recalcule les notes déjà données ; un classement déjà publ
 *Noms* ou *Noms et quantités*. Par défaut, le juge voit tout et le speaker seulement les noms. Un champ *Liste* se convertit sans
 rien perdre. C'est un réglage d'affichage : les quantités sont dans la fiche du participant, que tous les appareils du concours lisent.
 
+**Numéro en double** : deux tablettes qui ajoutent un participant en même temps ou hors ligne peuvent donner le même numéro.
+L'écran *Participants* le signale en rouge ; on corrige un des deux avec le crayon.
+
 **Champs des participants** : écran *Participants* → *Champs des participants* (organisateur). Chaque champ peut être
 obligatoire, visible par le speaker, visible par le juge. Le type **Icône** (ex. *Interview* avec un micro) affiche l'icône
 en évidence si c'est oui et rien sinon ; un champ *Oui / Non* existant peut être transformé en icône, les réponses sont gardées. L'affichage public ne montre que le numéro et le nom.

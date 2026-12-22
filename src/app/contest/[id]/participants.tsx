@@ -7,7 +7,7 @@ import { FieldIcons } from '@/components/FieldIcons';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, STATUS_TONES, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
-import { contestFields, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
+import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus, type Quantities } from '@/lib/types';
@@ -60,6 +60,7 @@ export default function Participants() {
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
   const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Aucune table';
 
+  const twins = duplicateBibs(participants);
   const fields = contestFields(contest);
   const saveFields = (next: ParticipantField[]) => backend.updateContest(id, { participantFields: next });
 
@@ -154,6 +155,27 @@ export default function Participants() {
       footer={
         !showAdd && !showFields && !editing && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
       }>
+      {twins.length > 0 && (
+        <Card style={{ borderColor: C.danger, borderWidth: 2, backgroundColor: C.dangerSoft }}>
+          <T style={{ color: C.danger, fontWeight: '700' }}>
+            {twins.length > 1 ? 'Numéros en double' : 'Numéro en double'} : {twins.join(', ')}
+          </T>
+          <Muted>Corrige un des participants avec le crayon. Touche un numéro pour les afficher.</Muted>
+          <Row wrap>
+            {twins.map((b) => (
+              <Chip
+                key={b}
+                label={`N° ${b}`}
+                active={search === String(b)}
+                onPress={() => {
+                  setFilter('all');
+                  setSearch(search === String(b) ? '' : String(b));
+                }}
+              />
+            ))}
+          </Row>
+        </Card>
+      )}
       {showAdd && (
         <ParticipantForm
           contest={contest}
@@ -244,12 +266,17 @@ export default function Participants() {
             />
           );
         return (
-          <Card key={p.id} style={p.status === 'ongoing' && { borderColor: C.warning, borderWidth: 2 }}>
+          <Card key={p.id} style={[p.status === 'ongoing' && { borderColor: C.warning, borderWidth: 2 }, twins.includes(p.bib) && { borderColor: C.danger, borderWidth: 2 }]}>
             <Row style={{ alignItems: 'flex-start' }}>
               <View style={{ flex: 1, gap: 4 }}>
                 <T style={{ fontWeight: '700', fontSize: font.lg, lineHeight: 26 }}>
                   {p.bib}. {listName(p)}
                 </T>
+                {twins.includes(p.bib) && (
+                  <T style={{ color: C.danger, fontWeight: '700' }}>
+                    Numéro {p.bib} en double avec {participants.filter((x) => x.bib === p.bib && x.id !== p.id).map((x) => x.name).join(', ')}
+                  </T>
+                )}
                 {info.length > 0 && <Muted>{info.join(' · ')}</Muted>}
                 <FieldIcons fields={iconFields(contest, p)} size={18} />
                 {stray.length > 0 && (
