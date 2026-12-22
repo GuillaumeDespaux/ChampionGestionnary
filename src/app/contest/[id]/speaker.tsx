@@ -10,9 +10,10 @@ import { StageSlides, useMinutesSince } from '@/components/StageSlides';
 import { NoAccess } from '@/components/ui';
 import { useContest, useDevicePref, useMyAccess, useParticipants } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
+import { softName } from '@/lib/softName';
 import { fmt, maxTotal } from '@/lib/scoring';
 import type { Contest, Participant, ParticipantField } from '@/lib/types';
-import { D, radius, space, speaker, type SpeakerSizes } from '@/theme/tokens';
+import { breakpoint, D, radius, space, speaker, type SpeakerSizes } from '@/theme/tokens';
 
 type Mode = 'rows' | 'slides';
 
@@ -36,20 +37,20 @@ export default function Speaker() {
   if (!contest) return <View style={st.root} />;
 
   const wide = width > 800 && width > height;
-  const sizes = wide ? speaker.wide : speaker.phone;
+  const sizes = wide ? speaker.wide : width >= breakpoint.tablet ? speaker.tablet : speaker.phone;
   const onStage = participants
     .filter((p) => p.status === 'ongoing')
     .sort((a, b) => String(a.bib).localeCompare(String(b.bib), 'fr', { numeric: true }));
 
   return (
     <View style={st.root}>
-      <View style={st.top}>
-        <View style={st.tabs}>
+      <View style={[st.top, wide && { flexDirection: 'row', alignItems: 'center' }]}>
+        <View style={[st.tabs, wide && { width: 440 }]}>
           <Tab label="Liste" active={mode === 'rows'} onPress={() => setMode('rows')} />
           <Tab label={`En piste (${onStage.length})`} active={mode === 'slides'} onPress={() => setMode('slides')} />
         </View>
         {!!contest.speakerMessage && (
-          <View style={st.message} accessibilityLiveRegion="polite">
+          <View style={[st.message, wide && { flex: 1, paddingVertical: space.md }]} accessibilityLiveRegion="polite">
             <Text style={st.messageText}>{contest.speakerMessage}</Text>
           </View>
         )}
@@ -210,7 +211,7 @@ function PersonRow({
         <Text style={[st.bib, { fontSize: sizes.rowNumber }, live && { color: D.onAccent }]}>{bib || '–'}</Text>
       </View>
       <View style={{ flex: 1, gap: space.xs }}>
-        <Text style={[st.rowName, { fontSize: sizes.row }]}>{name}</Text>
+        <Text style={[st.rowName, { fontSize: sizes.row }]}>{softName(name)}</Text>
         {!!info && <Text style={[st.rowInfo, { fontSize: sizes.rowInfo, lineHeight: sizes.rowInfo * 1.4 }]}>{info}</Text>}
         <FieldIcons dark labels fields={icons} size={sizes.rowInfo} />
         {!!side && <Text style={[st.rowSide, { color: sideColor, fontSize: sizes.rowInfo }]}>{side}</Text>}

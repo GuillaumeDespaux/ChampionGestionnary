@@ -1,15 +1,16 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
-import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
 import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
 import { PATH_SEP } from '@/lib/grid';
 import { allSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
 import { pointsFor } from '@/lib/scoring';
+import { softName } from '@/lib/softName';
 import { scoreId, type Criterion, type Participant } from '@/lib/types';
 import { useDrafts } from '@/lib/useDrafts';
 import { C, font, radius } from '@/theme/tokens';
@@ -25,7 +26,7 @@ export default function Judge() {
   const backend = useBackend();
   const contest = useContest(id);
   const participants = useParticipants(id);
-  const { width } = useWindowDimensions();
+  const { tablet } = useLayout();
   const access = useMyAccess(id);
   const isOrg = access?.role === 'organizer';
   // Le juge est lié à son siège par son code. L'organisateur peut choisir un siège (test, remplacement).
@@ -90,7 +91,7 @@ export default function Judge() {
   const waiting = queue.find((p) => p.status === 'ongoing' && p.id !== current?.id && !scoreOf(p));
 
   if (!isOrg && access?.role !== 'judge') return <NoAccess />;
-  if (!contest || (seat && !ready)) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!contest || (seat && !ready)) return <Loading />;
   if (judgeId && !contest.judges?.some((j) => j.id === judgeId))
     return <Screen><Muted>Tu n'es plus dans la liste des juges. Vois avec l'organisateur.</Muted></Screen>;
   if (judgeId && !placed)
@@ -115,11 +116,12 @@ export default function Judge() {
       <Screen>
         <H1>Choisis un siège</H1>
         <Muted>Pour noter à la place d'un juge. Le choix est mémorisé sur cet appareil.</Muted>
+        <Grid max={3}>
         {[...contest.tables.map((t) => ({ id: t.id, name: t.name })), { id: '', name: 'Juges itinérants' }].map((t) => {
           const seats = allSeats(contest).filter((x) => x.tableId === t.id);
           return (
             seats.length > 0 && (
-              <View key={t.id} style={{ gap: 12 }}>
+              <Card key={t.id}>
                 <H2>{t.name}</H2>
                 {seats.map((x, i) => (
                   <NavCard
@@ -130,10 +132,11 @@ export default function Judge() {
                     onPress={() => setSeat({ tableId: x.tableId, seatId: x.seatId })}
                   />
                 ))}
-              </View>
+              </Card>
             )
           );
         })}
+        </Grid>
       </Screen>
     );
   }
@@ -184,12 +187,12 @@ export default function Judge() {
     }
   };
 
-  const wide = width > 800;
   const place = tablesText(contest, info.tableIds);
   const tableOf = (p: Participant) => contest.tables.find((t) => t.id === p.tableId)?.name ?? '';
 
   return (
     <Screen
+      wideFooter
       header={
         <>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -203,7 +206,7 @@ export default function Judge() {
               <Row style={{ justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <H1>
-                    {current.bib}. {current.name}
+                    {current.bib}. {softName(current.name)}
                   </H1>
                   {roaming && <Muted style={{ fontWeight: '700' }}>{tableOf(current)}</Muted>}
                   {currentInfo.length > 0 && <Muted>{currentInfo.join(' · ')}</Muted>}
@@ -221,8 +224,8 @@ export default function Judge() {
       }
       footer={
         current && (
-          <>
-            <Muted style={{ textAlign: 'center' }}>
+          <View style={{ flexDirection: tablet ? 'row' : 'column', alignItems: tablet ? 'center' : 'stretch', gap: 8 }}>
+            <Muted style={tablet ? { flex: 1 } : { textAlign: 'center' }}>
               {sentFor
                 ? `Note envoyée pour ${sentFor}`
                 : allFilled
@@ -237,11 +240,12 @@ export default function Judge() {
               loading={sending}
               disabled={!allFilled}
               onPress={submit}
+              style={tablet && { width: 420 }}
             />
-          </>
+          </View>
         )
       }>
-      {roaming && current && <Button title="Retour à la liste" icon="left" variant="secondary" onPress={() => setSelected(null)} />}
+      {roaming && current && <Button fit title="Retour à la liste" icon="left" variant="secondary" onPress={() => setSelected(null)} />}
       {queue.length > 1 && (
         <Row wrap>
           {queue.map((p) => (
@@ -269,6 +273,7 @@ export default function Judge() {
           {filter === 'todo' && !roster.some(todo) && (
             <Empty icon="check" title="Tout est noté" text={`La liste se remplit toute seule dès qu'un passage démarre : ${place}.`} />
           )}
+          <Grid max={3}>
           {roster
             .filter((p) => filter === 'all' || todo(p))
             .map((p) => {
@@ -279,17 +284,24 @@ export default function Judge() {
                   : todo(p)
                     ? 'À noter'
                     : 'Noté par un autre juge';
-              const title = `${p.bib}. ${p.name}`;
+              const title = softName(p.name);
               const sub = [tableOf(p), p.status === 'ongoing' ? 'En piste' : 'Terminé', state].join(' · ');
               return byOther(p) ? (
                 <Card key={p.id}>
-                  <T style={{ fontWeight: '700' }}>{title}</T>
-                  <Muted>{sub}</Muted>
+                  <Row>
+                    <NumberBox value={p.bib} />
+                    <View style={{ flex: 1 }}>
+                      <T style={{ fontWeight: '700' }}>{title}</T>
+                      <Muted>{sub}</Muted>
+                    </View>
+                  </Row>
                 </Card>
               ) : (
                 <NavCard
                   key={p.id}
-                  icon={scoreOf(p) ? 'check' : 'star'}
+                  icon="star"
+                  number={p.bib}
+                  tone={scoreOf(p) ? 'success' : 'primary'}
                   title={title}
                   sub={sub}
                   onPress={() => {
@@ -299,6 +311,7 @@ export default function Judge() {
                 />
               );
             })}
+          </Grid>
         </>
       ) : !current ? (
         <Empty
@@ -318,9 +331,9 @@ export default function Judge() {
           {blocks.map((b) => (
             <Card key={b.key}>
               {!!b.title && <H2>{b.title}</H2>}
-              <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: wide ? 'wrap' : 'nowrap', gap: 20 }}>
+              <Grid min={330} gap={20} max={3}>
                 {b.items.map((c) => (
-                    <View key={c.id} style={{ gap: 8, width: wide ? '48%' : '100%' }}>
+                    <View key={c.id} style={{ gap: 8 }}>
                       {b.title ? (
                         <T style={{ fontWeight: '600' }}>{[...c.group.split(PATH_SEP).slice(1), c.name].join(PATH_SEP)}</T>
                       ) : (
@@ -346,7 +359,7 @@ export default function Judge() {
                               keyboardType="number-pad"
                               selectTextOnFocus
                               placeholder="/ 100"
-                              placeholderTextColor="#64748B"
+                              placeholderTextColor={C.placeholder}
                               style={{
                                 flex: 1,
                                 minWidth: 80,
@@ -358,7 +371,7 @@ export default function Judge() {
                                 backgroundColor: values[c.id] === undefined ? C.card : C.primarySoft,
                                 borderRadius: radius.md,
                                 borderWidth: 1,
-                                borderColor: values[c.id] === undefined ? '#8A96A8' : C.primary,
+                                borderColor: values[c.id] === undefined ? C.inputBorder : C.primary,
                                 paddingVertical: 4,
                               }}
                             />
@@ -388,7 +401,7 @@ export default function Judge() {
                       )}
                     </View>
                   ))}
-              </View>
+              </Grid>
             </Card>
           ))}
         </>

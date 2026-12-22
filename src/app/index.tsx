@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 
 import type { IconName } from '@/components/Icon';
 import { DeviceNumber } from '@/components/DeviceNumber';
-import { Badge, Button, Card, Chip, Field, H1, H2, IconButton, Muted, NavCard, Row, Screen, Segmented, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, Field, H1, H2, IconButton, Muted, NavCard, Row, Screen, Segmented, Split, Label } from '@/components/ui';
 import { expectedCodes, homeRoute } from '@/lib/access';
 import { useJoin } from '@/lib/useJoin';
 import { useBackend, useBackendCtx, useContest } from '@/lib/BackendContext';
@@ -80,9 +80,8 @@ export default function Home() {
 
   const synced = settings.mode === 'firebase' && !connectionError;
 
-  return (
-    <Screen>
-      <Card>
+  const joinCard = (
+    <Card>
         <H1>Rejoindre un concours</H1>
         <Muted>Scanne ton badge ou le QR code donné par l'organisateur, ou tape ton code.</Muted>
         <Button big icon="scan" title="Scanner le QR code" onPress={() => router.push('/scan')} />
@@ -104,87 +103,97 @@ export default function Home() {
           disabled={code.trim().length < 6}
         />
       </Card>
+  );
 
-      {memberships.length > 0 && <H2>Mes accès</H2>}
-      {memberships.map((m) => (
-        <AccessRow key={m.code} m={m} />
-      ))}
-
-      {synced && memberships.length > 0 && <DeviceNumber onlyIfEmpty />}
-
-      {askCreator && !showCreate ? (
-        <Card>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <H2>Code créateur</H2>
-            <IconButton icon="close" label="Fermer le code créateur" onPress={() => setAskCreator(false)} />
-          </Row>
-          <Muted>Seules les personnes qui ont ce code peuvent créer un concours. Il est demandé une seule fois sur cet appareil.</Muted>
-          <Field
-            label="Code créateur"
-            value={creatorCode}
-            onChangeText={setCreatorCode}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <Button title="Valider le code" loading={busy} onPress={sendCreatorCode} disabled={creatorCode.trim().length < 8} />
-        </Card>
-      ) : !showCreate ? (
-        <NavCard
-          icon="plus"
-          title="Créer un concours"
-          sub={busy ? 'Vérification…' : "Pour l'organisateur"}
-          onPress={() => !busy && openCreate()}
-        />
-      ) : (
-        <Card>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <H2>Nouveau concours</H2>
-            <IconButton icon="close" label="Fermer le formulaire" onPress={() => setShowCreate(false)} />
-          </Row>
-          <Field label="Nom du concours" value={name} onChangeText={setName} placeholder="Championnat régional 2027" />
-          <Field
-            label="Discipline (facultatif)"
-            value={discipline}
-            onChangeText={setDiscipline}
-            placeholder="Pizza, cuisine…"
-          />
-          <T style={{ fontWeight: '700' }}>Grille de notation</T>
-          <Row wrap>
-            {(Object.keys(PRESETS) as PresetId[]).map((k) => (
-              <Chip key={k} label={PRESETS[k].label} active={preset === k} onPress={() => setPreset(k)} />
+  return (
+    <Screen>
+      <Split
+        side={
+          <>
+            {memberships.length > 0 && <H2>Mes accès</H2>}
+            {memberships.map((m) => (
+              <AccessRow key={m.code} m={m} />
             ))}
-          </Row>
-          <T style={{ fontWeight: '700' }}>Nombre de tables de jury</T>
-          <Segmented
-            options={TABLE_COUNTS.map((n) => ({ key: n, label: n }))}
-            value={String(tables) as (typeof TABLE_COUNTS)[number]}
-            onChange={(n) => setTables(Number(n))}
-          />
-          <Muted>Tout reste modifiable ensuite. Les codes d'accès de l'équipe sont créés automatiquement. Tu ajoutes ensuite les juges dans « Juges ».</Muted>
-          <Button big title="Créer le concours" loading={busy} onPress={create} disabled={!name.trim()} />
-        </Card>
-      )}
 
-      <NavCard
-        icon="cloud"
-        tone={synced ? 'success' : connectionError ? 'danger' : 'warning'}
-        title={
-          synced
-            ? 'Synchronisation active'
-            : settings.mode === 'firebase'
-              ? 'Problème de connexion'
-              : 'Mode démo'
-        }
-        sub={
-          synced
-            ? `Projet ${settings.firebase.projectId}`
-            : settings.mode === 'firebase'
-              ? 'Touche pour voir le détail'
-              : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
-        }
-        onPress={() => router.push('/settings')}
-      />
-      <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
+            {joinCard}
+          </>
+        }>
+        {synced && memberships.length > 0 && <DeviceNumber onlyIfEmpty />}
+
+        {askCreator && !showCreate ? (
+          <Card>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <H2>Code créateur</H2>
+              <IconButton icon="close" label="Fermer le code créateur" onPress={() => setAskCreator(false)} />
+            </Row>
+            <Muted>Seules les personnes qui ont ce code peuvent créer un concours. Il est demandé une seule fois sur cet appareil.</Muted>
+            <Field
+              label="Code créateur"
+              value={creatorCode}
+              onChangeText={setCreatorCode}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <Button title="Valider le code" loading={busy} onPress={sendCreatorCode} disabled={creatorCode.trim().length < 8} />
+          </Card>
+        ) : !showCreate ? (
+          <NavCard
+            icon="plus"
+            title="Créer un concours"
+            sub={busy ? 'Vérification…' : "Pour l'organisateur"}
+            onPress={() => !busy && openCreate()}
+          />
+        ) : (
+          <Card>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <H2>Nouveau concours</H2>
+              <IconButton icon="close" label="Fermer le formulaire" onPress={() => setShowCreate(false)} />
+            </Row>
+            <Field label="Nom du concours" value={name} onChangeText={setName} placeholder="Championnat régional 2027" />
+            <Field
+              label="Discipline (facultatif)"
+              value={discipline}
+              onChangeText={setDiscipline}
+              placeholder="Pizza, cuisine…"
+            />
+            <Label>Grille de notation</Label>
+            <Row wrap>
+              {(Object.keys(PRESETS) as PresetId[]).map((k) => (
+                <Chip key={k} label={PRESETS[k].label} active={preset === k} onPress={() => setPreset(k)} />
+              ))}
+            </Row>
+            <Label>Nombre de tables de jury</Label>
+            <Segmented
+              options={TABLE_COUNTS.map((n) => ({ key: n, label: n }))}
+              value={String(tables) as (typeof TABLE_COUNTS)[number]}
+              onChange={(n) => setTables(Number(n))}
+            />
+            <Muted>Tout reste modifiable ensuite. Les codes d'accès de l'équipe sont créés automatiquement. Tu ajoutes ensuite les juges dans « Juges ».</Muted>
+            <Button big title="Créer le concours" loading={busy} onPress={create} disabled={!name.trim()} />
+          </Card>
+        )}
+
+        <NavCard
+          icon="cloud"
+          tone={synced ? 'success' : connectionError ? 'danger' : 'warning'}
+          title={
+            synced
+              ? 'Synchronisation active'
+              : settings.mode === 'firebase'
+                ? 'Problème de connexion'
+                : 'Mode démo'
+          }
+          sub={
+            synced
+              ? `Projet ${settings.firebase.projectId}`
+              : settings.mode === 'firebase'
+                ? 'Touche pour voir le détail'
+                : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
+          }
+          onPress={() => router.push('/settings')}
+        />
+        <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
+      </Split>
     </Screen>
   );
 }
@@ -215,7 +224,7 @@ function AccessRow({ m }: { m: Membership }) {
         icon={ROLE_ICONS[m.role]}
         title={contest?.name ?? (contest === null ? 'Concours introuvable' : 'Chargement…')}
         sub={m.role === 'judge' ? `Juge · ${m.label}` : ROLE_LABELS[m.role]}
-        right={tooOld ? <Badge label="À mettre à jour" tone="danger" /> : contest?.status === 'live' ? <Badge label={CONTEST_STATUS_LABELS.live} tone="danger" /> : undefined}
+        badge={tooOld ? <Badge label="À mettre à jour" tone="danger" /> : contest?.status === 'live' ? <Badge label={CONTEST_STATUS_LABELS.live} tone="success" /> : undefined}
         onPress={() => router.push(homeRoute(m.contestId, m.role) as never)}
         onLongPress={remove}
       />

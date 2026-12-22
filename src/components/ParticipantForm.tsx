@@ -8,7 +8,7 @@ import { C, radius } from '@/theme/tokens';
 import { fieldIcon, Icon } from './Icon';
 import { QuantityInput } from './QuantityInput';
 import { TagInput } from './TagInput';
-import { Button, Card, Chip, Field, H2, IconButton, Muted, Row, T } from './ui';
+import { Button, Card, Chip, Field, Grid, H2, IconButton, Label, Muted, Row, T } from './ui';
 
 export type ParticipantInput = ReturnType<typeof participantData> & { bib: number; tableId?: string | null };
 
@@ -100,105 +100,106 @@ export function ParticipantForm({
         <H2>{editing ? 'Modifier le participant' : 'Nouveau participant'}</H2>
         <IconButton icon="close" label="Fermer le formulaire" onPress={onClose} />
       </Row>
-      <Field label="Numéro" value={bibText} onChangeText={setBib} keyboardType="number-pad" selectTextOnFocus />
+      <Grid min={260} max={3}>
+        <Field label="Numéro" value={bibText} onChangeText={setBib} keyboardType="number-pad" selectTextOnFocus />
+        <Field label="Nom *" value={lastName} onChangeText={setLastName} autoCapitalize="words" autoCorrect={false} />
+        <Field label="Prénom" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoCorrect={false} />
+        {fields.map((f) => {
+          if (hasQuantities(f))
+            return (
+              <QuantityInput
+                key={f.id}
+                label={title(f)}
+                unit={f.unit!}
+                items={list(f.id)}
+                quantities={quantities[f.id] ?? {}}
+                pending={pending[f.id] ?? ''}
+                known={knownItems(participants, f)}
+                onChange={(items, amounts, rest) => {
+                  set(f.id, items);
+                  setQuantities((cur) => ({ ...cur, [f.id]: amounts }));
+                  setPending((cur) => ({ ...cur, [f.id]: rest }));
+                }}
+              />
+            );
+          if (f.kind === 'list')
+            return (
+              <TagInput
+                key={f.id}
+                label={title(f)}
+                placeholder="Une valeur, puis +"
+                items={list(f.id)}
+                pending={pending[f.id] ?? ''}
+                onChange={(items, rest) => {
+                  set(f.id, items);
+                  setPending((cur) => ({ ...cur, [f.id]: rest }));
+                }}
+              />
+            );
+          if (f.kind === 'icon') {
+            const on = text(f.id) === 'Oui';
+            return (
+              <Pressable
+                key={f.id}
+                accessibilityRole="switch"
+                accessibilityLabel={f.name}
+                accessibilityState={{ checked: on }}
+                onPress={() => set(f.id, on ? '' : 'Oui')}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  minHeight: 52,
+                  paddingHorizontal: 14,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: on ? C.highlight : C.border,
+                  backgroundColor: on ? C.highlight : C.card,
+                }}>
+                <Icon name={fieldIcon(f.icon)} size={24} color={on ? C.onHighlight : C.muted} />
+                <T style={{ flex: 1, fontWeight: '700', color: on ? C.onHighlight : C.muted }}>{f.name}</T>
+                <T style={{ color: on ? C.onHighlight : C.muted }}>{on ? 'Oui' : 'Non'}</T>
+              </Pressable>
+            );
+          }
+          if (f.kind === 'choice' || f.kind === 'bool') {
+            const current = text(f.id);
+            const base = f.kind === 'bool' ? ['Oui', 'Non'] : (f.options ?? []);
+            // Une valeur importée ou retirée des choix reste visible.
+            const options = current && !base.includes(current) ? [...base, current] : base;
+            return (
+              <View key={f.id} style={{ gap: 8 }}>
+                <Label>{title(f)}</Label>
+                <Row wrap>
+                  {options.map((o) => (
+                    <Chip key={o} label={o} active={current === o} onPress={() => set(f.id, current === o ? '' : o)} />
+                  ))}
+                </Row>
+              </View>
+            );
+          }
+          return (
+            <Field
+              key={f.id}
+              label={title(f)}
+              value={text(f.id)}
+              onChangeText={(v) => set(f.id, v)}
+              keyboardType={f.kind === 'number' ? 'decimal-pad' : 'default'}
+            />
+          );
+        })}
+      </Grid>
       {sameBib.length > 0 && (
         <T style={{ color: C.danger }}>
           Le numéro {bibNumber} est déjà pris par {sameBib.map((p) => p.name).join(', ')}.
         </T>
       )}
       {bibNumber === 0 && <T style={{ color: C.danger }}>Le numéro doit être un nombre supérieur à 0.</T>}
-      <Field label="Nom *" value={lastName} onChangeText={setLastName} autoCapitalize="words" autoCorrect={false} />
-      <Field label="Prénom" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoCorrect={false} />
-
-      {fields.map((f) => {
-        if (hasQuantities(f))
-          return (
-            <QuantityInput
-              key={f.id}
-              label={title(f)}
-              unit={f.unit!}
-              items={list(f.id)}
-              quantities={quantities[f.id] ?? {}}
-              pending={pending[f.id] ?? ''}
-              known={knownItems(participants, f)}
-              onChange={(items, amounts, rest) => {
-                set(f.id, items);
-                setQuantities((cur) => ({ ...cur, [f.id]: amounts }));
-                setPending((cur) => ({ ...cur, [f.id]: rest }));
-              }}
-            />
-          );
-        if (f.kind === 'list')
-          return (
-            <TagInput
-              key={f.id}
-              label={title(f)}
-              placeholder="Une valeur, puis +"
-              items={list(f.id)}
-              pending={pending[f.id] ?? ''}
-              onChange={(items, rest) => {
-                set(f.id, items);
-                setPending((cur) => ({ ...cur, [f.id]: rest }));
-              }}
-            />
-          );
-        if (f.kind === 'icon') {
-          const on = text(f.id) === 'Oui';
-          return (
-            <Pressable
-              key={f.id}
-              accessibilityRole="switch"
-              accessibilityLabel={f.name}
-              accessibilityState={{ checked: on }}
-              onPress={() => set(f.id, on ? '' : 'Oui')}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                minHeight: 52,
-                paddingHorizontal: 14,
-                borderRadius: radius.md,
-                borderWidth: 1,
-                borderColor: on ? C.highlight : C.border,
-                backgroundColor: on ? C.highlight : C.card,
-              }}>
-              <Icon name={fieldIcon(f.icon)} size={24} color={on ? C.onHighlight : C.muted} />
-              <T style={{ flex: 1, fontWeight: '700', color: on ? C.onHighlight : C.muted }}>{f.name}</T>
-              <T style={{ color: on ? C.onHighlight : C.muted }}>{on ? 'Oui' : 'Non'}</T>
-            </Pressable>
-          );
-        }
-        if (f.kind === 'choice' || f.kind === 'bool') {
-          const current = text(f.id);
-          const base = f.kind === 'bool' ? ['Oui', 'Non'] : (f.options ?? []);
-          // Une valeur importée ou retirée des choix reste visible.
-          const options = current && !base.includes(current) ? [...base, current] : base;
-          return (
-            <View key={f.id} style={{ gap: 8 }}>
-              <T style={{ fontWeight: '600', fontSize: 15 }}>{title(f)}</T>
-              <Row wrap>
-                {options.map((o) => (
-                  <Chip key={o} label={o} active={current === o} onPress={() => set(f.id, current === o ? '' : o)} />
-                ))}
-              </Row>
-            </View>
-          );
-        }
-        return (
-          <Field
-            key={f.id}
-            label={title(f)}
-            value={text(f.id)}
-            onChangeText={(v) => set(f.id, v)}
-            keyboardType={f.kind === 'number' ? 'decimal-pad' : 'default'}
-          />
-        );
-      })}
       {badNumber && <T style={{ color: C.danger }}>« {badNumber.name} » doit être un nombre.</T>}
 
       {!editing && !singleTable && (
         <View style={{ gap: 8 }}>
-          <T style={{ fontWeight: '600', fontSize: 15 }}>Table de jury</T>
+          <Label>Table de jury</Label>
           <Row wrap>
             {contest.tables.map((t) => (
               <Chip key={t.id} label={t.name} active={tableId === t.id} onPress={() => setTableId(t.id)} />

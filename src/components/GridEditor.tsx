@@ -75,8 +75,10 @@ export function GridEditor({ grid, onChange, onRemoveRole }: { grid: Grid; onCha
             </Pressable>
             {open && (
               <>
-                <Field label="Nom du type de jury" value={role.name} onChangeText={(name) => setRole(role.id, { name })} />
-                {percent && <NumberField label="% du concours" value={role.weight ?? 0} onChange={(weight) => setRole(role.id, { weight })} />}
+                <Row wrap style={{ alignItems: 'flex-end' }}>
+                <Field containerStyle={{ flexGrow: 3, flexBasis: 180 }} label="Nom du type de jury" value={role.name} onChangeText={(name) => setRole(role.id, { name })} />
+                {percent && <NumberField containerStyle={{ flexGrow: 1, flexBasis: 110 }} label="% du concours" value={role.weight ?? 0} onChange={(weight) => setRole(role.id, { weight })} />}
+                </Row>
                 <Level
                   nodes={tree}
                   all={tree}
@@ -150,7 +152,7 @@ function Level({
         const label = n.name || 'cette ligne';
         const weight = percent && (
           <NumberField
-            containerStyle={n.children && { flex: 1, minWidth: 90 }}
+            containerStyle={{ flexGrow: 1, flexBasis: 110 }}
             label={parentName ? `% de ${parentName}` : '%'}
             value={n.weight ?? 0}
             onChange={(w) => patch(n.id, { weight: w })}
@@ -169,8 +171,8 @@ function Level({
                 </View>
                 {remove}
               </Row>
-              <Row style={{ alignItems: 'flex-end' }}>
-                <Field containerStyle={{ flex: 2 }} label="Nom" value={n.name} onChangeText={(name) => patch(n.id, { name })} />
+              <Row wrap style={{ alignItems: 'flex-end' }}>
+                <Field containerStyle={{ flexGrow: 3, flexBasis: 180 }} label="Nom" value={n.name} onChangeText={(name) => patch(n.id, { name })} />
                 {weight}
               </Row>
               <Level
@@ -187,8 +189,10 @@ function Level({
           );
         return (
           <View key={n.id} style={{ gap: 12, paddingLeft: 12, borderLeftWidth: 3, borderColor: C.primary }}>
-            <Field label={parent ? 'Sous-critère noté' : 'Catégorie notée'} value={n.name} onChangeText={(name) => patch(n.id, { name })} />
-            {weight || <NumberField label="Points max" value={n.max ?? 0} onChange={(max) => patch(n.id, { max })} />}
+            <Row wrap style={{ alignItems: 'flex-end' }}>
+            <Field containerStyle={{ flexGrow: 3, flexBasis: 180 }} label={parent ? 'Sous-critère noté' : 'Catégorie notée'} value={n.name} onChangeText={(name) => patch(n.id, { name })} />
+            {weight || <NumberField containerStyle={{ flexGrow: 1, flexBasis: 110 }} label="Points max" value={n.max ?? 0} onChange={(max) => patch(n.id, { max })} />}
+            </Row>
             <Segmented
               options={[
                 { key: 'percent', label: 'Note sur 100' },
@@ -232,7 +236,7 @@ function Level({
           }}
         />
       )}
-      <Button icon="plus" title={parent ? `Ajouter un sous-critère à ${parentName || 'ce titre'}` : 'Ajouter une catégorie'} variant="secondary" onPress={add} />
+      <Button icon="plus" title={parent ? 'Ajouter un sous-critère' : 'Ajouter une catégorie'} variant="secondary" onPress={add} />
     </View>
   );
 }

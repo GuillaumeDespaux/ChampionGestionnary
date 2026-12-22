@@ -5,10 +5,11 @@ import { Alert, ScrollView, View } from 'react-native';
 import { FieldsEditor } from '@/components/FieldsEditor';
 import { FieldIcons } from '@/components/FieldIcons';
 import { ParticipantForm } from '@/components/ParticipantForm';
-import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, STATUS_TONES, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
+import { softName } from '@/lib/softName';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus, type Quantities } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
@@ -55,7 +56,7 @@ export default function Participants() {
   }, [contest, participants, filter, search]);
 
   if (!isOrg && access?.role !== 'reception') return <NoAccess />;
-  if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!contest) return <Loading />;
 
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
   const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Aucune table';
@@ -152,126 +153,135 @@ export default function Participants() {
 
   return (
     <Screen
+      topKey={showAdd && 'add'}
       footer={
         !showAdd && !showFields && !editing && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
       }>
-      {twins.length > 0 && (
-        <Card style={{ borderColor: C.danger, borderWidth: 2, backgroundColor: C.dangerSoft }}>
-          <T style={{ color: C.danger, fontWeight: '700' }}>
-            {twins.length > 1 ? 'Numéros en double' : 'Numéro en double'} : {twins.join(', ')}
-          </T>
-          <Muted>Corrige un des participants avec le crayon. Touche un numéro pour les afficher.</Muted>
-          <Row wrap>
-            {twins.map((b) => (
-              <Chip
-                key={b}
-                label={`N° ${b}`}
-                active={search === String(b)}
-                onPress={() => {
-                  setFilter('all');
-                  setSearch(search === String(b) ? '' : String(b));
-                }}
-              />
-            ))}
-          </Row>
-        </Card>
-      )}
-      {showAdd && (
-        <ParticipantForm
-          contest={contest}
-          participants={participants}
-          onSubmit={(data) => backend.addParticipant(id, { ...data, tableId: data.tableId ?? null })}
-          onClose={() => setShowAdd(false)}>
-          <Button
-            title="Importer un fichier Excel ou CSV"
-            icon="file"
-            variant="secondary"
-            loading={importing}
-            onPress={importFile}
-          />
-          <Muted>
-            La première ligne du fichier contient les titres : Dossard, Nom, Prénom, puis le nom de tes champs. Dans une
-            colonne de type liste, sépare les valeurs par des virgules.{isOrg ? ' Une colonne inconnue devient un nouveau champ.' : ''}
-          </Muted>
-        </ParticipantForm>
-      )}
-
-      {isOrg &&
-        (showFields ? (
-          <FieldsEditor fields={fields} onChange={saveFields} onClose={() => setShowFields(false)} />
-        ) : (
-          <NavCard
-            icon="settings"
-            title="Champs des participants"
-            sub={['Numéro', 'Nom', 'Prénom', ...fields.map((f) => f.name)].join(', ')}
-            onPress={() => setShowFields(true)}
-          />
-        ))}
-
-      {isOrg &&
-        (showMessage ? (
-          <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <H2>Message au speaker</H2>
-              <IconButton icon="close" label="Fermer le message" onPress={() => setShowMessage(false)} />
-            </Row>
-            <Field
-              label="S'affiche tout de suite sur son écran"
-              value={message ?? contest.speakerMessage}
-              onChangeText={setMessage}
-              placeholder="Pause de 10 min, remise des prix à 18 h…"
-              multiline
-            />
-            <Button
-              title="Envoyer au speaker"
-              disabled={message === null || message === contest.speakerMessage}
-              onPress={() => backend.updateContest(id, { speakerMessage: message ?? '' })}
-            />
-          </Card>
-        ) : (
-          <NavCard
-            icon="mic"
-            title="Message au speaker"
-            sub={contest.speakerMessage || 'Aucun message affiché'}
-            onPress={() => setShowMessage(true)}
-          />
-        ))}
-
-      <Field label="Rechercher" placeholder="Nom, numéro, ville…" value={search} onChangeText={setSearch} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
-        {ORDER.map((s) => (
-          <Chip key={s} label={`${STATUS_LABELS[s]} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
-        ))}
-      </ScrollView>
-
-      {visible.map((p) => {
-        const r = computeResult(contest, p, scores);
-        const open = menu === p.id;
-        const stray = strayMarks(p, marks);
-        const info = filledFields(contest, p).slice(0, 3);
-        if (contest.tables.length > 1) info.push(tableName(p.tableId));
-        if (editing === p.id)
-          return (
+      <Split sideWidth={380} side={<>
+          {twins.length > 0 && (
+            <Card style={{ borderColor: C.danger, borderWidth: 2, backgroundColor: C.dangerSoft }}>
+              <T style={{ color: C.danger, fontWeight: '700' }}>
+                {twins.length > 1 ? 'Numéros en double' : 'Numéro en double'} : {twins.join(', ')}
+              </T>
+              <Muted>Corrige un des participants avec le crayon. Touche un numéro pour les afficher.</Muted>
+              <Row wrap>
+                {twins.map((b) => (
+                  <Chip
+                    key={b}
+                    label={`N° ${b}`}
+                    active={search === String(b)}
+                    onPress={() => {
+                      setFilter('all');
+                      setSearch(search === String(b) ? '' : String(b));
+                    }}
+                  />
+                ))}
+              </Row>
+            </Card>
+          )}
+          {showAdd && (
             <ParticipantForm
-              key={p.id}
               contest={contest}
               participants={participants}
-              editing={p}
-              onSubmit={async (data) => {
-                await update(p, data);
-                setEditing(null);
-              }}
-              onClose={() => setEditing(null)}
-            />
-          );
-        return (
-          <Card key={p.id} style={[p.status === 'ongoing' && { borderColor: C.warning, borderWidth: 2 }, twins.includes(p.bib) && { borderColor: C.danger, borderWidth: 2 }]}>
-            <Row style={{ alignItems: 'flex-start' }}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <T style={{ fontWeight: '700', fontSize: font.lg, lineHeight: 26 }}>
-                  {p.bib}. {listName(p)}
-                </T>
+              onSubmit={(data) => backend.addParticipant(id, { ...data, tableId: data.tableId ?? null })}
+              onClose={() => setShowAdd(false)}>
+              <Button
+                title="Importer un fichier Excel ou CSV"
+                icon="file"
+                variant="secondary"
+                loading={importing}
+                onPress={importFile}
+              />
+              <Muted>
+                La première ligne du fichier contient les titres : Dossard, Nom, Prénom, puis le nom de tes champs. Dans une
+                colonne de type liste, sépare les valeurs par des virgules.{isOrg ? ' Une colonne inconnue devient un nouveau champ.' : ''}
+              </Muted>
+            </ParticipantForm>
+          )}
+
+          {isOrg &&
+            (showFields ? (
+              <FieldsEditor fields={fields} onChange={saveFields} onClose={() => setShowFields(false)} />
+            ) : (
+              <NavCard
+                icon="settings"
+                title="Champs des participants"
+                sub={['Numéro', 'Nom', 'Prénom', ...fields.map((f) => f.name)].join(', ')}
+                onPress={() => setShowFields(true)}
+              />
+            ))}
+
+          {isOrg &&
+            (showMessage ? (
+              <Card>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <H2>Message au speaker</H2>
+                  <IconButton icon="close" label="Fermer le message" onPress={() => setShowMessage(false)} />
+                </Row>
+                <Field
+                  label="S'affiche tout de suite sur son écran"
+                  value={message ?? contest.speakerMessage}
+                  onChangeText={setMessage}
+                  placeholder="Pause de 10 min, remise des prix à 18 h…"
+                  multiline
+                />
+                <Button
+                  title="Envoyer au speaker"
+                  disabled={message === null || message === contest.speakerMessage}
+                  onPress={() => backend.updateContest(id, { speakerMessage: message ?? '' })}
+                />
+              </Card>
+            ) : (
+              <NavCard
+                icon="mic"
+                title="Message au speaker"
+                sub={contest.speakerMessage || 'Aucun message affiché'}
+                onPress={() => setShowMessage(true)}
+              />
+            ))}
+          </>}>
+        <Field label="Rechercher" placeholder="Nom, numéro, ville…" value={search} onChangeText={setSearch} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
+          <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
+          {ORDER.map((s) => (
+            <Chip key={s} label={`${STATUS_LABELS[s]} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
+          ))}
+        </ScrollView>
+
+        <Grid min={340} max={3}>
+        {visible.map((p) => {
+          const r = computeResult(contest, p, scores);
+          const open = menu === p.id;
+          const stray = strayMarks(p, marks);
+          const info = filledFields(contest, p).slice(0, 3);
+          if (editing === p.id)
+            return (
+              <Full key={p.id}>
+              <ParticipantForm
+                contest={contest}
+                participants={participants}
+                editing={p}
+                onSubmit={async (data) => {
+                  await update(p, data);
+                  setEditing(null);
+                }}
+                onClose={() => setEditing(null)}
+              />
+              </Full>
+            );
+          return (
+            <Card key={p.id} style={[{ justifyContent: 'space-between' }, p.status === 'ongoing' && { borderColor: C.warning, borderWidth: 2 }, twins.includes(p.bib) && { borderColor: C.danger, borderWidth: 2 }]}>
+              <View style={{ gap: 8 }}>
+                <Row style={{ alignItems: 'flex-start' }}>
+                  <NumberBox value={p.bib} tone={twins.includes(p.bib) ? 'danger' : 'neutral'} />
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <T style={{ fontWeight: '700', fontSize: font.lg, lineHeight: 26 }}>{softName(listName(p))}</T>
+                    <Row wrap style={{ gap: 8 }}>
+                      <Badge label={STATUS_LABELS[p.status]} tone={STATUS_TONES[p.status]} />
+                      {!singleTable && <Muted style={{ fontWeight: '600' }}>{tableName(p.tableId)}</Muted>}
+                    </Row>
+                  </View>
+                </Row>
                 {twins.includes(p.bib) && (
                   <T style={{ color: C.danger, fontWeight: '700' }}>
                     Numéro {p.bib} en double avec {participants.filter((x) => x.bib === p.bib && x.id !== p.id).map((x) => x.name).join(', ')}
@@ -293,77 +303,77 @@ export default function Participants() {
                   </Muted>
                 )}
               </View>
-              <Badge label={STATUS_LABELS[p.status]} tone={STATUS_TONES[p.status]} />
-            </Row>
-            <Row>
-              {p.status === 'registered' && (
-                <Button
-                  style={{ flex: 1 }}
-                  icon="check"
-                  title="Marquer arrivé"
-                  onPress={() => update(p, { status: 'arrived', arrivedAt: Date.now() })}
-                />
-              )}
-              {p.status === 'arrived' && (
-                <Button style={{ flex: 1 }} icon="play" title="Démarrer" variant="warning" onPress={() => start(p)} />
-              )}
-              {p.status === 'ongoing' && (
-                <Button
-                  style={{ flex: 1 }}
-                  icon="stop"
-                  title="Terminer"
-                  variant="success"
-                  onPress={() => update(p, { status: 'done', endedAt: Date.now() })}
-                />
-              )}
-              {(p.status === 'done' || p.status === 'withdrawn') && (
-                <Button
-                  style={{ flex: 1 }}
-                  icon="undo"
-                  title="Remettre en attente"
-                  variant="ghost"
-                  onPress={() => update(p, { status: 'arrived' })}
-                />
-              )}
-              <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
-              {p.status !== 'withdrawn' && p.status !== 'done' && (
-                <IconButton
-                  icon={open ? 'close' : 'more'}
-                  label={open ? `Fermer les options de ${p.name}` : `Autres options pour ${p.name}`}
-                  onPress={() => setMenu(open ? null : p.id)}
-                />
-              )}
-            </Row>
-            {open && p.status !== 'withdrawn' && p.status !== 'done' && (
-              <Row wrap>
-                {!singleTable && (
-                  <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
-                )}
-                <Button title="Déclarer forfait" variant="danger" onPress={() => update(p, { status: 'withdrawn' })} />
+              <Row>
                 {p.status === 'registered' && (
                   <Button
-                    title="Supprimer"
-                    icon="trash"
-                    variant="danger"
-                    onPress={() =>
-                      Alert.alert('Supprimer ?', p.name, [
-                        { text: 'Annuler', style: 'cancel' },
-                        { text: 'Supprimer', style: 'destructive', onPress: () => backend.deleteParticipant(id, p.id) },
-                      ])
-                    }
+                    style={{ flex: 1 }}
+                    icon="check"
+                    title="Marquer arrivé"
+                    onPress={() => update(p, { status: 'arrived', arrivedAt: Date.now() })}
+                  />
+                )}
+                {p.status === 'arrived' && (
+                  <Button style={{ flex: 1 }} icon="play" title="Démarrer" variant="warning" onPress={() => start(p)} />
+                )}
+                {p.status === 'ongoing' && (
+                  <Button
+                    style={{ flex: 1 }}
+                    icon="stop"
+                    title="Terminer"
+                    variant="success"
+                    onPress={() => update(p, { status: 'done', endedAt: Date.now() })}
+                  />
+                )}
+                {(p.status === 'done' || p.status === 'withdrawn') && (
+                  <Button
+                    style={{ flex: 1 }}
+                    icon="undo"
+                    title="Remettre en attente"
+                    variant="ghost"
+                    onPress={() => update(p, { status: 'arrived' })}
+                  />
+                )}
+                <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
+                {p.status !== 'withdrawn' && p.status !== 'done' && (
+                  <IconButton
+                    icon={open ? 'close' : 'more'}
+                    label={open ? `Fermer les options de ${p.name}` : `Autres options pour ${p.name}`}
+                    onPress={() => setMenu(open ? null : p.id)}
                   />
                 )}
               </Row>
-            )}
-          </Card>
-        );
-      })}
-      {visible.length === 0 &&
-        (participants.length === 0 ? (
-          <Empty icon="users" title="Aucun participant" text="Ajoute-les un par un ou importe ton fichier d'inscriptions." />
-        ) : (
-          <Empty icon="users" title="Personne dans cette liste" text="Change de filtre ou efface la recherche." />
-        ))}
+              {open && p.status !== 'withdrawn' && p.status !== 'done' && (
+                <Row wrap>
+                  {!singleTable && (
+                    <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
+                  )}
+                  <Button title="Déclarer forfait" variant="danger" onPress={() => update(p, { status: 'withdrawn' })} />
+                  {p.status === 'registered' && (
+                    <Button
+                      title="Supprimer"
+                      icon="trash"
+                      variant="danger"
+                      onPress={() =>
+                        Alert.alert('Supprimer ?', p.name, [
+                          { text: 'Annuler', style: 'cancel' },
+                          { text: 'Supprimer', style: 'destructive', onPress: () => backend.deleteParticipant(id, p.id) },
+                        ])
+                      }
+                    />
+                  )}
+                </Row>
+              )}
+            </Card>
+          );
+        })}
+        </Grid>
+        {visible.length === 0 &&
+          (participants.length === 0 ? (
+            <Empty icon="users" title="Aucun participant" text="Ajoute-les un par un ou importe ton fichier d'inscriptions." />
+          ) : (
+            <Empty icon="users" title="Personne dans cette liste" text="Change de filtre ou efface la recherche." />
+          ))}
+      </Split>
     </Screen>
   );
 }

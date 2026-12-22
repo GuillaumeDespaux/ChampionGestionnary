@@ -1,8 +1,8 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Alert, Pressable, useWindowDimensions, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Alert, Pressable, View } from 'react-native';
 
-import { Icon, type IconName } from '@/components/Icon';
-import { Badge, Button, Card, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, T } from '@/components/ui';
+import type { IconName } from '@/components/Icon';
+import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, Split, T } from '@/components/ui';
 import { useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
 import { allSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
@@ -18,16 +18,14 @@ export default function ContestHub() {
   const isOrg = access?.role === 'organizer';
   const participants = useParticipants(id);
   const scores = useScores(id, undefined, isOrg);
-  const { width } = useWindowDimensions();
   const { removeMembership } = useBackendCtx();
 
   if (!isOrg) return <NoAccess />;
 
-  if (contest === undefined) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (contest === undefined) return <Loading />;
   if (contest === null) return <Screen><Muted>Concours introuvable.</Muted></Screen>;
 
   const count = (s: string) => participants.filter((p) => p.status === s).length;
-  const wide = width > 700;
   const done = count('done');
   const active = participants.length - count('withdrawn');
 
@@ -39,7 +37,7 @@ export default function ContestHub() {
       title: 'Préparer',
       tiles: [
         { icon: 'settings', title: 'Gestion', sub: 'Grille et tables', href: 'setup' },
-        { icon: 'swap', title: 'Juges', sub: judgesSub, href: 'judges' },
+        { icon: 'swap', title: 'Juges', sub: judgesSub, href: 'judges', tone: emptySeats > 0 ? 'warning' : undefined },
         { icon: 'key', title: "Codes d'accès", sub: "Inviter l'équipe", href: 'access' },
         { icon: 'tablet', title: 'Appareils', sub: 'Tablettes connectées', href: 'devices' },
       ],
@@ -106,114 +104,104 @@ export default function ContestHub() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: contest.name }} />
-      <Card>
-        <H1>{contest.name}</H1>
-        {!!contest.discipline && <Muted>{contest.discipline}</Muted>}
-        <Segmented
-          options={(['draft', 'live', 'finished'] as const).map((key) => ({ key, label: CONTEST_STATUS_LABELS[key] }))}
-          value={contest.status}
-          onChange={setStatus}
-        />
-        <Row style={{ alignItems: 'flex-start' }}>
-          <Stat label="Inscrits" value={count('registered')} />
-          <Stat label="Arrivés" value={count('arrived')} />
-          <Stat label="En cours" value={count('ongoing')} />
-          <Stat label="Terminés" value={done} />
-        </Row>
-        <Progress value={done} max={active} tone="success" />
-        <Muted>
-          {active === 0
-            ? "Ajoute des participants pour commencer."
-            : `${done} passage${done > 1 ? 's' : ''} terminé${done > 1 ? 's' : ''} sur ${active} · ${scores.length} note${scores.length > 1 ? 's' : ''} reçue${scores.length > 1 ? 's' : ''}`}
-        </Muted>
-      </Card>
+      <Split sideWidth={440} side={<>
+          <Card>
+            <H1>{contest.name}</H1>
+            {!!contest.discipline && <Muted>{contest.discipline}</Muted>}
+            <Segmented
+              options={(['draft', 'live', 'finished'] as const).map((key) => ({ key, label: CONTEST_STATUS_LABELS[key] }))}
+              value={contest.status}
+              onChange={setStatus}
+            />
+            <Row style={{ alignItems: 'flex-start' }}>
+              <Stat label="Inscrits" value={count('registered')} />
+              <Stat label="Arrivés" value={count('arrived')} />
+              <Stat label="En cours" value={count('ongoing')} />
+              <Stat label="Terminés" value={done} />
+            </Row>
+            <Progress value={done} max={active} tone="success" />
+            <Muted>
+              {active === 0
+                ? "Ajoute des participants pour commencer."
+                : `${done} passage${done > 1 ? 's' : ''} terminé${done > 1 ? 's' : ''} sur ${active} · ${scores.length} note${scores.length > 1 ? 's' : ''} reçue${scores.length > 1 ? 's' : ''}`}
+            </Muted>
+          </Card>
 
-      {!!contest.roaming?.length && (
-        <Card>
-          <H2>Juges itinérants</H2>
-          {roamingProgress(contest, participants, scores).map(({ seat, done: n, total }) => (
-            <View key={seat.key}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <T style={{ fontWeight: '700', flexShrink: 1 }}>{seat.judge ? judgeName(seat.judge) : 'Pas encore placé'}</T>
-                <T style={{ fontWeight: '700' }}>
-                  {n}/{total} noté{n > 1 ? 's' : ''}
-                </T>
-              </Row>
-              <Muted>
-                {seat.label} · {tablesText(contest, seat.tableIds)}
-                {isShared(contest, seat.roleId) && contest.roaming!.filter((r) => r.roleId === seat.roleId).length > 1 ? ' · candidats partagés' : ''}
-              </Muted>
-            </View>
-          ))}
-        </Card>
-      )}
+          {!!contest.roaming?.length && (
+            <Card>
+              <H2>Juges itinérants</H2>
+              {roamingProgress(contest, participants, scores).map(({ seat, done: n, total }) => (
+                <View key={seat.key}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <T style={{ fontWeight: '700', flexShrink: 1 }}>{seat.judge ? judgeName(seat.judge) : 'Pas encore placé'}</T>
+                    <T style={{ fontWeight: '700' }}>
+                      {n}/{total} noté{n > 1 ? 's' : ''}
+                    </T>
+                  </Row>
+                  <Muted>
+                    {seat.label} · {tablesText(contest, seat.tableIds)}
+                    {isShared(contest, seat.roleId) && contest.roaming!.filter((r) => r.roleId === seat.roleId).length > 1 ? ' · candidats partagés' : ''}
+                  </Muted>
+                </View>
+              ))}
+            </Card>
+          )}
 
-      {sections.map((sec) => (
-        <View key={sec.title} style={{ gap: 12 }}>
-          <H2>{sec.title}</H2>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            {sec.tiles.map((t) => (
-              <Pressable
-                key={t.href}
-                accessibilityRole="button"
-                accessibilityLabel={`${t.title}, ${t.sub}`}
-                onPress={() => router.push(`/contest/${id}/${t.href}` as never)}
-                style={({ pressed }) => ({ flexGrow: 1, flexBasis: wide ? '22%' : '45%', opacity: pressed ? 0.7 : 1 })}>
-                <Card style={{ flex: 1, gap: 6 }}>
-                  <Icon name={t.icon} size={28} color={C.primary} />
-                  <T style={{ fontWeight: '700' }}>{t.title}</T>
-                  <Muted>{t.sub}</Muted>
-                </Card>
-              </Pressable>
-            ))}
+          </>}>
+        {sections.map((sec) => (
+          <View key={sec.title} style={{ gap: 12 }}>
+            <H2>{sec.title}</H2>
+            <Grid min={150} max={sec.tiles.length}>
+              {sec.tiles.map((t) => (
+                <TileCard key={t.href} tile={t} onPress={() => router.push(`/contest/${id}/${t.href}` as never)} />
+              ))}
+            </Grid>
           </View>
-        </View>
-      ))}
-
-      <H2>Résultats</H2>
-      <NavCard
-        icon="trophy"
-        title="Classement"
-        sub="Visible par l'organisateur seulement"
-        onPress={() => router.push(`/contest/${id}/ranking` as never)}
-      />
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T style={{ fontWeight: '700', flexShrink: 1 }}>Classement sur l'écran speaker</T>
-          <Badge label={contest.resultsPublished ? 'Publié' : 'Masqué'} tone={contest.resultsPublished ? 'success' : 'neutral'} />
-        </Row>
-        <Muted>
-          {contest.resultsPublished
-            ? 'Le speaker voit le classement tel qu\'il était à la publication. Pour le mettre à jour, masque-le puis publie-le à nouveau.'
-            : 'Le speaker ne voit aucune note tant que tu ne publies pas.'}
-        </Muted>
-        <Button
-          title={contest.resultsPublished ? 'Masquer le classement' : 'Publier le classement'}
-          variant={contest.resultsPublished ? 'secondary' : 'success'}
-          onPress={() => (contest.resultsPublished ? backend.updateContest(id, { resultsPublished: false, publishedResults: [] }) : publish())}
+        ))}
+        <H2>Résultats</H2>
+        <NavCard
+          icon="trophy"
+          title="Classement"
+          sub="Visible par l'organisateur seulement"
+          onPress={() => router.push(`/contest/${id}/ranking` as never)}
         />
-      </Card>
+        <Card>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T style={{ fontWeight: '700', flexShrink: 1 }}>Classement sur l'écran speaker</T>
+            <Badge label={contest.resultsPublished ? 'Publié' : 'Masqué'} tone={contest.resultsPublished ? 'success' : 'neutral'} />
+          </Row>
+          <Muted>
+            {contest.resultsPublished
+              ? 'Le speaker voit le classement tel qu\'il était à la publication. Pour le mettre à jour, masque-le puis publie-le à nouveau.'
+              : 'Le speaker ne voit aucune note tant que tu ne publies pas.'}
+          </Muted>
+          <Button
+            title={contest.resultsPublished ? 'Masquer le classement' : 'Publier le classement'}
+            variant={contest.resultsPublished ? 'secondary' : 'success'}
+            onPress={() => (contest.resultsPublished ? backend.updateContest(id, { resultsPublished: false, publishedResults: [] }) : publish())}
+          />
+        </Card>
 
-      <Button
-        title="Supprimer ce concours"
-        variant="ghost"
-        icon="trash"
-        onPress={() =>
-          Alert.alert('Supprimer ?', `Le concours « ${contest.name} » et toutes ses notes seront effacés.`, [
-            { text: 'Annuler', style: 'cancel' },
-            {
-              text: 'Supprimer',
-              style: 'destructive',
-              onPress: async () => {
-                await backend.deleteContest(id);
-                await removeMembership(access.code);
-                router.back();
+        <Button
+          title="Supprimer ce concours"
+          variant="ghost"
+          icon="trash"
+          onPress={() =>
+            Alert.alert('Supprimer ?', `Le concours « ${contest.name} » et toutes ses notes seront effacés.`, [
+              { text: 'Annuler', style: 'cancel' },
+              {
+                text: 'Supprimer',
+                style: 'destructive',
+                onPress: async () => {
+                  await backend.deleteContest(id);
+                  await removeMembership(access.code);
+                  router.back();
+                },
               },
-            },
-          ])
-        }
-      />
+            ])
+          }
+        />
+      </Split>
     </Screen>
   );
 }
@@ -223,6 +211,25 @@ interface Tile {
   title: string;
   sub: string;
   href: string;
+  tone?: 'warning';
+}
+
+function TileCard({ tile, onPress }: { tile: Tile; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${tile.title}, ${tile.sub}`}
+      onPress={onPress}
+      style={({ pressed }) => ({ flexGrow: 1, opacity: pressed ? 0.7 : 1 })}>
+      <Card style={{ flexGrow: 1, gap: 8 }}>
+        <IconBox icon={tile.icon} tone={tile.tone} />
+        <View>
+          <T style={{ fontWeight: '700' }}>{tile.title}</T>
+          <Muted style={tile.tone && { color: C.warningText, fontWeight: '700' }}>{tile.sub}</Muted>
+        </View>
+      </Card>
+    </Pressable>
+  );
 }
 
 function Stat({ label, value }: { label: string; value: number }) {

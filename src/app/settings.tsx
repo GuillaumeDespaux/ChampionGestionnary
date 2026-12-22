@@ -38,7 +38,20 @@ export default function Settings() {
   const valid = mode === 'local' || (fb.apiKey && fb.projectId && fb.appId);
 
   return (
-    <Screen>
+    <Screen
+      form
+      footer={
+        <Button
+          big
+          icon="check"
+          title="Enregistrer"
+          disabled={!valid}
+          onPress={async () => {
+            await saveSettings({ mode, firebase: fb });
+            router.back();
+          }}
+        />
+      }>
       <Card>
         <H2>Où sont les données ?</H2>
         <Segmented
@@ -63,11 +76,12 @@ export default function Settings() {
             <T style={{ color: C.danger }}>Erreur de connexion : {connectionError}</T>
           )}
           <Field
-            label="Coller ici le bloc firebaseConfig (optionnel, remplit les champs)"
+            label="Coller le bloc firebaseConfig (facultatif)"
+            placeholder="Il remplit les champs ci-dessous."
             value={snippet}
             onChangeText={applySnippet}
             multiline
-            style={{ minHeight: 80 }}
+            style={{ minHeight: 80, textAlignVertical: 'top' }}
           />
           <Field label="apiKey" value={fb.apiKey} onChangeText={(apiKey) => setFb({ ...fb, apiKey })} autoCapitalize="none" />
           <Field label="projectId" value={fb.projectId} onChangeText={(projectId) => setFb({ ...fb, projectId })} autoCapitalize="none" />
@@ -77,15 +91,6 @@ export default function Settings() {
 
       {settings.mode === 'firebase' && <DeviceNumber />}
 
-      <Button
-        big
-        title="Enregistrer"
-        disabled={!valid}
-        onPress={async () => {
-          await saveSettings({ mode, firebase: fb });
-          router.back();
-        }}
-      />
       <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
     </Screen>
   );

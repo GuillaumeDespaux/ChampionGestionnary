@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextInputProps,
@@ -17,7 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ParticipantStatus } from '@/lib/types';
-import { C, font, radius, space } from '@/theme/tokens';
+import { breakpoint, C, font, maxWidth, radius, space } from '@/theme/tokens';
 
 import { Icon, type IconName } from './Icon';
 
@@ -52,34 +53,161 @@ function useKeyboardHeight(): number {
   return height;
 }
 
-/** Page défilante. `header` reste visible en haut, `footer` (action principale) reste visible en bas. */
-export function Screen({ children, header, footer }: { children: ReactNode; header?: ReactNode; footer?: ReactNode }) {
+/** Forme de la page : `tablet` = tablette tenue debout ou plus large, `split` = assez large pour deux volets. */
+export function useLayout() {
+  const { width } = useWindowDimensions();
+  return { tablet: width >= breakpoint.tablet, split: width >= breakpoint.split };
+}
+
+/**
+ * Page défilante. `header` reste visible en haut, `footer` (action principale) reste visible en bas.
+ * `form` : page étroite, pour un formulaire seul. `topKey` : la page remonte en haut quand cette valeur change (formulaire ouvert).
+ */
+export function Screen({
+  children,
+  header,
+  footer,
+  form,
+  wideFooter,
+  topKey,
+}: {
+  children: ReactNode;
+  header?: ReactNode;
+  footer?: ReactNode;
+  form?: boolean;
+  /** Le bas de page garde toute la largeur au lieu d'un bouton centré. */
+  wideFooter?: boolean;
+  topKey?: string | false | null;
+}) {
+  const { tablet } = useLayout();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const side = { paddingHorizontal: tablet ? space.xl : space.lg };
+  const inner = { maxWidth: form ? maxWidth.form : maxWidth.page };
+  useEffect(() => {
+    if (topKey) scroll.current?.scrollTo({ y: 0, animated: true });
+  }, [topKey]);
   const { bottom } = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
   return (
     <View style={[s.screen, keyboard > 0 && { paddingBottom: keyboard + bottom }]}>
       {header && (
-        <View style={s.header}>
-          <View style={s.footerInner}>{header}</View>
+        <View style={[s.header, side]}>
+          <View style={[s.inner, inner]}>{header}</View>
         </View>
       )}
       <ScrollView
+        ref={scroll}
         style={{ flex: 1 }}
-        contentContainerStyle={[s.pad, { paddingBottom: footer ? 24 : bottom + 32 }]}
+        contentContainerStyle={[s.pad, side, { maxWidth: inner.maxWidth + side.paddingHorizontal * 2 }, { paddingBottom: footer ? 24 : bottom + 32 }]}
         keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
       {footer && keyboard === 0 && (
-        <View style={[s.footer, { paddingBottom: bottom + 12 }]}>
-          <View style={s.footerInner}>{footer}</View>
+        <View style={[s.footer, side, { paddingBottom: bottom + 12 }]}>
+          <View style={[s.inner, wideFooter ? inner : { maxWidth: maxWidth.action }]}>{footer}</View>
         </View>
       )}
     </View>
   );
 }
 
+/** Page en attente des données. */
+export function Loading() {
+  return (
+    <Screen>
+      <View accessibilityLiveRegion="polite" style={{ alignItems: 'center', gap: space.md, paddingVertical: 64 }}>
+        <ActivityIndicator size="large" color={C.primary} />
+        <Text style={s.muted}>Chargement…</Text>
+      </View>
+    </Screen>
+  );
+}
+
+/**
+ * Deux volets côte à côte sur une tablette posée, l'un sous l'autre sinon. L'arbre ne change pas quand on tourne la tablette :
+ * un formulaire commencé n'est pas perdu.
+ */
+export function Split({ side, children, sideWidth }: { side: ReactNode; children: ReactNode; sideWidth?: number }) {
+  const { split } = useLayout();
+  // Tailles écrites en entier dans les deux sens : sinon, à la rotation, l'ancienne largeur reste et la liste déborde.
+  const pane = split
+    ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 'auto' as const, minWidth: 0 }
+    : { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const, width: '100%' as const, minWidth: 0 };
+  const aside = split && sideWidth ? { ...pane, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const, width: sideWidth } : pane;
+  return (
+    <View style={{ flexDirection: split ? 'row' : 'column', gap: split ? space.xl : space.md, alignItems: 'flex-start' }}>
+      <View style={[{ gap: space.md }, aside]}>{side}</View>
+      <View style={[{ gap: space.md }, pane]}>{children}</View>
+    </View>
+  );
+}
+
+/** Dans une <Grid> : prend toute la ligne (formulaire ouvert, titre). */
+export function Full({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+
+/** Vrai dans une case de <Grid> : la carte remplit la hauteur de sa ligne. */
+const InGrid = createContext(false);
+
+/**
+ * Autant de colonnes que la place le permet, chacune d'au moins `min` dp. Le calcul part de la largeur réelle du bloc,
+ * donc une grille marche aussi dans un volet étroit.
+ */
+export function Grid({ children, min = 320, gap = space.md, max = 4 }: { children: ReactNode; min?: number; gap?: number; max?: number }) {
+  const [width, setWidth] = useState(0);
+  const items = Children.toArray(children);
+  const columns = Math.max(1, Math.min(max, Math.floor((width + gap) / (min + gap))));
+  if (!items.length) return null;
+  return (
+    <View onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -gap / 2 }}>
+        {items.map((child, i) => {
+          const full = isValidElement(child) && child.type === Full;
+          return (
+            <View
+              key={isValidElement(child) ? child.key : i}
+              style={{ width: full ? '100%' : `${100 / columns}%`, padding: gap / 2 }}>
+              <InGrid.Provider value={!full}>{child}</InGrid.Provider>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[s.card, style]}>{children}</View>;
+  const fill = useContext(InGrid);
+  return (
+    <InGrid.Provider value={false}>
+      <View style={[s.card, fill && { flexGrow: 1 }, style]}>{children}</View>
+    </InGrid.Provider>
+  );
+}
+
+/** Numéro d'un candidat (ou rang) : même repère sur toutes les pages. */
+export function NumberBox({ value, tone = 'neutral' }: { value: string | number; tone?: Tone }) {
+  return (
+    <View style={[s.number, { backgroundColor: TONES[tone].bg }]}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[s.numberText, { color: tone === 'neutral' ? C.text : TONES[tone].fg }]}>
+        {value || '–'}
+      </Text>
+    </View>
+  );
+}
+
+export function IconBox({ icon, tone = 'primary' }: { icon: IconName; tone?: Tone }) {
+  return (
+    <View style={[s.navIcon, { backgroundColor: TONES[tone].bg }]}>
+      <Icon name={icon} size={24} color={TONES[tone].fg} />
+    </View>
+  );
+}
+
+/** Intitulé d'un groupe de choix dans un formulaire. */
+export function Label({ children }: { children: ReactNode }) {
+  return <Text style={s.label}>{children}</Text>;
 }
 
 export function H1({ children }: { children: ReactNode }) {
@@ -116,6 +244,7 @@ export function Button({
   disabled,
   big,
   loading,
+  fit,
   style,
 }: {
   title: string;
@@ -125,8 +254,11 @@ export function Button({
   disabled?: boolean;
   big?: boolean;
   loading?: boolean;
+  /** Sur tablette, le bouton prend la largeur de son texte au lieu de traverser l'écran. */
+  fit?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { tablet } = useLayout();
   const { bg, fg } = BUTTONS[variant];
   return (
     <Pressable
@@ -138,6 +270,7 @@ export function Button({
       style={({ pressed }) => [
         s.btn,
         big && s.btnBig,
+        fit && tablet && s.btnFit,
         { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
         style,
       ]}>
@@ -170,7 +303,7 @@ export function IconButton({
   );
 }
 
-/** Ligne de menu : toute la carte est touchable. */
+/** Ligne de menu : toute la carte est touchable. `number` remplace l'icône ; `badge` se place sous le texte. */
 export function NavCard({
   icon,
   title,
@@ -178,7 +311,8 @@ export function NavCard({
   onPress,
   onLongPress,
   tone = 'primary',
-  right,
+  number,
+  badge,
   style,
 }: {
   icon: IconName;
@@ -187,23 +321,27 @@ export function NavCard({
   onPress: () => void;
   onLongPress?: () => void;
   tone?: Tone;
-  right?: ReactNode;
+  number?: string | number;
+  badge?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const fill = useContext(InGrid);
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       onLongPress={onLongPress}
-      style={({ pressed }) => [s.card, s.nav, pressed && { backgroundColor: C.primarySoft }, style]}>
-      <View style={[s.navIcon, { backgroundColor: TONES[tone].bg }]}>
-        <Icon name={icon} size={24} color={TONES[tone].fg} />
-      </View>
+      style={({ pressed }) => [s.card, s.nav, fill && { flexGrow: 1 }, pressed && { backgroundColor: C.primarySoft }, style]}>
+      {number !== undefined ? (
+        <NumberBox value={number} tone={tone} />
+      ) : (
+        <IconBox icon={icon} tone={tone} />
+      )}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.navTitle}>{title}</Text>
         {!!sub && <Text style={s.muted}>{sub}</Text>}
+        {badge && <View style={{ marginTop: 4 }}>{badge}</View>}
       </View>
-      {right}
       <Icon name="right" size={20} color={C.muted} />
     </Pressable>
   );
@@ -213,7 +351,7 @@ export function Field({ label, containerStyle, ...props }: TextInputProps & { la
   return (
     <View style={[{ gap: 6 }, containerStyle]}>
       <Text style={s.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor="#7A879B" {...props} style={[s.input, props.style]} />
+      <TextInput accessibilityLabel={label} placeholderTextColor={C.placeholder} {...props} style={[s.input, props.style]} />
     </View>
   );
 }
@@ -308,10 +446,10 @@ export function NoAccess() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  pad: { padding: space.lg, gap: space.md, width: '100%', maxWidth: 1000, alignSelf: 'center' },
-  header: { backgroundColor: C.card, borderBottomWidth: 1, borderColor: C.border, paddingHorizontal: 16, paddingVertical: 12 },
-  footer: { backgroundColor: C.card, borderTopWidth: 1, borderColor: C.border, paddingHorizontal: 16, paddingTop: 12 },
-  footerInner: { width: '100%', maxWidth: 968, alignSelf: 'center', gap: 8 },
+  pad: { paddingTop: space.lg, gap: space.md, width: '100%', alignSelf: 'center' },
+  header: { backgroundColor: C.card, borderBottomWidth: 1, borderColor: C.border, paddingVertical: 12 },
+  footer: { backgroundColor: C.card, borderTopWidth: 1, borderColor: C.border, paddingTop: 12 },
+  inner: { width: '100%', alignSelf: 'center', gap: 8 },
   card: { elevation: 1, backgroundColor: C.card, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: C.border, gap: 12 },
   h1: { color: C.text, fontSize: font.xl, lineHeight: 30, fontWeight: '800' },
   h2: { color: C.text, fontSize: font.lg, lineHeight: 26, fontWeight: '700' },
@@ -328,9 +466,12 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   btnBig: { minHeight: 56, borderRadius: radius.md },
+  btnFit: { alignSelf: 'flex-start', minWidth: 280 },
   btnText: { fontWeight: '700', fontSize: font.md, flexShrink: 1, textAlign: 'center' },
   btnTextBig: { fontSize: font.lg },
   iconBtn: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  number: { minWidth: 48, height: 48, paddingHorizontal: 6, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  numberText: { fontSize: font.lg, lineHeight: 26, fontWeight: '800' },
   nav: { flexDirection: 'row', alignItems: 'center' },
   navIcon: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: C.primarySoft },
   navTitle: { color: C.text, fontSize: font.md, lineHeight: 23, fontWeight: '700' },
@@ -340,7 +481,7 @@ const s = StyleSheet.create({
     backgroundColor: C.card,
     color: C.text,
     borderWidth: 1,
-    borderColor: '#8A96A8',
+    borderColor: C.inputBorder,
     borderRadius: radius.md,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -350,7 +491,7 @@ const s = StyleSheet.create({
   badgeText: { fontWeight: '700', fontSize: font.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   chip: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 16,
     borderRadius: radius.full,
@@ -360,6 +501,6 @@ const s = StyleSheet.create({
   },
   chipText: { color: C.text, fontSize: font.sm, fontWeight: '600' },
   segmented: { flexDirection: 'row', backgroundColor: C.neutralSoft, borderRadius: radius.md, padding: 4, gap: 4 },
-  segment: { flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  segment: { flex: 1, minHeight: 48, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   track: { height: 8, borderRadius: radius.full, backgroundColor: C.neutralSoft, overflow: 'hidden' },
 });

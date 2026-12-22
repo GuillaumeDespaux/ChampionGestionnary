@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react';
 import QRCode from 'react-native-qrcode-svg';
 import { Alert, View } from 'react-native';
 
-import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NoAccess, Row, Screen, Segmented, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Label, Loading, Muted, NoAccess, Row, Screen, Segmented, T } from '@/components/ui';
 import { missingCodes } from '@/lib/access';
 import { useBackend, useCodes, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { norm } from '@/lib/fields';
 import { pickParticipantsFile } from '@/lib/importParticipants';
 import { allSeats, canHold, cleanPlacements, judgeName, planMoves, seatOf, tablesText, unscored, type SeatInfo } from '@/lib/judges';
+import { softName } from '@/lib/softName';
 import { newId, type Contest, type JudgePerson, type PlacementChange } from '@/lib/types';
 import { qrPayload } from '@/lib/useJoin';
 import { C, font } from '@/theme/tokens';
@@ -24,7 +25,7 @@ export default function Judges() {
   const scores = useScores(id, undefined, isOrg);
 
   if (!isOrg) return <NoAccess />;
-  if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!contest) return <Loading />;
   if (!contest.judges) return <Upgrade contest={contest} locked={scores.length > 0} />;
   return <JudgeTabs contest={contest} judges={contest.judges} />;
 }
@@ -105,7 +106,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
           <View style={{ flex: 1 }}>
             <Muted>{seat.roaming ? `${seat.label} · ${tablesText(contest, seat.tableIds)}` : role}</Muted>
             <T style={{ fontWeight: '700', fontSize: font.lg, color: seat.judge ? C.text : C.danger }}>
-              {seat.judge ? judgeName(seat.judge) : 'Siège vide'}
+              {seat.judge ? softName(judgeName(seat.judge)) : 'Siège vide'}
             </T>
           </View>
           <Button
@@ -151,6 +152,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
       <Muted>
         {free.length ? `En réserve : ${free.map(judgeName).join(', ')}.` : judges.length ? 'Aucun juge en réserve.' : 'Ajoute d\'abord les juges dans l\'onglet « Juges ».'}
       </Muted>
+      <Grid min={360} max={3}>
       {contest.tables.map((t) => (
         <Card key={t.id}>
           <H2>{t.name}</H2>
@@ -164,6 +166,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
           {seats.filter((x) => x.roaming).map(seatRow)}
         </Card>
       )}
+      </Grid>
     </>
   );
 }
@@ -258,16 +261,17 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
           }
         />
       ) : (
-        <Button big icon="plus" title="Ajouter des juges" onPress={() => setEditing('new')} />
+        <Button big fit icon="plus" title="Ajouter des juges" onPress={() => setEditing('new')} />
       )}
       {!judges.length && (
         <Empty icon="users" title="Aucun juge" text="Ajoute tous les juges, y compris les remplaçants. Tu les places ensuite aux tables." />
       )}
+      <Grid max={3}>
       {sorted.map((j) => {
         if (editing === j.id)
           return (
+            <Full key={j.id}>
             <JudgeForm
-              key={j.id}
               contest={contest}
               judge={j}
               onSave={async (n) => {
@@ -276,19 +280,18 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
               }}
               onClose={() => setEditing(null)}
             />
+            </Full>
           );
         const seat = seatOf(contest, j.id);
         const code = codes.find((c) => c.judgeId === j.id)?.code;
         const roles = contest.roles.filter((r) => j.roleIds.includes(r.id)).map((r) => r.name).join(', ');
         return (
-          <Card key={j.id}>
-            <Row style={{ alignItems: 'flex-start' }}>
-              <View style={{ flex: 1 }}>
-                <T style={{ fontWeight: '700', fontSize: font.lg }}>{judgeName(j)}</T>
-                <Muted style={!roles && { color: C.danger }}>{roles || 'Aucune spécialité'}</Muted>
-              </View>
+          <Card key={j.id} style={{ justifyContent: 'space-between' }}>
+            <View style={{ gap: 6 }}>
+              <T style={{ fontWeight: '700', fontSize: font.lg }}>{softName(judgeName(j))}</T>
+              <Muted style={!roles && { color: C.danger }}>{roles || 'Aucune spécialité'}</Muted>
               <Badge label={seat ? seat.label : 'En réserve'} tone={seat ? 'success' : 'warning'} />
-            </Row>
+            </View>
             {badge === j.id && code && (
               <View style={{ alignItems: 'center', gap: 12, padding: 16 }}>
                 <QRCode value={qrPayload(code)} size={240} />
@@ -300,7 +303,7 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
                 <Button
                   style={{ flex: 1 }}
                   icon="scan"
-                  title={badge === j.id ? 'Masquer le badge' : 'Afficher le badge'}
+                  title={badge === j.id ? 'Masquer' : 'Badge'}
                   variant="secondary"
                   onPress={() => setBadge(badge === j.id ? null : j.id)}
                 />
@@ -313,6 +316,7 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
           </Card>
         );
       })}
+      </Grid>
     </>
   );
 }
@@ -344,9 +348,11 @@ function JudgeForm({
         <H2>{judge ? 'Modifier le juge' : 'Nouveau juge'}</H2>
         <IconButton icon="close" label="Fermer le formulaire" onPress={onClose} />
       </Row>
+      <Grid min={240} max={2}>
       <Field label="Nom *" value={lastName} onChangeText={setLastName} autoCapitalize="words" autoCorrect={false} />
       <Field label="Prénom" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoCorrect={false} />
-      <T style={{ fontWeight: '600', fontSize: 15 }}>Spécialités (une ou plusieurs) *</T>
+      </Grid>
+      <Label>Spécialités (une ou plusieurs) *</Label>
       <Row wrap>
         {contest.roles.map((r) => (
           <Chip

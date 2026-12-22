@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { GridEditor } from '@/components/GridEditor';
 import { RoamingEditor } from '@/components/RoamingEditor';
-import { Button, Card, Chip, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, T } from '@/components/ui';
+import { Button, Card, Chip, Field, H2, IconButton, Loading, Muted, NavCard, NoAccess, Row, Screen, Split, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
 import { contestFields } from '@/lib/fields';
 import { buildRoles, gridIssues, loadGrid } from '@/lib/grid';
@@ -25,7 +25,7 @@ export default function Setup() {
 
   const access = useMyAccess(id);
   if (access?.role !== 'organizer') return <NoAccess />;
-  if (!draft) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!draft) return <Loading />;
 
   const setTable = (tid: string, patch: Partial<JuryTable>) =>
     setDraft({ ...draft, tables: draft.tables.map((t) => (t.id === tid ? { ...t, ...patch } : t)) });
@@ -80,119 +80,119 @@ export default function Setup() {
           <Button big icon="check" title="Enregistrer" onPress={save} disabled={!valid} />
         </>
       }>
-      <Card>
-        <H2>Concours</H2>
-        <Field label="Nom" value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
-        <Field label="Discipline" value={draft.discipline} onChangeText={(discipline) => setDraft({ ...draft, discipline })} />
-      </Card>
-
-      <NavCard
-        icon="users"
-        title="Champs des participants"
-        sub={['Numéro', 'Nom', 'Prénom', ...contestFields(contest ?? draft).map((f) => f.name)].join(', ')}
-        onPress={() => router.push(`/contest/${id}/participants?fields=1`)}
-      />
-
-      <GridEditor
-        grid={draft}
-        onChange={(patch) => setDraft((d) => d && { ...d, ...patch })}
-        onRemoveRole={(rid) =>
-          setDraft({ ...draft, roles: draft.roles.filter((r) => r.id !== rid), seats: draft.seats.filter((s) => s.roleId !== rid),
-            roaming: draft.roaming?.filter((s) => s.roleId !== rid) })
-        }
-      />
-
-      <Card>
-        <H2>Composition d'une table ({draft.seats.length} juge{draft.seats.length > 1 ? 's' : ''})</H2>
-        <Muted>
-          Toutes les tables ont la même composition. Choisis le type de chaque siège.{' '}
-          {draft.judges
-            ? 'Tu choisis ensuite qui s\'y assoit dans « Juges ».'
-            : "Après un ajout de siège ou de table, crée les nouveaux codes dans « Codes d'accès »."}
-        </Muted>
-        {draft.seats.map((seat, i) => (
-          <View key={seat.id} style={{ gap: 8 }}>
-            <Row style={{ justifyContent: 'space-between', minHeight: 48 }}>
-              <T style={{ fontWeight: '700' }}>Siège {i + 1}</T>
-              {(draft.seats.length > 1 || !!draft.roaming?.length) && (
-                <IconButton
-                  icon="close"
-                  label={`Retirer le siège ${i + 1}`}
-                  onPress={() => setDraft({ ...draft, seats: draft.seats.filter((s) => s.id !== seat.id) })}
-                />
-              )}
-            </Row>
-            <Row wrap>
-              {seatedRoles.map((r) => (
-                <Chip
-                  key={r.id}
-                  label={r.name}
-                  active={seat.roleId === r.id}
-                  onPress={() =>
-                    setDraft({ ...draft, seats: draft.seats.map((s) => (s.id === seat.id ? { ...s, roleId: r.id } : s)) })
-                  }
-                />
-              ))}
-            </Row>
-          </View>
-        ))}
-        {unused.length > 0 && (
-          <T style={{ color: C.danger }}>
-            Aucun juge pour {unused.map((r) => r.name).join(', ')} : ajoute un siège{draft.judges ? ' ou des juges itinérants' : ''}.
-          </T>
-        )}
-        <Button
-          icon="plus" title="Ajouter un siège"
-          variant="secondary"
-          disabled={!seatedRoles.length}
-          onPress={() => setDraft({ ...draft, seats: [...draft.seats, { id: newId(), roleId: seatedRoles[0].id }] })}
-        />
-      </Card>
-
-      {draft.judges && <RoamingEditor contest={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />}
-
-      <Card>
-        <H2>Tables : {draft.tables.length === 1 ? 'une seule' : draft.tables.length}</H2>
-        {draft.tables.map((t) => (
-          <Card key={t.id} style={{ backgroundColor: C.cardAlt }}>
-            <Row style={{ alignItems: 'flex-end' }}>
-              <View style={{ flex: 1 }}>
-                <Field label="Nom de la table" value={t.name} onChangeText={(name) => setTable(t.id, { name })} />
-              </View>
-              {draft.tables.length > 1 && (
-                <IconButton
-                  icon="trash"
-                  tone="danger"
-                  label="Supprimer"
-                  onPress={() => setDraft({ ...draft, tables: draft.tables.filter((x) => x.id !== t.id) })}
-                />
-              )}
-            </Row>
-            {!draft.judges && <Row wrap>
-              {draft.seats.map((seat, i) => (
-                <View key={seat.id} style={{ flexGrow: 1, flexBasis: 240 }}>
-                  <Field
-                    label={seatLabel(i)}
-                    value={t.judges[seat.id] ?? ''}
-                    onChangeText={(v) => setTable(t.id, { judges: { ...t.judges, [seat.id]: v } })}
+      <Split
+        side={
+          <>
+            <Card>
+              <H2>Concours</H2>
+              <Field label="Nom" value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
+              <Field label="Discipline" value={draft.discipline} onChangeText={(discipline) => setDraft({ ...draft, discipline })} />
+            </Card>
+            <NavCard
+              icon="users"
+              title="Champs des participants"
+              sub={['Numéro', 'Nom', 'Prénom', ...contestFields(contest ?? draft).map((f) => f.name)].join(', ')}
+              onPress={() => router.push(`/contest/${id}/participants?fields=1`)}
+            />
+            <GridEditor
+              grid={draft}
+              onChange={(patch) => setDraft((d) => d && { ...d, ...patch })}
+              onRemoveRole={(rid) =>
+                setDraft({ ...draft, roles: draft.roles.filter((r) => r.id !== rid), seats: draft.seats.filter((s) => s.roleId !== rid),
+                  roaming: draft.roaming?.filter((s) => s.roleId !== rid) })
+              }
+            />
+          </>
+        }>
+        <Card>
+          <H2>Composition d'une table ({draft.seats.length} juge{draft.seats.length > 1 ? 's' : ''})</H2>
+          <Muted>
+            Toutes les tables ont la même composition. Choisis le type de chaque siège.{' '}
+            {draft.judges
+              ? 'Tu choisis ensuite qui s\'y assoit dans « Juges ».'
+              : "Après un ajout de siège ou de table, crée les nouveaux codes dans « Codes d'accès »."}
+          </Muted>
+          {draft.seats.map((seat, i) => (
+            <View key={seat.id} style={{ gap: 8 }}>
+              <Row style={{ justifyContent: 'space-between', minHeight: 48 }}>
+                <T style={{ fontWeight: '700' }}>Siège {i + 1}</T>
+                {(draft.seats.length > 1 || !!draft.roaming?.length) && (
+                  <IconButton
+                    icon="close"
+                    label={`Retirer le siège ${i + 1}`}
+                    onPress={() => setDraft({ ...draft, seats: draft.seats.filter((s) => s.id !== seat.id) })}
                   />
+                )}
+              </Row>
+              <Row wrap>
+                {seatedRoles.map((r) => (
+                  <Chip
+                    key={r.id}
+                    label={r.name}
+                    active={seat.roleId === r.id}
+                    onPress={() =>
+                      setDraft({ ...draft, seats: draft.seats.map((s) => (s.id === seat.id ? { ...s, roleId: r.id } : s)) })
+                    }
+                  />
+                ))}
+              </Row>
+            </View>
+          ))}
+          {unused.length > 0 && (
+            <T style={{ color: C.danger }}>
+              Aucun juge pour {unused.map((r) => r.name).join(', ')} : ajoute un siège{draft.judges ? ' ou des juges itinérants' : ''}.
+            </T>
+          )}
+          <Button
+            icon="plus" title="Ajouter un siège"
+            variant="secondary"
+            disabled={!seatedRoles.length}
+            onPress={() => setDraft({ ...draft, seats: [...draft.seats, { id: newId(), roleId: seatedRoles[0].id }] })}
+          />
+        </Card>
+        {draft.judges && <RoamingEditor contest={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />}
+        <Card>
+          <H2>Tables : {draft.tables.length === 1 ? 'une seule' : draft.tables.length}</H2>
+          {draft.tables.map((t) => (
+            <Card key={t.id} style={{ backgroundColor: C.cardAlt }}>
+              <Row style={{ alignItems: 'flex-end' }}>
+                <View style={{ flex: 1 }}>
+                  <Field label="Nom de la table" value={t.name} onChangeText={(name) => setTable(t.id, { name })} />
                 </View>
-              ))}
-            </Row>}
-          </Card>
-        ))}
-        <Button
-          icon="plus" title="Ajouter une table"
-          variant="secondary"
-          onPress={() =>
-            setDraft({
-              ...draft,
-              tables: [...draft.tables, { id: newId(), name: `Table ${draft.tables.length + 1}`, judges: {} }],
-            })
-          }
-        />
-      </Card>
-
+                {draft.tables.length > 1 && (
+                  <IconButton
+                    icon="trash"
+                    tone="danger"
+                    label="Supprimer"
+                    onPress={() => setDraft({ ...draft, tables: draft.tables.filter((x) => x.id !== t.id) })}
+                  />
+                )}
+              </Row>
+              {!draft.judges && <Row wrap>
+                {draft.seats.map((seat, i) => (
+                  <View key={seat.id} style={{ flexGrow: 1, flexBasis: 240 }}>
+                    <Field
+                      label={seatLabel(i)}
+                      value={t.judges[seat.id] ?? ''}
+                      onChangeText={(v) => setTable(t.id, { judges: { ...t.judges, [seat.id]: v } })}
+                    />
+                  </View>
+                ))}
+              </Row>}
+            </Card>
+          ))}
+          <Button
+            icon="plus" title="Ajouter une table"
+            variant="secondary"
+            onPress={() =>
+              setDraft({
+                ...draft,
+                tables: [...draft.tables, { id: newId(), name: `Table ${draft.tables.length + 1}`, judges: {} }],
+              })
+            }
+          />
+        </Card>
+      </Split>
     </Screen>
   );
 }
