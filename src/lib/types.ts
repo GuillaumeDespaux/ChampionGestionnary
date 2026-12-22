@@ -6,9 +6,9 @@ export type ContestStatus = 'draft' | 'live' | 'finished';
  */
 export interface Criterion {
   id: string;
-  /** Catégorie de la grille (ex. « Hygiène », « Cuisson »). */
+  /** Catégorie de la grille (ex. « Cuisson », « Cuisson › Bords »), vide si aucune. */
   group: string;
-  /** Libellé (ex. « Lavage de main », « Cuisson · Dessus »). */
+  /** Libellé (ex. « Lavage de main », « Dessus »). */
   name: string;
   /** Points max de ce critère. */
   max: number;
@@ -16,11 +16,30 @@ export interface Criterion {
   kind?: 'percent' | 'bool';
 }
 
+/**
+ * Une ligne du barème en arbre. Avec des enfants : un titre, jamais noté.
+ * Sans enfant : noté par le juge, quel que soit son niveau. `weight` : part en % du niveau juste au-dessus (mode pourcentages).
+ */
+export interface GridNode {
+  id: string;
+  name: string;
+  weight?: number;
+  max?: number;
+  kind?: 'percent' | 'bool';
+  /** Jamais vide : une catégorie qui perd son dernier sous-critère redevient notée. */
+  children?: GridNode[];
+}
+
 /** Un type de jury (ex. J Fab, J Pizza, J Cuisine) avec sa propre grille. */
 export interface JuryRole {
   id: string;
   name: string;
+  /** Critères notés, à plat, avec leurs points : calculés depuis `tree` à l'enregistrement (voir grid.ts). */
   criteria: Criterion[];
+  /** Barème en arbre. Absent sur les anciens concours. */
+  tree?: GridNode[];
+  /** Part du concours en %, en mode pourcentages. */
+  weight?: number;
 }
 
 /**
@@ -74,6 +93,10 @@ export interface Contest {
   discipline: string;
   status: ContestStatus;
   roles: JuryRole[];
+  /** Barème saisi en points (défaut) ou en pourcentages du niveau au-dessus. */
+  weighting?: 'points' | 'percent';
+  /** Total du classement en mode pourcentages (ex. 100 ou 1000). */
+  totalPoints?: number;
   seats: Seat[];
   tables: JuryTable[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */

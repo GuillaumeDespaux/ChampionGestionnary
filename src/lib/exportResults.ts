@@ -1,5 +1,5 @@
 import { contestFields, fieldValue, iconFields, splitName, valueText } from './fields';
-import { maxTotal, ranking, roleMax, strayMarks, toPoints, type Result } from './scoring';
+import { maxTotal, ranking, roleMax, scorePoints, strayMarks, toPoints, type Result } from './scoring';
 import { STATUS_LABELS, type Contest, type Criterion, type Participant, type Score } from './types';
 
 export type Cell = string | number | null;
@@ -41,8 +41,8 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
       ...fields.map((f) => f.name),
       'Table',
       'Statut',
-      ...contest.roles.map((r) => `${r.name} (sur ${roleMax(r)})`),
-      `Total (sur ${maxTotal(contest)})`,
+      ...contest.roles.map((r) => `${r.name} (sur ${round(roleMax(r))})`),
+      `Total (sur ${round(maxTotal(contest))})`,
       'Notes reçues',
       'Notes attendues',
     ],
@@ -68,7 +68,7 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
           c.name,
           answer(c, s.values[c.id]),
           round(toPoints(c, s.values[c.id])),
-          c.max,
+          round(c.max),
           stray.has(s.id) || p.status === 'withdrawn' ? 'Non' : 'Oui',
         ]);
     }
@@ -101,7 +101,7 @@ function candidateHtml(contest: Contest, r: Result, scores: Score[]): string {
         return `<tr><td>${esc(c.group ? `${c.group} · ${c.name}` : c.name)}</td>${cells}<td class="n muted">${num(c.max)}</td></tr>`;
       })
       .join('');
-    const totals = marks.map((s) => `<td class="n"><b>${num(s.points)}</b></td>`).join('');
+    const totals = marks.map((s) => `<td class="n"><b>${num(scorePoints(contest, s))}</b></td>`).join('');
     return `<table><thead><tr><th>${esc(role.name)}</th>${head}<th class="n">Max</th></tr></thead><tbody>${body}<tr class="total"><td>Total</td>${totals}<td class="n">${num(roleMax(role))}</td></tr></tbody></table>`;
   });
   return `<section><h2>${r.rank}. ${esc(p.name)} <span class="muted">dossard ${p.bib}</span><span class="score">${num(r.total)} / ${num(maxTotal(contest))}</span></h2>${blocks.join('')}</section>`;

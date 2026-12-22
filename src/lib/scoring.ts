@@ -17,6 +17,13 @@ export function maxTotal(contest: Contest): number {
   return contest.roles.reduce((s, r) => s + roleMax(r), 0);
 }
 
+/** Points d'une note avec la grille actuelle : changer un poids met à jour les notes déjà données. */
+export function scorePoints(contest: Contest, s: Score): number {
+  const role = contest.roles.find((r) => r.id === s.roleId);
+  // Un critère ajouté après coup n'a pas de note : on garde les points calculés à l'envoi.
+  return role?.criteria.length && role.criteria.every((c) => s.values[c.id] !== undefined) ? pointsFor(role, s.values) : s.points;
+}
+
 export interface RoleResult {
   role: JuryRole;
   /** Moyenne des juges de ce rôle ayant noté (en points), null si aucune note. */
@@ -46,7 +53,7 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[])
     const rs = mine.filter((s) => s.roleId === role.id);
     return {
       role,
-      average: rs.length ? rs.reduce((a, s) => a + s.points, 0) / rs.length : null,
+      average: rs.length ? rs.reduce((a, s) => a + scorePoints(contest, s), 0) / rs.length : null,
       received: rs.length,
       expected: contest.seats.filter((seat) => seat.roleId === role.id).length,
     };
@@ -55,7 +62,8 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[])
   const expected = contest.seats.length;
   return {
     participant: p,
-    total: scored.length ? scored.reduce((a, r) => a + (r.average ?? 0), 0) : null,
+    // Arrondi très fin : deux totaux égaux restent ex-aequo malgré les virgules des pourcentages.
+    total: scored.length ? Math.round(scored.reduce((a, r) => a + (r.average ?? 0), 0) * 1e6) / 1e6 : null,
     perRole,
     received: mine.length,
     expected,

@@ -6,8 +6,9 @@ import { FieldIcons } from '@/components/FieldIcons';
 import { Badge, Button, Card, Chip, Empty, Muted, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { contestFields, fieldValue, filledFields, iconFields, valueText } from '@/lib/fields';
-import { fmt, maxTotal, ranking, roleMax, toPoints } from '@/lib/scoring';
+import { fmt, maxTotal, ranking, roleMax, scorePoints, toPoints } from '@/lib/scoring';
 import { shareResults } from '@/lib/shareResults';
+import type { Criterion } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 export default function Ranking() {
@@ -50,6 +51,7 @@ export default function Ranking() {
   if (!isOrg) return <NoAccess />;
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
   const max = maxTotal(contest);
+  const title = (c: Criterion) => [c.group, c.name].filter(Boolean).join(' · ');
 
   const share = async (kind: 'xlsx' | 'pdf') => {
     setExporting(kind);
@@ -127,14 +129,14 @@ export default function Ranking() {
                 return (
                   <View key={s.id} style={{ paddingVertical: 4 }}>
                     <T style={{ fontWeight: '700' }}>
-                      {role?.name} · {s.judgeName} : {fmt(s.points)} pts
+                      {role?.name} · {s.judgeName} : {fmt(scorePoints(contest, s))} pts
                     </T>
                     <Muted>
                       {role?.criteria
                         .map((c) =>
                           c.kind === 'bool'
-                            ? `${c.name} ${s.values[c.id] === 100 ? 'Oui' : s.values[c.id] === 0 ? 'Non' : '–'} (${fmt(toPoints(c, s.values[c.id]))})`
-                            : `${c.name} ${s.values[c.id] ?? '–'}/100 (${fmt(toPoints(c, s.values[c.id]))})`,
+                            ? `${title(c)} ${s.values[c.id] === 100 ? 'Oui' : s.values[c.id] === 0 ? 'Non' : '–'} (${fmt(toPoints(c, s.values[c.id]))})`
+                            : `${title(c)} ${s.values[c.id] ?? '–'}/100 (${fmt(toPoints(c, s.values[c.id]))})`,
                         )
                         .join(' · ')}
                     </Muted>

@@ -93,7 +93,7 @@ de les passer aux badges personnels.
 | Écran | Pour qui | Ce qu'il fait |
 |---|---|---|
 | Accueil | Régie | Créer un concours à partir d'une grille (Pizza 1000 pts ou simple), 1 table ou plus |
-| Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille (catégorie, critère, points max), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
+| Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille en arbre (catégories et sous-critères, en points ou en pourcentages), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
 | Juges | Régie | Liste, badges, placement aux tables, remplacements, historique |
 | Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
 | Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
@@ -107,6 +107,16 @@ de les passer aux badges personnels.
 (`points = % × points max / 100`, ex. 80 % de Rondeur sur 30 = 24). Total d'un juge = somme de ses critères.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
+
+**Grille en arbre** : type de jury → catégories → sous-critères (jusqu'à 4 niveaux).
+Une catégorie qui a des sous-critères est un simple titre ; sans sous-critère, elle est notée elle-même (sur 100 ou Oui / Non).
+Deux façons de répartir, au choix dans *Gestion* :
+- **Points max** : chaque critère a ses points.
+- **Pourcentages** : chaque pourcentage est une part du niveau juste au-dessus. Concours 100 % → J Pizza 45 % → Cuisson 20 % →
+  Dessus 40 % = 0,45 × 0,20 × 0,40 = 3,6 % du concours. Chaque niveau doit faire 100 %, sinon le concours ne peut pas être lancé.
+  Le total du classement est au choix (100, 1000…).
+
+Changer un poids recalcule les notes déjà données ; un classement déjà publié au speaker ne bouge pas.
 
 **Champs des participants** : écran *Participants* → *Champs des participants* (organisateur). Chaque champ peut être
 obligatoire, visible par le speaker, visible par le juge. Le type **Icône** (ex. *Interview* avec un micro) affiche l'icône
