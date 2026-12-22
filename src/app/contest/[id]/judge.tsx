@@ -1,17 +1,21 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
-import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
-import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
+import { StageClock } from '@/components/StageClock';
+import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
+import { useAutoEnd, useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
 import { PATH_SEP } from '@/lib/grid';
 import { allSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
+import { canScore, isReopened, scoreChange } from '@/lib/lock';
 import { pointsFor } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
-import { scoreId, type Criterion, type Participant } from '@/lib/types';
+import { scoreId, type Criterion, type Participant, type Score } from '@/lib/types';
+import { useArrivalSignal } from '@/lib/useArrivalSignal';
 import { useDrafts } from '@/lib/useDrafts';
 import { C, font, radius } from '@/theme/tokens';
 
@@ -22,6 +26,8 @@ interface MySeat {
 }
 
 export default function Judge() {
+  // L'écran reste allumé : le juge attend souvent le candidat suivant sans toucher la tablette.
+  useKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
   const backend = useBackend();
   const contest = useContest(id);
@@ -47,6 +53,8 @@ export default function Judge() {
   const scores = useScores(id, judgeId ? { judgeId } : seat, !!judgeId || !!seat);
   // Candidats déjà notés pour ce siège par un autre juge (avant un remplacement) : je ne les renote pas.
   const marks = useScored(id);
+  useAutoEnd(contest, participants, marks, !!seat);
+  const [sound, setSound] = useDevicePref('judge.sound', true);
   // Candidat affiché. `manual` : choisi par le juge, sinon gardé automatiquement tant qu'il n'est pas noté.
   const [selected, setSelected] = useState<{ id: string; manual: boolean } | null>(null);
   const { drafts, ready, setDraft } = useDrafts(
@@ -66,10 +74,13 @@ export default function Judge() {
   // Noté par le juge que je remplace : sa note reste, je ne peux pas la refaire.
   const byOther = (p: Participant) => !!judgeId && !scoreOf(p) && marks.some((m) => m.id === sid(p) && m.judgeId !== judgeId);
   const mine = participants.filter((p) => !!p.tableId && !!info?.tableIds.includes(p.tableId) && (p.status === 'ongoing' || p.status === 'done'));
+  // En piste à mes tables. Le jury de table note souvent le candidat d'avant : il suit ici le temps du suivant.
+  const onStage = mine.filter((p) => p.status === 'ongoing');
+  useArrivalSignal(info && participants.length ? onStage.map((p) => p.id) : null, sound);
   // À noter : en piste sur ma table, puis terminés que je n'ai pas encore notés.
   const queue = roaming
     ? []
-    : [...mine.filter((p) => p.status === 'ongoing' && !byOther(p)), ...mine.filter((p) => p.status === 'done' && !byOther(p) && !scoreOf(p))];
+    : [...mine.filter((p) => p.status === 'ongoing' && !byOther(p)), ...mine.filter((p) => p.status === 'done' && !byOther(p) && (!scoreOf(p) || (!!contest && isReopened(contest, sid(p)))))];
   // Juge itinérant : il choisit dans la liste de toutes ses tables, par numéro.
   const roster = roaming ? [...mine].sort((a, b) => a.bib - b.bib) : [];
   const todo = (p: Participant) =>
@@ -86,6 +97,7 @@ export default function Judge() {
       null);
   if (ready && current && current.id !== selected?.id) setSelected({ id: current.id, manual: false });
   const myScore = current ? scoreOf(current) : undefined;
+  const locked = !!contest && !!current && !canScore(contest, sid(current));
   const draft = current ? drafts[current.id] : undefined;
   const values = draft ?? myScore?.values ?? {};
   const waiting = queue.find((p) => p.status === 'ongoing' && p.id !== current?.id && !scoreOf(p));
@@ -155,7 +167,7 @@ export default function Judge() {
   const currentInfo = current ? filledFields(contest, current, 'showToJudge') : [];
   const allFilled = role.criteria.every((c) => values[c.id] !== undefined);
   const change = (f: (cur: Record<string, number>) => Record<string, number>) => {
-    if (current) setDraft(current.id, (cur) => f(cur ?? myScore?.values ?? {}));
+    if (current && !locked) setDraft(current.id, (cur) => f(cur ?? myScore?.values ?? {}));
   };
   const setPct = (c: Criterion, v: number) => {
     setSentFor(null);
@@ -163,10 +175,10 @@ export default function Judge() {
   };
 
   const submit = async () => {
-    if (!current?.tableId) return;
+    if (!current?.tableId || locked) return;
     setSending(true);
     try {
-      await backend.submitScore(id, {
+      const score: Score = {
         id: sid(current),
         participantId: current.id,
         tableId: current.tableId,
@@ -178,7 +190,8 @@ export default function Judge() {
         values,
         points: total,
         submittedAt: Date.now(),
-      });
+      };
+      await backend.submitScore(id, score, scoreChange(myScore, score, isOrg ? 'organizer' : 'judge'));
       setDraft(current.id, null);
       setSelected(null);
       setSentFor(current.name);
@@ -193,14 +206,32 @@ export default function Judge() {
   return (
     <Screen
       wideFooter
+      topKey={current?.id}
       header={
         <>
           <Row style={{ justifyContent: 'space-between' }}>
             <Muted style={{ flexShrink: 1 }}>
               {[place, role.name, nameOf(info)].filter(Boolean).join(' · ')}
             </Muted>
-            {isOrg && <Button title="Changer" icon="swap" variant="ghost" onPress={() => setSeat(null)} />}
+            <Row>
+              <IconButton
+                icon={sound ? 'bell' : 'bellOff'}
+                label={sound ? 'Couper le son à l\'arrivée d\'un candidat' : 'Remettre le son à l\'arrivée d\'un candidat'}
+                onPress={() => setSound(!sound)}
+              />
+              {isOrg && <Button title="Changer" icon="swap" variant="ghost" onPress={() => setSeat(null)} />}
+            </Row>
           </Row>
+          {onStage
+            .filter((p) => p.id !== current?.id)
+            .map((p) => (
+              <Row key={p.id} wrap style={{ gap: 8 }}>
+                <Muted style={{ fontWeight: '700', flexShrink: 1 }}>
+                  En piste{roaming && info && info.tableIds.length > 1 ? `, ${tableOf(p)}` : ''} : {p.bib}. {softName(p.name)}
+                </Muted>
+                <StageClock contest={contest} p={p} size={15} />
+              </Row>
+            ))}
           {current && (
             <>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -213,10 +244,11 @@ export default function Judge() {
                   <FieldIcons fields={iconFields(contest, current, 'showToJudge')} size={18} labels />
                 </View>
                 <Badge
-                  label={current.status === 'ongoing' ? 'En piste' : 'Terminé, à noter'}
+                  label={current.status === 'ongoing' ? 'En piste' : myScore ? 'Déjà noté' : 'Terminé, à noter'}
                   tone={current.status === 'ongoing' ? 'warning' : 'success'}
                 />
               </Row>
+              {current.status === 'ongoing' && <StageClock contest={contest} p={current} />}
               <Progress value={filled} max={role.criteria.length} tone={allFilled ? 'success' : 'primary'} />
             </>
           )}
@@ -226,7 +258,9 @@ export default function Judge() {
         current && (
           <View style={{ flexDirection: tablet ? 'row' : 'column', alignItems: tablet ? 'center' : 'stretch', gap: 8 }}>
             <Muted style={tablet ? { flex: 1 } : { textAlign: 'center' }}>
-              {sentFor
+              {locked
+                ? 'Classement publié : les notes sont verrouillées'
+                : sentFor
                 ? `Note envoyée pour ${sentFor}`
                 : allFilled
                   ? 'Tous les critères sont notés'
@@ -238,7 +272,7 @@ export default function Judge() {
               icon="check"
               title={myScore ? 'Mettre à jour ma note' : 'Valider ma note'}
               loading={sending}
-              disabled={!allFilled}
+              disabled={!allFilled || locked}
               onPress={submit}
               style={tablet && { width: 420 }}
             />
@@ -321,7 +355,14 @@ export default function Judge() {
         />
       ) : (
         <>
-          {myScore && !draft && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
+          {locked && (
+            <Card>
+              <T style={{ fontWeight: '700' }}>Les notes sont verrouillées</T>
+              <Muted>Le concours est terminé et le classement publié. Seul l'organisateur peut rouvrir une note, dans « Classement ».</Muted>
+            </Card>
+          )}
+          {!locked && isReopened(contest, sid(current)) && <Muted style={{ color: C.warningText, fontWeight: '700' }}>L'organisateur a rouvert cette note : tu peux la corriger.</Muted>}
+          {myScore && !draft && !locked && !isReopened(contest, sid(current)) && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
           {myScore && draft && (
             <Card>
               <Muted>Ta correction n'est pas encore envoyée.</Muted>

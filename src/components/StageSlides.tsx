@@ -9,20 +9,7 @@ import { D, radius, space, type SpeakerSizes } from '@/theme/tokens';
 
 import { FieldIcons } from './FieldIcons';
 import { Icon } from './Icon';
-
-/** « depuis 12 min », mis à jour tout seul. */
-export function useMinutesSince() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  return (at?: number | null) => {
-    if (!at) return '';
-    const min = Math.floor((now - at) / 60_000);
-    return min < 1 ? "à l'instant" : `depuis ${min} min`;
-  };
-}
+import { StageClock } from './StageClock';
 
 /**
  * Une page par candidat en piste, dans l'ordre des numéros : on glisse, on touche un numéro ou une flèche.
@@ -45,7 +32,6 @@ export function StageSlides({
 }) {
   const list = useRef<FlatList<Participant>>(null);
   const { bottom } = useSafeAreaInsets();
-  const since = useMinutesSince();
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [lastIndex, setLastIndex] = useState(0);
   const found = onStage.findIndex((p) => p.id === selected);
@@ -106,10 +92,10 @@ export function StageSlides({
             getItemLayout={(_, i) => ({ length: box.width, offset: box.width * i, index: i })}
             scrollEventThrottle={32}
             onScroll={(e) => show(Math.round(e.nativeEvent.contentOffset.x / box.width))}
-            extraData={since}
+            extraData={contest}
             renderItem={({ item }) => (
               <View style={{ width: box.width }}>
-                <Slide contest={contest} p={item} since={since(item.startedAt)} sizes={sizes} wide={wide} bottom={bottom} width={box.width} height={box.height} />
+                <Slide contest={contest} p={item} sizes={sizes} wide={wide} bottom={bottom} width={box.width} height={box.height} />
               </View>
             )}
           />
@@ -136,7 +122,6 @@ function Arrow({ side, to, onPress }: { side: 'left' | 'right'; to?: Participant
 function Slide({
   contest,
   p,
-  since,
   sizes,
   wide,
   bottom,
@@ -145,7 +130,6 @@ function Slide({
 }: {
   contest: Contest;
   p: Participant;
-  since: string;
   sizes: SpeakerSizes;
   wide: boolean;
   bottom: number;
@@ -170,7 +154,8 @@ function Slide({
         <Text style={[st.bigNumber, { fontSize: sizes.number, lineHeight: sizes.number * 1.1 }]} numberOfLines={1} adjustsFontSizeToFit>
           {p.bib || '–'}
         </Text>
-        <Text style={[st.where, { fontSize: sizes.value }]}>{[table, since].filter(Boolean).join(' · ')}</Text>
+        <Text style={[st.where, { fontSize: sizes.value }]}>{table}</Text>
+        <StageClock dark contest={contest} p={p} size={sizes.value} style={{ alignSelf: 'center', marginTop: space.sm }} />
       </View>
       <View style={[{ gap: space.lg }, wide && { flex: 1 }]}>
         <Text accessibilityRole="header" style={[st.name, { fontSize: nameSize, lineHeight: nameSize * 1.15 }]}>

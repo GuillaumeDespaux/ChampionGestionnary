@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
-import { StageSlides, useMinutesSince } from '@/components/StageSlides';
+import { StageClock } from '@/components/StageClock';
+import { StageSlides } from '@/components/StageSlides';
 import { NoAccess } from '@/components/ui';
 import { useContest, useDevicePref, useMyAccess, useParticipants } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
@@ -105,7 +106,6 @@ function Rows({
   onOpen: (p: Participant) => void;
 }) {
   const { bottom } = useSafeAreaInsets();
-  const since = useMinutesSince();
   const waiting = participants.filter((p) => p.status === 'arrived');
   const done = participants.filter((p) => p.status === 'done').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
   const results = contest.resultsPublished ? (contest.publishedResults ?? []) : null;
@@ -128,7 +128,8 @@ function Rows({
               name={p.name}
               info={line(p)}
               icons={icons(p)}
-              side={[table(p), since(p.startedAt)].filter(Boolean).join(' · ')}
+              side={table(p)}
+              clock={<StageClock dark contest={contest} p={p} size={sizes.rowInfo} />}
               onPress={() => onOpen(p)}
             />
           ))}
@@ -186,6 +187,7 @@ function PersonRow({
   icons = [],
   side,
   sideColor = D.muted,
+  clock,
   sizes,
   live,
   onPress,
@@ -196,6 +198,7 @@ function PersonRow({
   icons?: ParticipantField[];
   side: string;
   sideColor?: string;
+  clock?: ReactNode;
   sizes: SpeakerSizes;
   live?: boolean;
   onPress?: () => void;
@@ -215,6 +218,7 @@ function PersonRow({
         {!!info && <Text style={[st.rowInfo, { fontSize: sizes.rowInfo, lineHeight: sizes.rowInfo * 1.4 }]}>{info}</Text>}
         <FieldIcons dark labels fields={icons} size={sizes.rowInfo} />
         {!!side && <Text style={[st.rowSide, { color: sideColor, fontSize: sizes.rowInfo }]}>{side}</Text>}
+        {clock}
       </View>
       {onPress && <Icon name="right" size={24} color={D.accent} />}
     </Pressable>

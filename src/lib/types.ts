@@ -123,6 +123,18 @@ export interface Contest {
   sharedRoleIds?: string[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];
+  /** Départage des égalités, dans l'ordre : « role:<id> » (type de jury) ou « crit:<id> » (critère). */
+  tieBreak?: string[];
+  /** Écart entre juges (sur 100) qui prévient l'organisateur. 0 : jamais. */
+  gapAlert?: number;
+  /** Notes rouvertes par l'organisateur (clé : id de la note), modifiables même après la publication. */
+  reopened?: Record<string, boolean>;
+  /** Temps limite d'un passage et points retirés s'il est dépassé (une fois, ou par minute commencée). */
+  timing?: { limitMin: number; points: number; perMinute: boolean };
+  /** Autres pénalités proposées à l'organisateur (retard, règle non respectée…). */
+  penaltyTypes?: PenaltyType[];
+  /** false : un passage ne se termine pas tout seul quand tous les juges ont noté. */
+  autoEnd?: boolean;
   /** Version minimale de l'app demandée par l'organisateur : les tablettes plus anciennes sont prévenues. */
   minVersion?: string;
   /** Message libre poussé par la régie sur l'écran speaker. */
@@ -140,6 +152,44 @@ export interface Contest {
   /** Compte (anonyme) qui a créé le concours : sert uniquement à créer le premier accès organisateur. */
   ownerUid?: string;
   createdAt: number;
+}
+
+export interface PenaltyType {
+  id: string;
+  name: string;
+  points: number;
+}
+
+/**
+ * Décision de l'organisateur sur un candidat (contests/{id}/penalties/{id}), lisible par lui seul.
+ * Le dépassement de temps n'est pas enregistré : il se calcule d'après le chrono. On garde seulement
+ * la décision de l'annuler (timeWaived) ou de le compter après une fin automatique (timeCounted).
+ */
+export interface Penalty {
+  id: string;
+  participantId: string;
+  kind: 'points' | 'disqualified' | 'timeWaived' | 'timeCounted';
+  name: string;
+  points: number;
+  reason: string;
+  at: number;
+}
+
+/** Correction d'une note déjà envoyée (contests/{id}/scoreLog/{id}) : jamais modifiée, lisible par l'organisateur seulement. */
+export interface ScoreChange {
+  id: string;
+  scoreId: string;
+  participantId: string;
+  tableId: string;
+  seatId: string;
+  /** Le juge à qui appartient la note. */
+  judgeId: string | null;
+  judgeName: string;
+  /** Qui a corrigé. */
+  by: 'judge' | 'organizer';
+  at: number;
+  before: Record<string, number>;
+  values: Record<string, number>;
 }
 
 /** Une ligne de l'historique des placements (visible par l'organisateur seulement). */
@@ -249,6 +299,14 @@ export interface Participant {
   arrivedAt: number | null;
   startedAt: number | null;
   endedAt: number | null;
+  /** Rang dans l'ordre de passage choisi à la main. Absent : ordre des numéros. */
+  order?: number;
+  /** Terminé tout seul quand tous les juges ont noté : l'heure de fin n'est pas celle du chrono. */
+  autoEnded?: boolean;
+  /** L'organisateur a annulé la fin : ne pas terminer tout seul. */
+  noAutoEnd?: boolean;
+  /** État avant le forfait, pour pouvoir l'annuler. */
+  previousStatus?: ParticipantStatus;
 }
 
 export interface Score {

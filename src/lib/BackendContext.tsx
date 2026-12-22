@@ -1,12 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 
 import { strongest, type Backend, type Connection, type ScoreFilter } from './backend';
 import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { FIREBASE_PROJECT } from './firebaseProject';
+import { chronoNow, loadClock, syncClock } from './clock';
 import { LocalBackend } from './local';
-import type { AccessCode, Contest, Membership, Participant, Score, ScoredMark } from './types';
+import { endPatch, toAutoEnd } from './passage';
+import type { AccessCode, Contest, Membership, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
 
@@ -106,7 +108,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       scoreRejected: (score) =>
         Alert.alert(
           'Note refusée',
-          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le siège a déjà noté ce candidat, ou l'accès a changé. Préviens l'organisateur.`,
+          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le classement est déjà publié, le siège a déjà noté ce candidat, ou l'accès a changé. Préviens l'organisateur : il peut rouvrir la note.`,
         ),
     });
     if (backend instanceof FirebaseBackend) {
@@ -114,6 +116,20 @@ export function BackendProvider({ children }: { children: ReactNode }) {
     }
     return () => backend?.dispose();
   }, [backend, membershipKey]);
+
+  // Heure commune pour les chronos : au lancement, à chaque retour du réseau, puis toutes les 30 min.
+  useEffect(() => {
+    if (!(backend instanceof FirebaseBackend)) return;
+    loadClock().then(syncClock);
+    const stop = backend.watchConnection((s) => {
+      if (s === 'online') syncClock();
+    });
+    const timer = setInterval(syncClock, 30 * 60_000);
+    return () => {
+      stop();
+      clearInterval(timer);
+    };
+  }, [backend]);
 
   if (!settings || !backend || !memberships || !membershipKey) return null;
 
@@ -188,6 +204,43 @@ export function useScored(contestId: string): ScoredMark[] {
   const [v, setV] = useState<ScoredMark[]>([]);
   useEffect(() => backend.watchScored(contestId, setV), [backend, contestId]);
   return v;
+}
+
+/** Pénalités (organisateur seulement). undefined : pas encore chargées, donc ne rien publier. */
+export function usePenalties(contestId: string, enabled = true): Penalty[] | undefined {
+  const backend = useBackend();
+  const [v, setV] = useState<Penalty[]>();
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.watchPenalties(contestId, setV);
+  }, [backend, contestId, enabled]);
+  return v;
+}
+
+/** Historique des corrections de notes (organisateur seulement). */
+export function useScoreLog(contestId: string, enabled = true): ScoreChange[] {
+  const backend = useBackend();
+  const [v, setV] = useState<ScoreChange[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.watchScoreLog(contestId, setV);
+  }, [backend, contestId, enabled]);
+  return v;
+}
+
+/** Termine le passage d'un candidat noté par tous ses juges. Chaque tablette qui le voit peut le faire. */
+export function useAutoEnd(contest: Contest | null | undefined, participants: Participant[], marks: ScoredMark[], enabled: boolean) {
+  const backend = useBackend();
+  const sent = useRef(new Set<string>());
+  useEffect(() => {
+    if (!enabled || !contest) return;
+    for (const p of toAutoEnd(contest, marks, participants)) {
+      const key = `${p.id}|${p.startedAt}`;
+      if (sent.current.has(key)) continue;
+      sent.current.add(key);
+      backend.updateParticipant(contest.id, p.id, endPatch(chronoNow(), true));
+    }
+  }, [backend, contest, participants, marks, enabled]);
 }
 
 export function useCodes(contestId: string, enabled = true): AccessCode[] {

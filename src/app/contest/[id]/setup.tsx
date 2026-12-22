@@ -1,14 +1,20 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { GridEditor } from '@/components/GridEditor';
+import { PassageRules } from '@/components/PassageRules';
+import { RankingRules } from '@/components/RankingRules';
 import { RoamingEditor } from '@/components/RoamingEditor';
 import { Button, Card, Chip, Field, H2, IconButton, Loading, Muted, NavCard, NoAccess, Row, Screen, Split, T } from '@/components/ui';
-import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
+import { useBackend, useContest, useMyAccess, useScored } from '@/lib/BackendContext';
 import { contestFields } from '@/lib/fields';
 import { buildRoles, gridIssues, loadGrid } from '@/lib/grid';
 import { isRoaming, replan } from '@/lib/judges';
+import { DEFAULT_GAP } from '@/lib/gaps';
+import { isLocked } from '@/lib/lock';
+import { DEFAULT_PENALTIES } from '@/lib/passage';
+import { tieLabel } from '@/lib/scoring';
 import { newId, type Contest, type JuryTable } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
@@ -16,6 +22,7 @@ export default function Setup() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const backend = useBackend();
   const contest = useContest(id);
+  const marks = useScored(id);
   const [draft, setDraft] = useState<Contest | null>(null);
 
   // Copie du concours dans un brouillon local une seule fois, pour ne pas écraser la saisie.
@@ -45,6 +52,35 @@ export default function Setup() {
   const seatedRoles = draft.roles.filter((r) => !isRoaming(draft, r.id));
   const unused = seatedRoles.filter((r) => !draft.seats.some((s) => s.roleId === r.id));
 
+  /** Ce qui change les totaux déjà calculés. */
+  const gridKey = (c: Contest) => JSON.stringify([buildRoles(c), c.weighting ?? 'points', c.totalPoints ?? 100]);
+  const gridChanged = !!contest && gridKey(draft) !== gridKey(loadGrid(contest));
+
+  const confirmSave = () => {
+    if (!gridChanged || !marks.length) return save();
+    if (contest && isLocked(contest)) {
+      Alert.alert('Grille verrouillée', 'Le concours est terminé et le classement publié. Masque le classement avant de changer la grille.');
+      return;
+    }
+    const n = marks.length;
+    Alert.alert(
+      'Des notes existent déjà',
+      `${n} note${n > 1 ? 's ont' : ' a'} été envoyée${n > 1 ? 's' : ''} avec la grille actuelle. Si tu changes la grille, tous les totaux et le classement seront recalculés, et un critère supprimé ou ajouté ne sera plus noté chez tous les candidats.`,
+      [
+        { text: 'Garder la grille actuelle', style: 'cancel' },
+        {
+          text: 'Changer quand même',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert('Recalculer tout le classement ?', 'Dernière vérification : les juges devront peut-être noter à nouveau.', [
+              { text: 'Annuler', style: 'cancel' },
+              { text: 'Recalculer', style: 'destructive', onPress: () => save() },
+            ]),
+        },
+      ],
+    );
+  };
+
   const save = async () => {
     const current = contest ?? draft;
     await backend.updateContest(id, {
@@ -57,6 +93,11 @@ export default function Setup() {
       tables: draft.tables,
       roaming: draft.roaming ?? [],
       sharedRoleIds: draft.sharedRoleIds ?? [],
+      timing: draft.timing ?? { limitMin: 0, points: 0, perMinute: false },
+      penaltyTypes: (draft.penaltyTypes ?? DEFAULT_PENALTIES).filter((x) => x.name.trim()),
+      autoEnd: draft.autoEnd ?? true,
+      tieBreak: (draft.tieBreak ?? []).filter((k) => tieLabel(draft, k)),
+      gapAlert: draft.gapAlert ?? DEFAULT_GAP,
       // Un siège, une table ou un type supprimé libère les juges concernés.
       ...(current.judges && {
         judges: current.judges.map((j) => ({ ...j, roleIds: j.roleIds.filter((r) => draft.roles.some((x) => x.id === r)) })),
@@ -77,7 +118,7 @@ export default function Setup() {
               {(valid ? issues.weights : missing).length > 1 ? ` (+ ${(valid ? issues.weights : missing).length - 1})` : ''}
             </Muted>
           )}
-          <Button big icon="check" title="Enregistrer" onPress={save} disabled={!valid} />
+          <Button big icon="check" title="Enregistrer" onPress={confirmSave} disabled={!valid} />
         </>
       }>
       <Split
@@ -150,6 +191,8 @@ export default function Setup() {
             onPress={() => setDraft({ ...draft, seats: [...draft.seats, { id: newId(), roleId: seatedRoles[0].id }] })}
           />
         </Card>
+        <PassageRules contest={draft} onChange={(patch) => setDraft((d) => d && { ...d, ...patch })} />
+        <RankingRules contest={draft} onChange={(patch) => setDraft((d) => d && { ...d, ...patch })} />
         {draft.judges && <RoamingEditor contest={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />}
         <Card>
           <H2>Tables : {draft.tables.length === 1 ? 'une seule' : draft.tables.length}</H2>

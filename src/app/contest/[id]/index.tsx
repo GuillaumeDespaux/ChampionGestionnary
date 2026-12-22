@@ -1,13 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 
+import { GapAlerts } from '@/components/GapAlerts';
 import type { IconName } from '@/components/Icon';
+import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, Split, T } from '@/components/ui';
-import { useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { useAutoEnd, useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
 import { allSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
+import { isLocked } from '@/lib/lock';
 import { ranking } from '@/lib/scoring';
-import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant } from '@/lib/types';
+import { softName } from '@/lib/softName';
+import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant, type PublishedResult, type ScoredMark } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 export default function ContestHub() {
@@ -18,6 +22,8 @@ export default function ContestHub() {
   const isOrg = access?.role === 'organizer';
   const participants = useParticipants(id);
   const scores = useScores(id, undefined, isOrg);
+  const penalties = usePenalties(id, isOrg);
+  useAutoEnd(contest, participants, scores as ScoredMark[], isOrg);
   const { removeMembership } = useBackendCtx();
 
   if (!isOrg) return <NoAccess />;
@@ -53,34 +59,48 @@ export default function ContestHub() {
     },
   ];
 
+  const rows = ranking(contest, participants, scores, undefined, penalties);
+  // Un type de jury sans aucune note ferait perdre tous ses points au candidat : on ne le publie pas.
+  const ready = rows.filter((r) => r.perRole.every((x) => x.average !== null));
+  // Copie figée du classement : le speaker la lit sans jamais avoir accès aux notes.
+  const snapshot: PublishedResult[] = ranking(contest, participants, scores, (p) => ready.some((r) => r.participant.id === p.id), penalties).map((r) => ({
+    rank: r.rank ?? 0,
+    bib: r.participant.bib,
+    name: r.participant.name,
+    club: r.participant.club,
+    category: r.participant.category,
+    total: Math.round((r.total ?? 0) * 100) / 100,
+  }));
+  const line = (r: PublishedResult) => `${r.rank}|${r.bib}|${r.name}|${r.total}`;
+  const outdated =
+    !!contest.resultsPublished && !!penalties && scores.length > 0 && snapshot.map(line).join() !== (contest.publishedResults ?? []).map(line).join();
+
   const publish = () => {
-    const rows = ranking(contest, participants, scores);
-    // Un type de jury sans aucune note ferait perdre tous ses points au candidat : on ne le publie pas.
-    const ready = rows.filter((r) => r.perRole.every((x) => x.average !== null));
+    if (!penalties) return;
     const partial = ready.filter((r) => !r.complete);
     const out = participants.filter(
-      (p) => (p.status === 'done' || p.status === 'ongoing') && !ready.some((r) => r.participant.id === p.id),
+      (p) =>
+        (p.status === 'done' || p.status === 'ongoing') &&
+        !penalties.some((x) => x.participantId === p.id && x.kind === 'disqualified') &&
+        !ready.some((r) => r.participant.id === p.id),
     );
     const go = () =>
       backend.updateContest(id, {
         resultsPublished: true,
-        // Copie figée du classement : le speaker la lit sans jamais avoir accès aux notes.
-        publishedResults: ranking(contest, participants, scores, (p) => ready.some((r) => r.participant.id === p.id)).map((r) => ({
-          rank: r.rank ?? 0,
-          bib: r.participant.bib,
-          name: r.participant.name,
-          club: r.participant.club,
-          category: r.participant.category,
-          total: Math.round((r.total ?? 0) * 100) / 100,
-        })),
+        publishedResults: snapshot,
+        // Les notes rouvertes se referment.
+        reopened: {},
       });
-    if (!partial.length && !out.length) return go();
+    const undecided = ready.filter((r) => r.penalties.undecided);
+    if (!partial.length && !out.length && !undecided.length) return go();
     const names = (list: Participant[]) => list.map((p) => p.name).join(', ');
     Alert.alert(
-      'Il manque des notes',
+      partial.length || out.length ? 'Il manque des notes' : 'Temps à vérifier',
       [
         partial.length > 0 &&
           `Publiés avec une note en moins (un autre juge du même type a noté) : ${names(partial.map((r) => r.participant))}.`,
+        undecided.length > 0 &&
+          `Temps limite dépassé mais passage terminé tout seul, rien n'est retiré : ${names(undecided.map((r) => r.participant))}. Décide dans « Classement », « Pénalités ».`,
         out.length > 0 && `Pas publiés, un type de jury n'a donné aucune note : ${names(out)}.`,
       ]
         .filter(Boolean)
@@ -127,6 +147,27 @@ export default function ContestHub() {
             </Muted>
           </Card>
 
+          <GapAlerts contest={contest} participants={participants} scores={scores} />
+
+          {count('ongoing') > 0 && (
+            <Card>
+              <H2>En piste</H2>
+              {participants
+                .filter((p) => p.status === 'ongoing')
+                .map((p) => (
+                  <View key={p.id} style={{ gap: 4 }}>
+                    <T style={{ fontWeight: '700' }}>
+                      {p.bib}. {softName(p.name)}
+                    </T>
+                    <Row wrap>
+                      <StageClock contest={contest} p={p} />
+                      {contest.tables.length > 1 && <Muted>{contest.tables.find((t) => t.id === p.tableId)?.name}</Muted>}
+                    </Row>
+                  </View>
+                ))}
+            </Card>
+          )}
+
           {!!contest.roaming?.length && (
             <Card>
               <H2>Juges itinérants</H2>
@@ -172,12 +213,26 @@ export default function ContestHub() {
           </Row>
           <Muted>
             {contest.resultsPublished
-              ? 'Le speaker voit le classement tel qu\'il était à la publication. Pour le mettre à jour, masque-le puis publie-le à nouveau.'
+              ? 'Le speaker voit le classement tel qu\'il était à la publication.'
               : 'Le speaker ne voit aucune note tant que tu ne publies pas.'}
           </Muted>
+          {contest.resultsPublished && (
+            <Muted>
+              {isLocked(contest)
+                ? 'Concours terminé : les notes sont verrouillées. Tu peux en rouvrir une dans « Classement ».'
+                : 'Passe le concours à « Terminé » pour verrouiller les notes.'}
+            </Muted>
+          )}
+          {outdated && (
+            <>
+              <T style={{ color: C.warningText, fontWeight: '700' }}>Le calcul a changé depuis la publication (note corrigée ou pénalité).</T>
+              <Button title="Mettre à jour le classement publié" icon="refresh" variant="success" onPress={publish} />
+            </>
+          )}
           <Button
             title={contest.resultsPublished ? 'Masquer le classement' : 'Publier le classement'}
             variant={contest.resultsPublished ? 'secondary' : 'success'}
+            disabled={!penalties}
             onPress={() => (contest.resultsPublished ? backend.updateContest(id, { resultsPublished: false, publishedResults: [] }) : publish())}
           />
         </Card>

@@ -1,6 +1,7 @@
 import { contestFields, fieldText, iconFields, splitName } from './fields';
+import { penaltiesOf, type PenaltyResult } from './passage';
 import { computeResult, maxTotal, ranking, roleMax, scorePoints, strayMarks, toPoints, type Result } from './scoring';
-import { STATUS_LABELS, type Contest, type Criterion, type Participant, type Score } from './types';
+import { STATUS_LABELS, type Contest, type Criterion, type Participant, type Penalty, type Score } from './types';
 
 export type Cell = string | number | null;
 export interface Sheet {
@@ -12,11 +13,16 @@ const round = (n: number | null | undefined) => (n === null || n === undefined ?
 const tableName = (c: Contest, id: string | null) => c.tables.find((t) => t.id === id)?.name ?? '';
 
 /** Candidats classés, puis ceux qui n'ont pas de note (sans rang). */
-function allRows(contest: Contest, participants: Participant[], scores: Score[]) {
-  const ranked = ranking(contest, participants, scores);
+function allRows(contest: Contest, participants: Participant[], scores: Score[], penalties: Penalty[]) {
+  const ranked = ranking(contest, participants, scores, undefined, penalties);
   const has = new Set(ranked.map((r) => r.participant.id));
   return { ranked, others: participants.filter((p) => !has.has(p.id)).sort((a, b) => a.bib - b.bib) };
 }
+
+const reasons = (x: PenaltyResult) =>
+  [x.disqualified && `Disqualifié : ${x.disqualified}`, ...x.lines.map((l) => `${l.name} −${round(l.points)}${l.reason ? ` (${l.reason})` : ''}`)]
+    .filter(Boolean)
+    .join(' ; ');
 
 function answer(c: Criterion, v: number | undefined): Cell {
   if (v === undefined) return null;
@@ -24,9 +30,9 @@ function answer(c: Criterion, v: number | undefined): Cell {
 }
 
 /** Deux feuilles : le classement, et une ligne par juge et par critère. */
-export function resultSheets(contest: Contest, participants: Participant[], scores: Score[]): Sheet[] {
+export function resultSheets(contest: Contest, participants: Participant[], scores: Score[], penalties: Penalty[] = []): Sheet[] {
   const fields = contestFields(contest);
-  const { ranked, others } = allRows(contest, participants, scores);
+  const { ranked, others } = allRows(contest, participants, scores, penalties);
   const person = (p: Participant): Cell[] => {
     const { lastName, firstName } = splitName(p);
     return [p.bib, lastName, firstName, ...fields.map((f) => fieldText(p, f)), tableName(contest, p.tableId), STATUS_LABELS[p.status]];
@@ -41,12 +47,19 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
       'Table',
       'Statut',
       ...contest.roles.map((r) => `${r.name} (sur ${round(roleMax(r))})`),
+      'Total avant pénalités',
+      'Pénalités',
+      'Motifs',
       `Total (sur ${round(maxTotal(contest))})`,
       'Notes reçues',
       'Notes attendues',
+      'Égalité départagée par',
     ],
-    ...ranked.map((r) => [r.rank, ...person(r.participant), ...r.perRole.map((x) => round(x.average)), round(r.total), r.received, r.expected]),
-    ...others.map((p) => [null, ...person(p), ...contest.roles.map(() => null), null, 0, computeResult(contest, p, []).expected]),
+    ...ranked.map((r) => [r.rank, ...person(r.participant), ...r.perRole.map((x) => round(x.average)), round(r.gross), round(-r.penalties.points) || 0, reasons(r.penalties), round(r.total), r.received, r.expected, r.tieBrokenBy ?? '']),
+    ...others.map((p) => {
+      const r = computeResult(contest, p, scores, penalties);
+      return [null, ...person(p), ...r.perRole.map((x) => round(x.average)), round(r.gross), round(-r.penalties.points) || 0, reasons(r.penalties), null, r.received, r.expected, ''];
+    }),
   ];
 
   const detail: Cell[][] = [
@@ -68,7 +81,7 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
           answer(c, s.values[c.id]),
           round(toPoints(c, s.values[c.id])),
           round(c.max),
-          stray.has(s.id) || p.status === 'withdrawn' ? 'Non' : 'Oui',
+          stray.has(s.id) || p.status === 'withdrawn' || penalties.some((x) => x.participantId === p.id && x.kind === 'disqualified') ? 'Non' : 'Oui',
         ]);
     }
   }
@@ -103,12 +116,14 @@ function candidateHtml(contest: Contest, r: Result, scores: Score[]): string {
     const totals = marks.map((s) => `<td class="n"><b>${num(scorePoints(contest, s))}</b></td>`).join('');
     return `<table><thead><tr><th>${esc(role.name)}</th>${head}<th class="n">Max</th></tr></thead><tbody>${body}<tr class="total"><td>Total</td>${totals}<td class="n">${num(roleMax(role))}</td></tr></tbody></table>`;
   });
-  return `<section><h2>${r.rank}. ${esc(p.name)} <span class="muted">dossard ${p.bib}</span><span class="score">${num(r.total)} / ${num(maxTotal(contest))}</span></h2>${blocks.join('')}</section>`;
+  return `<section><h2>${r.rank}. ${esc(p.name)} <span class="muted">dossard ${p.bib}</span><span class="score">${num(r.total)} / ${num(maxTotal(contest))}</span></h2>${r.penalties.lines.length ? `<p><b>Pénalités :</b> ${esc(reasons(r.penalties))}</p>` : ''}${blocks.join('')}</section>`;
 }
 
 /** Page A4 : le classement, puis le détail de chaque candidat classé. */
-export function resultHtml(contest: Contest, participants: Participant[], scores: Score[], date: string): string {
-  const { ranked, others } = allRows(contest, participants, scores);
+export function resultHtml(contest: Contest, participants: Participant[], scores: Score[], date: string, penalties: Penalty[] = []): string {
+  const { ranked, others } = allRows(contest, participants, scores, penalties);
+  const out = others.filter((p) => penaltiesOf(contest, p, penalties).disqualified);
+  const rest = others.filter((p) => !out.includes(p));
   const incomplete = ranked.filter((r) => !r.complete).length;
   const line = (p: Participant) =>
     [...contestFields(contest).filter((f) => f.kind !== 'icon').map((f) => fieldText(p, f)), ...iconFields(contest, p).map((f) => f.name)]
@@ -117,9 +132,9 @@ export function resultHtml(contest: Contest, participants: Participant[], scores
   const rows = ranked
     .map(
       (r) =>
-        `<tr><td class="n"><b>${r.rank}</b></td><td class="n">${r.participant.bib}</td><td><b>${esc(r.participant.name)}</b><div class="muted">${esc(line(r.participant))}</div></td>${r.perRole
+        `<tr><td class="n"><b>${r.rank}</b></td><td class="n">${r.participant.bib}</td><td><b>${esc(r.participant.name)}</b><div class="muted">${esc(line(r.participant))}</div>${r.tieBrokenBy ? `<div class="muted">Égalité départagée par ${esc(r.tieBrokenBy)}</div>` : ''}</td>${r.perRole
           .map((x) => `<td class="n">${num(x.average)}</td>`)
-          .join('')}<td class="n"><b>${num(r.total)}</b>${r.complete ? '' : `<div class="muted">${r.received}/${r.expected} notes</div>`}</td></tr>`,
+          .join('')}<td class="n"><b>${num(r.total)}</b>${r.penalties.points ? `<div class="muted">dont −${num(r.penalties.points)}</div>` : ''}${r.complete ? '' : `<div class="muted">${r.received}/${r.expected} notes</div>`}</td></tr>`,
     )
     .join('');
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><style>
@@ -138,7 +153,8 @@ ${incomplete ? `<p><b>Classement provisoire :</b> il manque des notes pour ${inc
 <table><thead><tr><th class="n">Rang</th><th class="n">N°</th><th>Candidat</th>${contest.roles
     .map((r) => `<th class="n">${esc(r.name)} /${num(roleMax(r))}</th>`)
     .join('')}<th class="n">Total /${num(maxTotal(contest))}</th></tr></thead><tbody>${rows}</tbody></table>
-${others.length ? `<p class="muted">Sans note ou forfait : ${esc(others.map((p) => `${p.bib}. ${p.name}`).join(', '))}.</p>` : ''}
+${out.map((p) => `<p><b>${esc(`${p.bib}. ${p.name}`)}</b> : ${esc(reasons(penaltiesOf(contest, p, penalties)))}</p>`).join('')}
+${rest.length ? `<p class="muted">Sans note ou forfait : ${esc(rest.map((p) => `${p.bib}. ${p.name}`).join(', '))}.</p>` : ''}
 ${ranked.map((r) => candidateHtml(contest, r, scores)).join('')}
 </body></html>`;
 }

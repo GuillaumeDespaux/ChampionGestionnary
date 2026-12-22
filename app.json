@@ -2,7 +2,7 @@
   "expo": {
     "name": "Championnat",
     "slug": "championnat-gestionship",
-    "version": "1.3.1",
+    "version": "1.4.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": true,
       "package": "com.championnat.gestionship",
-      "versionCode": 4
+      "versionCode": 6
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -29,8 +29,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "La cam\u00e9ra sert \u00e0 scanner le QR code d'acc\u00e8s donn\u00e9 par l'organisateur.",
+          "cameraPermission": "La caméra sert à scanner le QR code d'accès donné par l'organisateur.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
         }
       ]
     ],

@@ -4,11 +4,17 @@ import { Alert, ScrollView, View } from 'react-native';
 
 import { FieldsEditor } from '@/components/FieldsEditor';
 import { FieldIcons } from '@/components/FieldIcons';
+import { GapAlerts } from '@/components/GapAlerts';
+import { OrderEditor } from '@/components/OrderEditor';
 import { ParticipantForm } from '@/components/ParticipantForm';
+import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
+import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
-import { useBackend, useContest, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
+import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePenalties, useScored, useScores } from '@/lib/BackendContext';
+import { chronoNow } from '@/lib/clock';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
+import { byPassage, endPatch, isWaiting, requeuePatch, startPatch, undoPatch, withdrawPatch } from '@/lib/passage';
 import { softName } from '@/lib/softName';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus, type Quantities } from '@/lib/types';
@@ -28,6 +34,8 @@ export default function Participants() {
   const scores = useScores(id, undefined, isOrg);
   // Sans les notes elles-mêmes : l'accueil peut le lire aussi.
   const marks = useScored(id);
+  const penalties = usePenalties(id, isOrg) ?? [];
+  useAutoEnd(contest, participants, marks, isOrg || access?.role === 'reception');
 
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
@@ -36,6 +44,8 @@ export default function Participants() {
   const [editing, setEditing] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
+  const [showOrder, setShowOrder] = useState(false);
+  const [penalising, setPenalising] = useState<string | null>(null);
   const [showMessage, setShowMessage] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -52,7 +62,7 @@ export default function Participants() {
             String(p.bib) === q ||
             norm([p.name, listName(p), ...(contest ? [...filledFields(contest, p), ...iconFields(contest, p).map((f) => f.name)] : [])].join(' ')).includes(q)),
       )
-      .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.bib - b.bib);
+      .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (isWaiting(a) ? byPassage(a, b) : a.bib - b.bib));
   }, [contest, participants, filter, search]);
 
   if (!isOrg && access?.role !== 'reception') return <NoAccess />;
@@ -140,13 +150,29 @@ export default function Participants() {
   const start = (p: Participant) => {
     const tid = p.tableId ?? singleTable ?? contest.tables[0].id;
     const busy = participants.find((o) => o.status === 'ongoing' && o.tableId === tid && o.id !== p.id);
-    const go = () => update(p, { status: 'ongoing', tableId: tid, startedAt: Date.now() });
+    const go = () => update(p, startPatch(tid, chronoNow()));
     if (busy) {
       Alert.alert('Table occupée', `${busy.name} est déjà en cours sur ${tableName(tid)}. Démarrer quand même ?`, [
         { text: 'Annuler', style: 'cancel' },
         { text: 'Démarrer', onPress: go },
       ]);
     } else go();
+  };
+
+  const cancelEnd = (p: Participant) => {
+    const what = p.status === 'withdrawn' ? 'le forfait' : 'la fin du passage';
+    if (contest.resultsPublished) {
+      Alert.alert('Classement déjà publié', `Pour annuler ${what} de ${p.name}, l'organisateur doit d'abord masquer le classement.`);
+      return;
+    }
+    Alert.alert(
+      `Annuler ${what} ?`,
+      p.status === 'withdrawn' ? `${p.name} revient dans la liste comme avant.` : `${p.name} est de nouveau en piste. Son chrono continue depuis son départ, sans pause.`,
+      [
+        { text: 'Fermer', style: 'cancel' },
+        { text: 'Oui, annuler', onPress: () => update(p, undoPatch(p)) },
+      ],
+    );
   };
 
   const counts = (s: ParticipantStatus) => participants.filter((p) => p.status === s).length;
@@ -211,6 +237,14 @@ export default function Participants() {
               />
             ))}
 
+          {isOrg && <GapAlerts contest={contest} participants={participants} scores={scores} />}
+
+          {showOrder ? (
+            <OrderEditor contest={contest} participants={participants} onClose={() => setShowOrder(false)} />
+          ) : (
+            <NavCard icon="swap" title="Ordre de passage" sub="Avancer ou reculer un candidat" onPress={() => setShowOrder(true)} />
+          )}
+
           {isOrg &&
             (showMessage ? (
               <Card>
@@ -250,7 +284,7 @@ export default function Participants() {
 
         <Grid min={340} max={3}>
         {visible.map((p) => {
-          const r = computeResult(contest, p, scores);
+          const r = computeResult(contest, p, scores, penalties);
           const open = menu === p.id;
           const stray = strayMarks(p, marks);
           const info = filledFields(contest, p).slice(0, 3);
@@ -282,6 +316,8 @@ export default function Participants() {
                     </Row>
                   </View>
                 </Row>
+                {(p.status === 'ongoing' || (p.status === 'done' && !!contest.timing?.limitMin)) && <StageClock contest={contest} p={p} />}
+                {isOrg && <PenaltyLines contest={contest} p={p} penalties={penalties} />}
                 {twins.includes(p.bib) && (
                   <T style={{ color: C.danger, fontWeight: '700' }}>
                     Numéro {p.bib} en double avec {participants.filter((x) => x.bib === p.bib && x.id !== p.id).map((x) => x.name).join(', ')}
@@ -321,20 +357,20 @@ export default function Participants() {
                     icon="stop"
                     title="Terminer"
                     variant="success"
-                    onPress={() => update(p, { status: 'done', endedAt: Date.now() })}
+                    onPress={() => update(p, endPatch(chronoNow()))}
                   />
                 )}
                 {(p.status === 'done' || p.status === 'withdrawn') && (
                   <Button
                     style={{ flex: 1 }}
                     icon="undo"
-                    title="Remettre en attente"
+                    title={p.status === 'done' ? 'Annuler la fin' : 'Annuler le forfait'}
                     variant="ghost"
-                    onPress={() => update(p, { status: 'arrived' })}
+                    onPress={() => cancelEnd(p)}
                   />
                 )}
                 <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
-                {p.status !== 'withdrawn' && p.status !== 'done' && (
+                {(isOrg || (p.status !== 'withdrawn' && p.status !== 'done')) && (
                   <IconButton
                     icon={open ? 'close' : 'more'}
                     label={open ? `Fermer les options de ${p.name}` : `Autres options pour ${p.name}`}
@@ -342,12 +378,29 @@ export default function Participants() {
                   />
                 )}
               </Row>
-              {open && p.status !== 'withdrawn' && p.status !== 'done' && (
+              {penalising === p.id && <PenaltyEditor contest={contest} p={p} penalties={penalties} onClose={() => setPenalising(null)} />}
+              {open && (
                 <Row wrap>
-                  {!singleTable && (
+                  {isOrg && (
+                    <Button
+                      title="Pénalités"
+                      icon="flag"
+                      variant="secondary"
+                      onPress={() => {
+                        setPenalising(p.id);
+                        setMenu(null);
+                      }}
+                    />
+                  )}
+                  {p.status === 'done' && !contest.resultsPublished && !hasMarks(p, marks) && (
+                    <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
+                  )}
+                  {!singleTable && p.status !== 'withdrawn' && p.status !== 'done' && (
                     <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
                   )}
-                  <Button title="Déclarer forfait" variant="danger" onPress={() => update(p, { status: 'withdrawn' })} />
+                  {p.status !== 'withdrawn' && p.status !== 'done' && (
+                    <Button title="Déclarer forfait" variant="danger" onPress={() => update(p, withdrawPatch(p))} />
+                  )}
                   {p.status === 'registered' && (
                     <Button
                       title="Supprimer"
