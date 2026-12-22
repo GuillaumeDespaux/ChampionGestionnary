@@ -68,14 +68,17 @@ export function valueText(v: FieldValue): string {
   return Array.isArray(v) ? v.join(', ') : v;
 }
 
-/** Champs remplis d'un participant, prêts à afficher. Ex. « Ville : Lyon ». `screen` : seulement ceux visibles sur cet écran. */
-export function filledFields(contest: Contest, p: Participant, screen?: 'showToSpeaker' | 'showToJudge'): string[] {
+/** Champs remplis d'un participant : nom du champ et valeur. `screen` : seulement ceux visibles sur cet écran. */
+export function fieldRows(contest: Contest, p: Participant, screen?: 'showToSpeaker' | 'showToJudge'): { id: string; label: string; value: string }[] {
   return contestFields(contest).flatMap((f) => {
-    if (screen && !f[screen]) return [];
-    const text = valueText(fieldValue(p, f));
-    if (!text) return [];
-    return [f.id === 'club' || f.id === 'category' ? text : `${f.name} : ${text}`];
+    const value = screen && !f[screen] ? '' : valueText(fieldValue(p, f));
+    return value ? [{ id: f.id, label: f.name, value }] : [];
   });
+}
+
+/** Les mêmes, prêts à afficher sur une ligne. Ex. « Ville : Lyon ». */
+export function filledFields(contest: Contest, p: Participant, screen?: 'showToSpeaker' | 'showToJudge'): string[] {
+  return fieldRows(contest, p, screen).map((r) => (r.id === 'club' || r.id === 'category' ? r.value : `${r.label} : ${r.value}`));
 }
 
 /** « NOM Prénom », pour les listes. */

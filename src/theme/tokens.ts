@@ -37,4 +37,14 @@ export const D = {
   success: '#5FD68B',
   time: '#8FB4FF',
   live: '#C2185B',
+  onLive: '#FFFFFF',
+  onAccent: '#0B1220',
+  accentSoft: '#2B2A2E',
 };
+
+/** Écran speaker : tailles lues debout, micro en main. `wide` = tablette en paysage. */
+export const speaker = {
+  phone: { number: 112, name: 44, value: 24, label: 16, row: 22, rowInfo: 18, rowNumber: 26, rowNumberBox: 60, pad: space.lg },
+  wide: { number: 200, name: 72, value: 34, label: 18, row: 28, rowInfo: 21, rowNumber: 32, rowNumberBox: 76, pad: space.xxl },
+} as const;
+export type SpeakerSizes = (typeof speaker)['phone' | 'wide'];
