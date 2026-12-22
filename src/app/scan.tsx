@@ -37,7 +37,7 @@ export default function Scan() {
         }}
       />
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', gap: space.xl, padding: space.xl }]}>
-        <View style={{ width: '70%', maxWidth: 320, aspectRatio: 1, borderRadius: radius.lg, borderWidth: 4, borderColor: '#FFFFFF' }} />
+        <View style={{ width: 260, height: 260, borderRadius: radius.lg, borderWidth: 4, borderColor: '#FFFFFF' }} />
         <T style={{ color: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.75)', padding: 14, borderRadius: radius.md, textAlign: 'center' }}>
           Vise le QR code donné par l'organisateur
         </T>
