@@ -1,34 +1,45 @@
 import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 
-import { FIELD_KIND_HELP, FIELD_KIND_LABELS, fieldNameError, makeField, mergeList, NO_FLAGS, type FieldFlags } from '@/lib/fields';
+import { FIELD_KIND_HELP, FIELD_KIND_LABELS, fieldNameError, makeField, hasQuantities, mergeList, NO_FLAGS, UNITS, type FieldFlags } from '@/lib/fields';
 import type { FieldKind, ParticipantField } from '@/lib/types';
 import { C, radius } from '@/theme/tokens';
 
 import { FieldIcons } from './FieldIcons';
 import { FIELD_ICONS, fieldIcon, Icon } from './Icon';
 import { TagInput } from './TagInput';
-import { Button, Card, Chip, Field, H2, IconButton, Muted, Row, T } from './ui';
+import { Button, Card, Chip, Field, H2, IconButton, Muted, Row, Segmented, T } from './ui';
 
 interface Draft extends FieldFlags {
   /** Absent pour un nouveau champ. */
   id?: string;
   name: string;
-  kind: FieldKind;
+  kind: DraftKind;
   options: string[];
   pending: string;
   icon: string;
 }
 
+/** « Liste avec quantités » est enregistrée comme une liste qui a une unité. */
+type DraftKind = FieldKind | 'quantities';
+const LABELS: Record<DraftKind, string> = { ...FIELD_KIND_LABELS, quantities: 'Liste avec quantités' };
+const HELP: Record<DraftKind, string> = {
+  ...FIELD_KIND_HELP,
+  quantities: 'Plusieurs éléments, chacun avec sa quantité. Ex. Ingrédients : tomate 120 g, mozzarella 80 g.',
+};
+const stored = (k: DraftKind): FieldKind => (k === 'quantities' ? 'list' : k);
+
 const EMPTY: Draft = { name: '', kind: 'text', options: [], pending: '', icon: 'mic', ...NO_FLAGS };
-const FLAGS: { key: keyof FieldFlags; label: string }[] = [
+const QUANTITY_KEY = { showToSpeaker: 'quantityToSpeaker', showToJudge: 'quantityToJudge' } as const;
+const withoutUnit = ({ unit: _u, quantityToSpeaker: _s, quantityToJudge: _j, ...f }: ParticipantField): ParticipantField => f;
+const FLAGS: { key: 'required' | 'showToSpeaker' | 'showToJudge'; label: string }[] = [
   { key: 'required', label: 'Obligatoire' },
   { key: 'showToSpeaker', label: 'Visible par le speaker' },
   { key: 'showToJudge', label: 'Visible par le juge' },
 ];
-/** Un champ Oui / Non peut devenir une icône et inversement : les réponses sont gardées. */
-const SWAPPABLE: FieldKind[] = ['bool', 'icon'];
-const KINDS = Object.keys(FIELD_KIND_LABELS) as FieldKind[];
+/** Types interchangeables après coup, sans perdre les réponses. */
+const SWAPPABLE: DraftKind[][] = [['bool', 'icon'], ['list', 'quantities']];
+const KINDS: DraftKind[] = ['text', 'number', 'list', 'quantities', 'choice', 'bool', 'icon'];
 
 /** L'organisateur choisit les informations demandées pour chaque participant. Chaque changement est enregistré tout de suite. */
 export function FieldsEditor({
@@ -49,12 +60,26 @@ export function FieldsEditor({
     required: draft.required && draft.kind !== 'icon',
     showToSpeaker: draft.showToSpeaker,
     showToJudge: draft.showToJudge,
+    ...(draft.kind === 'quantities' && {
+      unit: draft.unit?.trim() || 'g',
+      quantityToSpeaker: draft.showToSpeaker && !!draft.quantityToSpeaker,
+      quantityToJudge: draft.showToJudge && !!draft.quantityToJudge,
+    }),
   };
 
-  const kinds = !draft.id ? KINDS : SWAPPABLE.includes(draft.kind) ? SWAPPABLE : [];
+  const kinds = !draft.id ? KINDS : (SWAPPABLE.find((s) => s.includes(draft.kind)) ?? []);
   // Une icône sert surtout au speaker : visible par lui, sauf si l'organisateur décoche.
-  const pickKind = (kind: FieldKind) =>
-    setDraft({ ...draft, kind, showToSpeaker: draft.showToSpeaker || (kind === 'icon' && draft.kind !== 'icon') });
+  // Une liste avec quantités : le juge voit tout, le speaker seulement les noms, sauf choix contraire.
+  const pickKind = (kind: DraftKind) => {
+    if (kind === draft.kind) return;
+    const quantities = kind === 'quantities';
+    setDraft({
+      ...draft,
+      kind,
+      showToSpeaker: draft.showToSpeaker || kind === 'icon' || (quantities && !draft.id),
+      ...(quantities && { unit: draft.unit || 'g', showToJudge: true, quantityToJudge: true, quantityToSpeaker: false }),
+    });
+  };
 
   const move = (i: number, by: number) => {
     const next = [...fields];
@@ -67,16 +92,16 @@ export function FieldsEditor({
       ? fields.map((f) =>
           f.id === draft.id
             ? {
-                ...f,
+                ...withoutUnit(f),
                 name: draft.name.trim(),
-                kind: draft.kind,
+                kind: stored(draft.kind),
                 ...flags,
                 ...(draft.kind === 'choice' ? { options } : {}),
                 ...(draft.kind === 'icon' ? { icon: draft.icon } : {}),
               }
             : f,
         )
-      : [...fields, makeField(draft.name, draft.kind, options, flags, draft.icon)];
+      : [...fields, makeField(draft.name, stored(draft.kind), options, flags, draft.icon)];
     await onChange(next);
     setDraft(EMPTY);
   };
@@ -110,8 +135,10 @@ export function FieldsEditor({
           </Row>
           <Muted>
             {[
-              FIELD_KIND_LABELS[f.kind] + (f.options?.length ? ` : ${f.options.join(', ')}` : ''),
-              ...FLAGS.filter(({ key }) => f[key]).map(({ label }) => label),
+              LABELS[hasQuantities(f) ? 'quantities' : f.kind] + (f.options?.length ? ` : ${f.options.join(', ')}` : '') + (hasQuantities(f) ? ` (${f.unit})` : ''),
+              ...FLAGS.filter(({ key }) => f[key]).map(
+                ({ key, label }) => label + (hasQuantities(f) && key !== 'required' ? (f[QUANTITY_KEY[key]] ? ', avec les quantités' : ', sans les quantités') : ''),
+              ),
             ].join(' · ')}
           </Muted>
           <Row>
@@ -122,7 +149,10 @@ export function FieldsEditor({
                 setDraft({
                   id: f.id,
                   name: f.name,
-                  kind: f.kind,
+                  kind: hasQuantities(f) ? 'quantities' : f.kind,
+                  unit: f.unit,
+                  quantityToSpeaker: !!f.quantityToSpeaker,
+                  quantityToJudge: !!f.quantityToJudge,
                   options: f.options ?? [],
                   pending: '',
                   icon: fieldIcon(f.icon),
@@ -154,10 +184,10 @@ export function FieldsEditor({
             <T style={{ fontWeight: '600', fontSize: 15 }}>Type</T>
             <Row wrap>
               {kinds.map((k) => (
-                <Chip key={k} label={FIELD_KIND_LABELS[k]} active={draft.kind === k} onPress={() => pickKind(k)} />
+                <Chip key={k} label={LABELS[k]} active={draft.kind === k} onPress={() => pickKind(k)} />
               ))}
             </Row>
-            <Muted>{FIELD_KIND_HELP[draft.kind]}</Muted>
+            <Muted>{HELP[draft.kind]}</Muted>
           </>
         )}
         {draft.kind === 'choice' && (
@@ -168,6 +198,32 @@ export function FieldsEditor({
             pending={draft.pending}
             onChange={(o, pending) => setDraft({ ...draft, options: o, pending })}
           />
+        )}
+        {draft.kind === 'quantities' && (
+          <>
+            <T style={{ fontWeight: '600', fontSize: 15 }}>Unité</T>
+            <Row wrap>
+              {UNITS.map((u) => (
+                <Chip key={u} label={u} active={draft.unit === u} onPress={() => setDraft({ ...draft, unit: u })} />
+              ))}
+            </Row>
+            <Muted>Pour un seul élément dans une autre unité, écris-la avec la quantité : « 2 kg ».</Muted>
+            {(['showToJudge', 'showToSpeaker'] as const).map((key) => (
+              <View key={key} style={{ gap: 6 }}>
+                <T style={{ fontWeight: '600', fontSize: 15 }}>{key === 'showToJudge' ? 'Le juge voit' : 'Le speaker voit'}</T>
+                <Segmented
+                  options={[
+                    { key: 'none', label: 'Rien' },
+                    { key: 'names', label: 'Noms' },
+                    { key: 'all', label: 'Noms et quantités' },
+                  ]}
+                  value={!draft[key] ? 'none' : draft[QUANTITY_KEY[key]] ? 'all' : 'names'}
+                  onChange={(v) => setDraft({ ...draft, [key]: v !== 'none', [QUANTITY_KEY[key]]: v === 'all' })}
+                />
+              </View>
+            ))}
+            <Muted>{"L'organisateur et l'accueil voient toujours les quantités : ce sont eux qui les saisissent. L'affichage public n'en montre aucune."}</Muted>
+          </>
         )}
         {draft.kind === 'icon' && (
           <>
@@ -201,7 +257,7 @@ export function FieldsEditor({
         )}
         <T style={{ fontWeight: '600', fontSize: 15 }}>Options</T>
         <Row wrap>
-          {FLAGS.filter(({ key }) => key !== 'required' || draft.kind !== 'icon').map(({ key, label }) => (
+          {FLAGS.filter(({ key }) => (key === 'required' ? draft.kind !== 'icon' : draft.kind !== 'quantities')).map(({ key, label }) => (
             <Chip
               key={key}
               label={draft[key] ? `✓ ${label}` : label}

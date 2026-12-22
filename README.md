@@ -96,7 +96,7 @@ de les passer aux badges personnels.
 | Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille (catégorie, critère, points max), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
 | Juges | Régie | Liste, badges, placement aux tables, remplacements, historique |
 | Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
-| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
+| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
 | Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
 | Speaker | Speaker | Deux vues : **Liste** (en piste, à suivre, derniers passages) et **En piste** (une grande fiche par candidat en piste, dans l'ordre des numéros, qu'on fait glisser ; les suivants n'y sont jamais). Message de la régie en haut. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
@@ -108,6 +108,10 @@ de les passer aux badges personnels.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
 
+**Liste avec quantités** (ex. *Ingrédients* : tomate 120 g) : pour le juge et pour le speaker, l'organisateur choisit *Rien*,
+*Noms* ou *Noms et quantités*. Par défaut, le juge voit tout et le speaker seulement les noms. Un champ *Liste* se convertit sans
+rien perdre. C'est un réglage d'affichage : les quantités sont dans la fiche du participant, que tous les appareils du concours lisent.
+
 **Champs des participants** : écran *Participants* → *Champs des participants* (organisateur). Chaque champ peut être
 obligatoire, visible par le speaker, visible par le juge. Le type **Icône** (ex. *Interview* avec un micro) affiche l'icône
 en évidence si c'est oui et rien sinon ; un champ *Oui / Non* existant peut être transformé en icône, les réponses sont gardées. L'affichage public ne montre que le numéro et le nom.
@@ -117,6 +121,7 @@ donc pas de donnée confidentielle dans ces champs.
 **Import des inscriptions** : 1re feuille du fichier, 1re ligne = en-têtes. *Dossard*, *Nom* et *Prénom* sont reconnus,
 les autres colonnes vont dans le champ du même nom (accents et majuscules ignorés). Une colonne inconnue crée un champ
 texte si c'est l'organisateur qui importe ; à l'accueil elle est ignorée et signalée. Champ liste : valeurs séparées par « , » ou « ; ».
+Liste avec quantités : `Tomate:120; Mozzarella:80; Basilic` dans une seule colonne (`Mozzarella:0,5 kg` pour une autre unité).
 CSV en UTF-8 ou Windows-1252 (export Excel FR).
 
 ## Coupure Wi-Fi / Internet

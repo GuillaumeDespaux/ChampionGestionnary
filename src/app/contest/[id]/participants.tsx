@@ -7,10 +7,10 @@ import { FieldIcons } from '@/components/FieldIcons';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, STATUS_TONES, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
-import { contestFields, fieldNameError, filledFields, iconFields, listName, makeField, missingRequired, norm, parseCell, participantData } from '@/lib/fields';
+import { contestFields, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
-import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus } from '@/lib/types';
+import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus, type Quantities } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 type Filter = 'all' | ParticipantStatus;
@@ -88,15 +88,17 @@ export default function Participants() {
         const b = r.bib && !used.has(r.bib) ? r.bib : bib;
         used.add(b);
         const values: Record<string, FieldValue> = {};
+        const quantities: Quantities = {};
         for (const [header, cell] of Object.entries(r.cells)) {
           const f = cell ? fieldForHeader(header, use) : undefined;
           if (f) values[f.id] = parseCell(f, cell);
+          if (f && hasQuantities(f)) quantities[f.id] = parseQuantities(cell, f.unit!).quantities;
         }
         if (missingRequired(use, values).length) incomplete++;
         // Répartition automatique en tourniquet entre les tables.
         const t = contest.tables[i % contest.tables.length];
         await backend.addParticipant(id, {
-          ...participantData(r.lastName || r.firstName, r.lastName ? r.firstName : '', values),
+          ...participantData(r.lastName || r.firstName, r.lastName ? r.firstName : '', values, quantities),
           bib: b,
           tableId: t.id,
         });
