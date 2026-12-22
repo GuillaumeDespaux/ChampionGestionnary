@@ -4,9 +4,11 @@ import { Alert, View } from 'react-native';
 
 import { Badge, Button, Card, Empty, H2, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
+import { compareVersions } from '@/lib/compareVersions';
 import { findJudge, judgeName } from '@/lib/judges';
 import { ACCESS_ORDER, ROLE_LABELS, type BlockedDevice, type Device } from '@/lib/types';
-import { font } from '@/theme/tokens';
+import { APP_VERSION } from '@/lib/version';
+import { C, font } from '@/theme/tokens';
 
 const time = (at: number) =>
   new Date(at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -46,6 +48,10 @@ export default function Devices() {
   );
   const team = devices.filter((d) => d.role !== 'organizer');
 
+  const wanted = contest.minVersion && compareVersions(contest.minVersion, APP_VERSION) > 0 ? contest.minVersion : APP_VERSION;
+  const isOld = (d: Device) => compareVersions(d.version, wanted) < 0;
+  const old = devices.filter(isOld).length;
+
   const disconnect = (d: Device) =>
     Alert.alert(
       `Déconnecter ${title(d)} ?`,
@@ -73,12 +79,32 @@ export default function Devices() {
 
   return (
     <Screen>
+      <Card>
+        <T style={{ fontWeight: '700' }}>Version de l'app : {APP_VERSION} sur cet appareil</T>
+        <Muted>
+          {old === 0
+            ? 'Toutes les tablettes connectées sont à jour.'
+            : `${old} tablette${old > 1 ? 's' : ''} à mettre à jour avant le concours.`}
+          {contest.minVersion ? ` Version demandée : ${contest.minVersion} ou plus récente.` : ''}
+        </Muted>
+        {(!contest.minVersion || compareVersions(contest.minVersion, APP_VERSION) < 0) && (
+          <Button
+            title={`Demander la version ${APP_VERSION} partout`}
+            variant="secondary"
+            onPress={() => backend.updateContest(id, { minVersion: APP_VERSION })}
+          />
+        )}
+      </Card>
       {sorted.map((d) => (
         <Card key={d.uid}>
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
               <T style={{ fontWeight: '700', fontSize: font.lg }}>{title(d)}</T>
               <T>{who(d)}</T>
+              <T style={isOld(d) && { color: C.danger, fontWeight: '700' }}>
+                {d.version ? `Version ${d.version}` : 'Version ancienne (avant 1.1.0)'}
+                {isOld(d) ? ' · à mettre à jour' : ''}
+              </T>
               <Muted>Dernière activité : {time(d.lastSeenAt ?? d.joinedAt)}</Muted>
             </View>
             <Badge label={d.uid === mine ? 'Cet appareil' : ROLE_LABELS[d.role]} tone={d.uid === mine ? 'success' : 'primary'} />

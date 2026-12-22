@@ -10,7 +10,9 @@ import { useJoin } from '@/lib/useJoin';
 import { useBackend, useBackendCtx, useContest } from '@/lib/BackendContext';
 import { buildContest, PRESETS, type PresetId } from '@/lib/presets';
 import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type AccessRole, type Membership } from '@/lib/types';
-import { font } from '@/theme/tokens';
+import { compareVersions } from '@/lib/compareVersions';
+import { APP_VERSION } from '@/lib/version';
+import { C, font } from '@/theme/tokens';
 
 export default function Home() {
   const backend = useBackend();
@@ -182,6 +184,7 @@ export default function Home() {
         }
         onPress={() => router.push('/settings')}
       />
+      <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
     </Screen>
   );
 }
@@ -204,6 +207,7 @@ function AccessRow({ m }: { m: Membership }) {
       { text: 'Annuler', style: 'cancel' },
       { text: 'Retirer', style: 'destructive', onPress: () => removeMembership(m.code) },
     ]);
+  const tooOld = !!contest?.minVersion && compareVersions(APP_VERSION, contest.minVersion) < 0;
   return (
     <Row>
       <NavCard
@@ -211,7 +215,7 @@ function AccessRow({ m }: { m: Membership }) {
         icon={ROLE_ICONS[m.role]}
         title={contest?.name ?? (contest === null ? 'Concours introuvable' : 'Chargement…')}
         sub={m.role === 'judge' ? `Juge · ${m.label}` : ROLE_LABELS[m.role]}
-        right={contest?.status === 'live' ? <Badge label={CONTEST_STATUS_LABELS.live} tone="danger" /> : undefined}
+        right={tooOld ? <Badge label="À mettre à jour" tone="danger" /> : contest?.status === 'live' ? <Badge label={CONTEST_STATUS_LABELS.live} tone="danger" /> : undefined}
         onPress={() => router.push(homeRoute(m.contestId, m.role) as never)}
         onLongPress={remove}
       />
