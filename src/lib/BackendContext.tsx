@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 
 import { strongest, type Backend, type ScoreFilter } from './backend';
 import { FirebaseBackend, type FirebaseSettings } from './firebase';
+import { FIREBASE_PROJECT } from './firebaseProject';
 import { LocalBackend } from './local';
 import type { AccessCode, Contest, Membership, Participant, Score, ScoredMark } from './types';
 
@@ -15,9 +16,16 @@ export interface AppSettings {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  mode: 'local',
-  firebase: { apiKey: '', projectId: '', appId: '' },
+  mode: 'firebase',
+  firebase: FIREBASE_PROJECT,
 };
+
+/** Réglages mémorisés sur l'appareil. Sans configuration Firebase saisie, celle de l'app est proposée. */
+function readSettings(raw: string | null): AppSettings {
+  if (!raw) return DEFAULT_SETTINGS;
+  const saved = { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<AppSettings>) };
+  return saved.firebase.projectId ? saved : { ...saved, firebase: FIREBASE_PROJECT };
+}
 
 interface Ctx {
   backend: Backend;
@@ -55,7 +63,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     AsyncStorage.getItem(SETTINGS_KEY)
-      .then((raw) => setSettings(raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS))
+      .then((raw) => setSettings(readSettings(raw)))
       .catch(() => setSettings(DEFAULT_SETTINGS));
   }, []);
 
