@@ -22,6 +22,8 @@ import { C, font } from '@/theme/tokens';
 
 type Filter = 'all' | ParticipantStatus;
 const ORDER: ParticipantStatus[] = ['ongoing', 'arrived', 'registered', 'done', 'withdrawn'];
+// L'accueil attend ceux qui ne sont pas encore là.
+const RECEPTION_ORDER: ParticipantStatus[] = ['registered', 'arrived', 'ongoing', 'done', 'withdrawn'];
 
 export default function Participants() {
   const { id, fields: openFields } = useLocalSearchParams<{ id: string; fields?: string }>();
@@ -35,7 +37,7 @@ export default function Participants() {
   // Sans les notes elles-mêmes : l'accueil peut le lire aussi.
   const marks = useScored(id);
   const penalties = usePenalties(id, isOrg) ?? [];
-  useAutoEnd(contest, participants, marks, isOrg || access?.role === 'reception');
+  useAutoEnd(contest, participants, marks, isOrg);
 
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
@@ -51,6 +53,7 @@ export default function Participants() {
 
   const nextBib = useMemo(() => participants.reduce((m, p) => Math.max(m, p.bib), 0) + 1, [participants]);
 
+  const order = isOrg ? ORDER : RECEPTION_ORDER;
   const visible = useMemo(() => {
     const q = norm(search);
     // D'abord ceux qui demandent une action : en cours, arrivés, puis inscrits.
@@ -62,8 +65,8 @@ export default function Participants() {
             String(p.bib) === q ||
             norm([p.name, listName(p), ...(contest ? [...filledFields(contest, p), ...iconFields(contest, p).map((f) => f.name)] : [])].join(' ')).includes(q)),
       )
-      .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (isWaiting(a) ? byPassage(a, b) : a.bib - b.bib));
-  }, [contest, participants, filter, search]);
+      .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || (isWaiting(a) ? byPassage(a, b) : a.bib - b.bib));
+  }, [contest, participants, filter, search, order]);
 
   if (!isOrg && access?.role !== 'reception') return <NoAccess />;
   if (!contest) return <Loading />;
@@ -88,8 +91,8 @@ export default function Participants() {
       const unknown = headers.filter(
         (h, i) => !fieldForHeader(h, fields) && !fieldNameError(h, fields) && headers.findIndex((x) => norm(x) === norm(h)) === i,
       );
-      // Une colonne inconnue devient un champ texte. Seul l'organisateur peut créer des champs.
-      const use = isOrg ? [...fields, ...unknown.map((h) => makeField(h, 'text'))] : fields;
+      // Une colonne inconnue devient un champ texte.
+      const use = [...fields, ...unknown.map((h) => makeField(h, 'text'))];
       if (use.length > fields.length) await saveFields(use);
 
       let bib = nextBib;
@@ -119,8 +122,7 @@ export default function Participants() {
         'Import terminé',
         [
           `Participants ajoutés : ${rows.length}.`,
-          unknown.length > 0 && isOrg && `Champs créés : ${unknown.join(', ')}.`,
-          unknown.length > 0 && !isOrg && `Colonnes ignorées : ${unknown.join(', ')}. L'organisateur peut créer ces champs.`,
+          unknown.length > 0 && `Champs créés : ${unknown.join(', ')}.`,
           incomplete > 0 && `Fiches avec un champ obligatoire vide : ${incomplete}.`,
         ]
           .filter(Boolean)
@@ -162,7 +164,7 @@ export default function Participants() {
   const cancelEnd = (p: Participant) => {
     const what = p.status === 'withdrawn' ? 'le forfait' : 'la fin du passage';
     if (contest.resultsPublished) {
-      Alert.alert('Classement déjà publié', `Pour annuler ${what} de ${p.name}, l'organisateur doit d'abord masquer le classement.`);
+      Alert.alert('Classement déjà publié', `Pour annuler ${what} de ${p.name}, masque d'abord le classement.`);
       return;
     }
     Alert.alert(
@@ -181,7 +183,7 @@ export default function Participants() {
     <Screen
       topKey={showAdd && 'add'}
       footer={
-        !showAdd && !showFields && !editing && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
+        isOrg && !showAdd && !showFields && !editing && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
       }>
       <Split sideWidth={380} side={<>
           {twins.length > 0 && (
@@ -220,7 +222,7 @@ export default function Participants() {
               />
               <Muted>
                 La première ligne du fichier contient les titres : Dossard, Nom, Prénom, puis le nom de tes champs. Dans une
-                colonne de type liste, sépare les valeurs par des virgules.{isOrg ? ' Une colonne inconnue devient un nouveau champ.' : ''}
+                colonne de type liste, sépare les valeurs par des virgules. Une colonne inconnue devient un nouveau champ.
               </Muted>
             </ParticipantForm>
           )}
@@ -239,11 +241,11 @@ export default function Participants() {
 
           {isOrg && <GapAlerts contest={contest} participants={participants} scores={scores} />}
 
-          {showOrder ? (
+          {isOrg && (showOrder ? (
             <OrderEditor contest={contest} participants={participants} onClose={() => setShowOrder(false)} />
           ) : (
             <NavCard icon="swap" title="Ordre de passage" sub="Avancer ou reculer un candidat" onPress={() => setShowOrder(true)} />
-          )}
+          ))}
 
           {isOrg &&
             (showMessage ? (
@@ -277,7 +279,7 @@ export default function Participants() {
         <Field label="Rechercher" placeholder="Nom, numéro, ville…" value={search} onChangeText={setSearch} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
           <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
-          {ORDER.map((s) => (
+          {order.map((s) => (
             <Chip key={s} label={`${STATUS_LABELS[s]} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
           ))}
         </ScrollView>
@@ -348,10 +350,10 @@ export default function Participants() {
                     onPress={() => update(p, { status: 'arrived', arrivedAt: Date.now() })}
                   />
                 )}
-                {p.status === 'arrived' && (
+                {isOrg && p.status === 'arrived' && (
                   <Button style={{ flex: 1 }} icon="play" title="Démarrer" variant="warning" onPress={() => start(p)} />
                 )}
-                {p.status === 'ongoing' && (
+                {isOrg && p.status === 'ongoing' && (
                   <Button
                     style={{ flex: 1 }}
                     icon="stop"
@@ -360,7 +362,7 @@ export default function Participants() {
                     onPress={() => update(p, endPatch(chronoNow()))}
                   />
                 )}
-                {(p.status === 'done' || p.status === 'withdrawn') && (
+                {isOrg && (p.status === 'done' || p.status === 'withdrawn') && (
                   <Button
                     style={{ flex: 1 }}
                     icon="undo"
@@ -369,8 +371,12 @@ export default function Participants() {
                     onPress={() => cancelEnd(p)}
                   />
                 )}
-                <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
-                {(isOrg || (p.status !== 'withdrawn' && p.status !== 'done')) && (
+                {isOrg || p.status === 'registered' ? (
+                  <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
+                ) : (
+                  <Button style={{ flex: 1 }} icon="edit" title="Corriger les infos" variant="secondary" onPress={() => setEditing(p.id)} />
+                )}
+                {isOrg && (
                   <IconButton
                     icon={open ? 'close' : 'more'}
                     label={open ? `Fermer les options de ${p.name}` : `Autres options pour ${p.name}`}
@@ -381,17 +387,15 @@ export default function Participants() {
               {penalising === p.id && <PenaltyEditor contest={contest} p={p} penalties={penalties} onClose={() => setPenalising(null)} />}
               {open && (
                 <Row wrap>
-                  {isOrg && (
-                    <Button
-                      title="Pénalités"
-                      icon="flag"
-                      variant="secondary"
-                      onPress={() => {
-                        setPenalising(p.id);
-                        setMenu(null);
-                      }}
-                    />
-                  )}
+                  <Button
+                    title="Pénalités"
+                    icon="flag"
+                    variant="secondary"
+                    onPress={() => {
+                      setPenalising(p.id);
+                      setMenu(null);
+                    }}
+                  />
                   {p.status === 'done' && !contest.resultsPublished && !hasMarks(p, marks) && (
                     <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
                   )}
@@ -422,7 +426,7 @@ export default function Participants() {
         </Grid>
         {visible.length === 0 &&
           (participants.length === 0 ? (
-            <Empty icon="users" title="Aucun participant" text="Ajoute-les un par un ou importe ton fichier d'inscriptions." />
+            <Empty icon="users" title="Aucun participant" text={isOrg ? "Ajoute-les un par un ou importe ton fichier d'inscriptions." : "L'organisateur n'a encore inscrit personne."} />
           ) : (
             <Empty icon="users" title="Personne dans cette liste" text="Change de filtre ou efface la recherche." />
           ))}

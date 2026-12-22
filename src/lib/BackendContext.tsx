@@ -207,13 +207,13 @@ export function useScored(contestId: string): ScoredMark[] {
 }
 
 /** Pénalités (organisateur seulement). undefined : pas encore chargées, donc ne rien publier. */
-export function usePenalties(contestId: string, enabled = true): Penalty[] | undefined {
+export function usePenalties(contestId: string, enabled = true, judgeId?: string): Penalty[] | undefined {
   const backend = useBackend();
   const [v, setV] = useState<Penalty[]>();
   useEffect(() => {
     if (!enabled) return;
-    return backend.watchPenalties(contestId, setV);
-  }, [backend, contestId, enabled]);
+    return backend.watchPenalties(contestId, setV, judgeId);
+  }, [backend, contestId, enabled, judgeId]);
   return v;
 }
 

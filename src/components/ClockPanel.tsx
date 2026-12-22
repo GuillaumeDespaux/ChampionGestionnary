@@ -1,0 +1,97 @@
+import { useState } from 'react';
+import { Alert, View } from 'react-native';
+
+import { useBackend } from '@/lib/BackendContext';
+import { chronoNow } from '@/lib/clock';
+import type { SeatInfo } from '@/lib/judges';
+import { clockText, elapsed, endPatch, lastStopped, nextUp, startPatch, undoPatch } from '@/lib/passage';
+import { softName } from '@/lib/softName';
+import type { Contest, Participant } from '@/lib/types';
+
+import { StageClock } from './StageClock';
+import { Button, Card, H2, Muted, Row, T } from './ui';
+
+/** Chrono d'un candidat en piste, avec « Arrêter » pour le juge choisi par l'organisateur. */
+export function StopClock({ contest, p, seat, size }: { contest: Contest; p: Participant; seat: SeatInfo | null; size?: number }) {
+  const backend = useBackend();
+  if (!seat) return <StageClock contest={contest} p={p} size={size} />;
+  return (
+    <Row wrap style={{ gap: 12 }}>
+      <StageClock contest={contest} p={p} style={{ alignSelf: 'center' }} />
+      <Button
+        fit
+        icon="stop"
+        title="Arrêter le chrono"
+        variant="danger"
+        onPress={() => backend.updateParticipant(contest.id, p.id, { ...endPatch(chronoNow()), clockSeat: seat.seatId })}
+      />
+    </Row>
+  );
+}
+
+/** Candidats arrivés aux tables de ce juge, dans l'ordre de passage : il lance leur chrono. */
+export function ClockPanel({ contest, participants, seat }: { contest: Contest; participants: Participant[]; seat: SeatInfo }) {
+  const backend = useBackend();
+  const [all, setAll] = useState(false);
+  const waiting = nextUp(participants, seat.tableIds);
+  const stopped = contest.resultsPublished ? undefined : lastStopped(participants, seat.tableIds);
+  const homeless = seat.tableIds.length > 1 ? participants.filter((p) => p.status === 'arrived' && !p.tableId).length : 0;
+  // Un chrono tourne déjà partout : le bouton du suivant se fait discret, pour ne pas le toucher par erreur.
+  const running = seat.tableIds.every((id) => participants.some((p) => p.status === 'ongoing' && p.tableId === id));
+  const tableName = (id: string | null) => contest.tables.find((t) => t.id === id)?.name ?? '';
+
+  const start = (p: Participant) => {
+    const tableId = p.tableId ?? seat.tableIds[0];
+    const busy = participants.find((o) => o.status === 'ongoing' && o.tableId === tableId);
+    const go = () => backend.updateParticipant(contest.id, p.id, { ...startPatch(tableId, chronoNow()), clockSeat: seat.seatId });
+    if (!busy) return go();
+    Alert.alert('Un chrono tourne déjà', `${busy.name} est en piste${tableName(tableId) && ` à ${tableName(tableId)}`}. Lancer aussi celui de ${p.name} ?`, [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Lancer', onPress: go },
+    ]);
+  };
+
+  return (
+    <Card>
+      <H2>Chrono</H2>
+      {waiting.length === 0 && <Muted>Personne n&apos;attend. Un candidat apparaît ici dès que l&apos;accueil le marque arrivé.</Muted>}
+      {(all ? waiting : waiting.slice(0, 1)).map((p, i) => (
+        <View key={p.id} style={{ gap: 8 }}>
+          <T style={{ fontWeight: '700' }}>
+            {i === 0 ? 'Suivant : ' : ''}
+            {p.bib}. {softName(p.name)}
+            {seat.tableIds.length > 1 ? ` · ${tableName(p.tableId)}` : ''}
+          </T>
+          <Button big={i === 0 && !running} icon="play" title={i === 0 ? 'Démarrer le chrono' : `Démarrer le n° ${p.bib}`} variant={i === 0 && !running ? 'warning' : 'secondary'} onPress={() => start(p)} />
+        </View>
+      ))}
+      {waiting.length > 1 && (
+        <Button fit variant="ghost" icon={all ? 'close' : 'users'} title={all ? 'Voir seulement le suivant' : `Choisir un autre candidat (${waiting.length - 1})`} onPress={() => setAll(!all)} />
+      )}
+      {homeless > 0 && (
+        <Muted>
+          {homeless} candidat{homeless > 1 ? 's arrivés' : ' arrivé'} sans table : l&apos;organisateur doit en choisir une.
+        </Muted>
+      )}
+      {stopped && (
+        <Row wrap style={{ justifyContent: 'space-between' }}>
+          <Muted style={{ flexShrink: 1 }}>
+            {stopped.bib}. {softName(stopped.name)} : arrêté à {clockText(elapsed(stopped, 0) ?? 0)}
+          </Muted>
+          <Button
+            fit
+            icon="undo"
+            title="Reprendre le chrono"
+            variant="ghost"
+            onPress={() =>
+              Alert.alert('Reprendre le chrono ?', `${stopped.name} est de nouveau en piste. Le chrono continue depuis son départ, sans pause.`, [
+                { text: 'Fermer', style: 'cancel' },
+                { text: 'Reprendre', onPress: () => backend.updateParticipant(contest.id, stopped.id, { ...undoPatch(stopped), clockSeat: seat.seatId }) },
+              ])
+            }
+          />
+        </Row>
+      )}
+    </Card>
+  );
+}

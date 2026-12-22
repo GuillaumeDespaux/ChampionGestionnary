@@ -83,6 +83,27 @@ export function seatOf(contest: Contest, judgeId: string): SeatInfo | undefined 
 
 export const canHold = (j: JudgePerson, seat: SeatInfo) => j.roleIds.includes(seat.roleId);
 
+/** Sièges au choix pour lancer le chrono ou donner une pénalité : ceux de la composition d'une table, puis les juges itinérants. */
+export function seatChoices(contest: Contest): { id: string; label: string; judges: string[] }[] {
+  const seats = allSeats(contest);
+  return [...contest.seats, ...(contest.roaming ?? [])].map((s, i) => {
+    const mine = seats.filter((x) => x.seatId === s.id);
+    const role = contest.roles.find((r) => r.id === s.roleId)?.name ?? 'Juge';
+    return {
+      id: s.id,
+      label: mine[0]?.roaming ? mine[0].label : `Siège ${i + 1} · ${role}`,
+      judges: mine.flatMap((x) => (x.judge ? [judgeName(x.judge)] : [])),
+    };
+  });
+}
+
+/** Sièges choisis qui existent encore. */
+export const keepSeats = (contest: Contest, ids: string[] = []) => {
+  const all = seatChoices(contest).map((c) => c.id);
+  return ids.filter((id) => all.includes(id));
+};
+export const clockSeats = (contest: Contest) => keepSeats(contest, contest.clockSeats);
+
 /** Placements encore valables après la suppression d'une table, d'un siège ou d'un juge. */
 export function cleanPlacements(contest: Contest): Record<string, string> {
   return Object.fromEntries(allSeats(contest).flatMap((s) => (s.judge ? placementKeys(s).map((k) => [k, s.judge!.id]) : [])));

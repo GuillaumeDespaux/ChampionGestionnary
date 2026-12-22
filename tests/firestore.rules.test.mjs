@@ -39,7 +39,7 @@ b.set(doc(o, 'contests', cid), { id: cid, name: 'X', ownerUid: 'owner' });
 b.set(doc(o, 'contests', cid, 'members', 'owner'), mem(codes[0]));
 for (const c of codes) { b.set(doc(o, 'joinCodes', c.code), c); b.set(doc(o, 'contests', cid, 'codes', c.code), c); }
 await t('owner creates contest batch', assertSucceeds(b.commit()));
-await t('owner adds participant', assertSucceeds(setDoc(doc(o, 'contests', cid, 'participants', 'p1'), { id: 'p1', name: 'A' })));
+await t('owner adds participant', assertSucceeds(setDoc(doc(o, 'contests', cid, 'participants', 'p1'), { id: 'p1', name: 'A', status: 'registered' })));
 
 // owner relaunch (new uid) rejoins with organizer code
 const o2 = db('owner2');
@@ -69,6 +69,14 @@ await t('judge updates contest denied', assertFails(updateDoc(doc(j, 'contests',
 const r = db('rec');
 await t('reception join', assertSucceeds(setDoc(doc(r, 'contests', cid, 'members', 'rec'), mem(codes[1]))));
 await t('reception updates participant', assertSucceeds(updateDoc(doc(r, 'contests', cid, 'participants', 'p1'), { status: 'arrived' })));
+const pr = doc(r, 'contests', cid, 'participants', 'p1');
+await t('reception fixes infos', assertSucceeds(updateDoc(pr, { name: 'P1 bis', lastName: 'Bis', bib: 12, fields: { club: 'x' }, club: 'x' })));
+await t('reception starts clock denied', assertFails(updateDoc(pr, { status: 'ongoing', startedAt: 1 })));
+await t('reception withdraws denied', assertFails(updateDoc(pr, { status: 'withdrawn' })));
+await t('reception moves table denied', assertFails(updateDoc(pr, { tableId: 't2' })));
+await t('reception changes order denied', assertFails(updateDoc(pr, { order: 1 })));
+await t('reception adds participant denied', assertFails(setDoc(doc(r, 'contests', cid, 'participants', 'new'), { id: 'new', name: 'N', status: 'registered' })));
+await t('reception deletes participant denied', assertFails(deleteDoc(pr)));
 await t('reception reads scores denied', assertFails(getDocs(collection(r, 'contests', cid, 'scores'))));
 
 // 4. speaker
@@ -207,6 +215,85 @@ for (const [who, d] of [['judge', j], ['reception', r], ['speaker', s], ['strang
   await t(`${who} writes penalty denied`, assertFails(setDoc(pen(d), { ...penalty, points: 0 })));
 }
 await t('organizer removes penalty', assertSucceeds(deleteDoc(pen(o))));
+
+// 9 bis. chrono lancé par le juge que l'organisateur a choisi
+const base = { id: 'clk', name: 'C', bib: 3, tableId: 't1', status: 'arrived', startedAt: null, endedAt: null };
+const pc = (d, c = cid) => doc(d, 'contests', c, 'participants', 'clk');
+const go = (seat = 's1', extra = {}) => ({ status: 'ongoing', tableId: 't1', startedAt: 10, endedAt: null, autoEnded: false, noAutoEnd: false, clockSeat: seat, ...extra });
+const halt = (seat = 's1', extra = {}) => ({ status: 'done', endedAt: 20, autoEnded: false, clockSeat: seat, ...extra });
+const resume = (seat = 's1', extra = {}) => ({ status: 'ongoing', endedAt: null, autoEnded: false, noAutoEnd: true, clockSeat: seat, ...extra });
+await setDoc(pc(o), base);
+await t('clock: nobody chosen, judge start denied', assertFails(updateDoc(pc(j), go())));
+await updateDoc(doc(o, 'contests', cid), { clockSeats: ['s2'] });
+await t('clock: other seat chosen, judge start denied', assertFails(updateDoc(pc(j), go())));
+await t('clock: judge claims the chosen seat denied', assertFails(updateDoc(pc(j), go('s2'))));
+await updateDoc(doc(o, 'contests', cid), { clockSeats: ['s1'] });
+await t('clock: judge chooses himself denied', assertFails(updateDoc(doc(j, 'contests', cid), { clockSeats: ['s1'] })));
+await t('clock: start with another field denied', assertFails(updateDoc(pc(j), go('s1', { name: 'Z' }))));
+await t('clock: start on another table denied', assertFails(updateDoc(pc(j), go('s1', { tableId: 't2' }))));
+await t('clock: reception start denied', assertFails(updateDoc(pc(r), go())));
+await t('clock: speaker start denied', assertFails(updateDoc(pc(s), go())));
+await updateDoc(pc(o), { status: 'registered' });
+await t('clock: not arrived yet denied', assertFails(updateDoc(pc(j), go())));
+await updateDoc(pc(o), { status: 'arrived' });
+await t('clock: chosen judge starts', assertSucceeds(updateDoc(pc(j), go())));
+await t('clock: reception stop denied', assertFails(updateDoc(pc(r), halt())));
+await t('clock: stop that moves the start denied', assertFails(updateDoc(pc(j), halt('s1', { startedAt: 15 }))));
+await t('clock: chosen judge stops', assertSucceeds(updateDoc(pc(j), halt())));
+await t('clock: change a stopped time denied', assertFails(updateDoc(pc(j), halt('s1', { endedAt: 12 }))));
+await t('clock: chosen judge resumes', assertSucceeds(updateDoc(pc(j), resume())));
+await updateDoc(pc(j), halt());
+await updateDoc(doc(o, 'contests', cid), { resultsPublished: true });
+await t('clock: resume after publication denied', assertFails(updateDoc(pc(j), resume())));
+await updateDoc(doc(o, 'contests', cid), { resultsPublished: false, clockSeats: [] });
+await t('clock: no longer chosen denied', assertFails(updateDoc(pc(j), resume())));
+await t('clock: organizer always can', assertSucceeds(updateDoc(pc(o), { status: 'ongoing', endedAt: null })));
+// Badge personnel : le droit suit le siège, pas la personne. Itinérant : seulement ses tables.
+await setDoc(member(ja, 'ja'), jm(ca)); await setDoc(member(jb, 'jb'), jm(cb)); await setDoc(member(jr, 'jr'), jm(cr));
+await updateDoc(doc(o, 'contests', cj), { clockSeats: ['s1', 'r1'], placements: { 't1|s1': 'A', 't2|r1': 'B' }, pastPlacements: {} });
+const ready = (extra = {}) => setDoc(pc(o, cj), { ...base, ...extra });
+await ready();
+await t('clock: reserve denied', assertFails(updateDoc(pc(jr, cj), go())));
+await t('clock: roaming judge on another table denied', assertFails(updateDoc(pc(jb, cj), go('r1'))));
+await t('clock: placed judge starts', assertSucceeds(updateDoc(pc(ja, cj), go())));
+await updateDoc(doc(o, 'contests', cj), { placements: { 't1|s1': 'R', 't2|r1': 'B' } });
+await t('clock: replacement stops the running clock', assertSucceeds(updateDoc(pc(jr, cj), halt())));
+await t('clock: replaced judge denied', assertFails(updateDoc(pc(ja, cj), resume())));
+await ready({ tableId: 't2' });
+await t('clock: roaming judge starts at his table', assertSucceeds(updateDoc(pc(jb, cj), go('r1', { tableId: 't2' }))));
+await ready({ tableId: null });
+await t('clock: candidate without table takes the judge table', assertSucceeds(updateDoc(pc(jr, cj), go())));
+
+// 9 ter. pénalités données par un juge : seulement les types confiés à son siège, seulement les siennes
+await updateDoc(doc(o, 'contests', cj), { placements: { 't1|s1': 'A', 't1|s2': 'R', 't2|r1': 'B' }, pastPlacements: {}, penaltyRights: { retard: { seats: ['s1'], points: 10 }, dq: { seats: ['r1'], points: 0 }, temps: { seats: ['s1'], points: 0 } } });
+await ready();
+const px = (d, id) => doc(d, 'contests', cj, 'penalties', id);
+const fine = (extra = {}) => ({ id: 'k1', participantId: 'clk', kind: 'points', name: 'Retard', points: 10, reason: 'motif', at: 1, typeId: 'retard', seatId: 's1', judgeId: 'A', judgeName: 'A', ...extra });
+const give = (d, x) => setDoc(px(d, x.id), x);
+await t('penalty: allowed judge gives it', assertSucceeds(give(ja, fine())));
+await t('penalty: judge changes it denied', assertFails(give(ja, fine({ reason: 'autre' }))));
+await t('penalty: other points denied', assertFails(give(ja, fine({ id: 'k2', points: 50 }))));
+await t('penalty: no reason denied', assertFails(give(ja, fine({ id: 'k2', reason: '' }))));
+await t('penalty: type not entrusted denied', assertFails(give(ja, fine({ id: 'clk_dq', kind: 'disqualified', typeId: 'dq', points: 0 }))));
+await t('penalty: unknown type denied', assertFails(give(ja, fine({ id: 'k2', typeId: 'regle' }))));
+await t('penalty: disqualification under another type denied', assertFails(give(ja, fine({ id: 'k2', kind: 'disqualified' }))));
+await t('penalty: judge without the right denied', assertFails(give(jr, fine({ id: 'k2', judgeId: 'R', seatId: 's2' }))));
+await t('penalty: judge claims another seat denied', assertFails(give(jr, fine({ id: 'k2', judgeId: 'R' }))));
+await t('penalty: judge signs for another denied', assertFails(give(jr, fine({ id: 'k2' }))));
+await t('penalty: judge confirms the time', assertSucceeds(give(ja, fine({ id: 'clk_temps', kind: 'timeCounted', typeId: 'temps', points: 0 }))));
+await t('penalty: judge waives the time denied', assertFails(give(ja, fine({ id: 'clk_temps', kind: 'timeWaived', typeId: 'temps', points: 0 }))));
+await t('penalty: roaming judge at another table denied', assertFails(give(jb, fine({ id: 'clk_dq', kind: 'disqualified', typeId: 'dq', points: 0, judgeId: 'B', seatId: 'r1' }))));
+await updateDoc(pc(o, cj), { tableId: 't2' });
+await t('penalty: roaming judge disqualifies at his table', assertSucceeds(give(jb, fine({ id: 'clk_dq', kind: 'disqualified', typeId: 'dq', points: 0, judgeId: 'B', seatId: 'r1' }))));
+await t('penalty: judge lists his own', assertSucceeds(getDocs(query(collection(ja, 'contests', cj, 'penalties'), where('judgeId', '==', 'A')))));
+await t('penalty: judge lists all denied', assertFails(getDocs(collection(ja, 'contests', cj, 'penalties'))));
+await t('penalty: judge cancels another judge\'s denied', assertFails(deleteDoc(px(ja, 'clk_dq'))));
+await t('penalty: judge cancels his own', assertSucceeds(deleteDoc(px(ja, 'clk_temps'))));
+await updateDoc(doc(o, 'contests', cj), { resultsPublished: true });
+await t('penalty: cancel after publication denied', assertFails(deleteDoc(px(ja, 'k1'))));
+await t('penalty: give after publication denied', assertFails(give(ja, fine({ id: 'k3' }))));
+await updateDoc(doc(o, 'contests', cj), { resultsPublished: false });
+await t('penalty: organizer cancels a judge\'s', assertSucceeds(deleteDoc(px(o, 'k1'))));
 
 // 10. notes verrouillées après publication, et historique des corrections
 const c1 = doc(o, 'contests', cid);

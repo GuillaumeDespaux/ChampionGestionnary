@@ -10,10 +10,10 @@ import { Button, Card, Chip, Field, H2, IconButton, Loading, Muted, NavCard, NoA
 import { useBackend, useContest, useMyAccess, useScored } from '@/lib/BackendContext';
 import { contestFields } from '@/lib/fields';
 import { buildRoles, gridIssues, loadGrid } from '@/lib/grid';
-import { isRoaming, replan } from '@/lib/judges';
+import { clockSeats, isRoaming, replan } from '@/lib/judges';
 import { DEFAULT_GAP } from '@/lib/gaps';
 import { isLocked } from '@/lib/lock';
-import { DEFAULT_PENALTIES } from '@/lib/passage';
+import { DEFAULT_PENALTIES, penaltyRights } from '@/lib/passage';
 import { tieLabel } from '@/lib/scoring';
 import { newId, type Contest, type JuryTable } from '@/lib/types';
 import { C } from '@/theme/tokens';
@@ -96,6 +96,8 @@ export default function Setup() {
       timing: draft.timing ?? { limitMin: 0, points: 0, perMinute: false },
       penaltyTypes: (draft.penaltyTypes ?? DEFAULT_PENALTIES).filter((x) => x.name.trim()),
       autoEnd: draft.autoEnd ?? true,
+      clockSeats: clockSeats(draft),
+      penaltyRights: penaltyRights(draft),
       tieBreak: (draft.tieBreak ?? []).filter((k) => tieLabel(draft, k)),
       gapAlert: draft.gapAlert ?? DEFAULT_GAP,
       // Un siège, une table ou un type supprimé libère les juges concernés.

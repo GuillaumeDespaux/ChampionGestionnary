@@ -3,14 +3,15 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
+import { ClockPanel, StopClock } from '@/components/ClockPanel';
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
-import { StageClock } from '@/components/StageClock';
+import { JudgePenalties } from '@/components/JudgePenalties';
 import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
 import { useAutoEnd, useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
 import { PATH_SEP } from '@/lib/grid';
-import { allSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
+import { allSeats, clockSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
 import { canScore, isReopened, scoreChange } from '@/lib/lock';
 import { pointsFor } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
@@ -67,6 +68,8 @@ export default function Judge() {
   const info = contest && seat ? allSeats(contest).find((s) => s.tableId === seat.tableId && s.seatId === seat.seatId) : undefined;
   const role = contest?.roles.find((r) => r.id === info?.roleId);
   const roaming = !!info?.roaming;
+  // Choisi par l'organisateur pour lancer et arrêter le chrono à ses tables.
+  const clockSeat = contest && info && clockSeats(contest).includes(info.seatId) ? info : null;
 
   // Le juge ne voit que des notes sur 100 : la conversion en points (pointsFor) reste interne.
   const sid = (p: Participant) => (seat ? scoreId(p.id, p.tableId ?? '', seat.seatId) : '');
@@ -229,7 +232,7 @@ export default function Judge() {
                 <Muted style={{ fontWeight: '700', flexShrink: 1 }}>
                   En piste{roaming && info && info.tableIds.length > 1 ? `, ${tableOf(p)}` : ''} : {p.bib}. {softName(p.name)}
                 </Muted>
-                <StageClock contest={contest} p={p} size={15} />
+                <StopClock contest={contest} p={p} seat={clockSeat} size={15} />
               </Row>
             ))}
           {current && (
@@ -248,7 +251,7 @@ export default function Judge() {
                   tone={current.status === 'ongoing' ? 'warning' : 'success'}
                 />
               </Row>
-              {current.status === 'ongoing' && <StageClock contest={contest} p={current} />}
+              {current.status === 'ongoing' && <StopClock contest={contest} p={current} seat={clockSeat} />}
               <Progress value={filled} max={role.criteria.length} tone={allFilled ? 'success' : 'primary'} />
             </>
           )}
@@ -279,6 +282,8 @@ export default function Judge() {
           </View>
         )
       }>
+      {clockSeat && <ClockPanel contest={contest} participants={participants} seat={clockSeat} />}
+      {!isOrg && info && <JudgePenalties contest={contest} participants={participants} seat={info} current={current} />}
       {roaming && current && <Button fit title="Retour à la liste" icon="left" variant="secondary" onPress={() => setSelected(null)} />}
       {queue.length > 1 && (
         <Row wrap>
