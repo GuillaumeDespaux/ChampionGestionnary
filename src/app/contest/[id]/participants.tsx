@@ -404,12 +404,14 @@ export default function Participants() {
                     onPress={() => cancelEnd(p)}
                   />
                 )}
-                {isOrg || p.status === 'registered' ? (
+                {!isOrg && canUnarrive(p, marks) && (
+                  <Button style={{ flex: 1 }} icon="undo" title="Annuler l'arrivée" variant="secondary" onPress={() => unarrive(p)} />
+                )}
+                {isOrg || p.status === 'registered' || canUnarrive(p, marks) ? (
                   <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
                 ) : (
                   <Button style={{ flex: 1 }} icon="edit" title="Corriger les infos" variant="secondary" onPress={() => setEditing(p.id)} />
                 )}
-                {!isOrg && canUnarrive(p, marks) && <IconButton icon="undo" label={`Annuler l'arrivée de ${p.name}`} onPress={() => unarrive(p)} />}
                 {isOrg && (
                   <IconButton
                     icon={open ? 'close' : 'more'}
