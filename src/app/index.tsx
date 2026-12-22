@@ -12,7 +12,7 @@ import { buildContest, PRESETS, type PresetId } from '@/lib/presets';
 import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type AccessRole, type Membership } from '@/lib/types';
 import { compareVersions } from '@/lib/compareVersions';
 import { APP_VERSION } from '@/lib/version';
-import { C, font } from '@/theme/tokens';
+import { font } from '@/theme/tokens';
 
 export default function Home() {
   const backend = useBackend();
