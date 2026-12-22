@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { allMarksIn, byPassage, clockOffset, clockText, elapsed, movePassage, overSeconds, penaltiesOf, toAutoEnd, undoPatch, withdrawPatch } from '../../src/lib/passage';
+import { allMarksIn, byPassage, clockOffset, clockText, elapsed, lastStopped, movePassage, nextUp, overSeconds, penaltiesOf, toAutoEnd, undoPatch, withdrawPatch } from '../../src/lib/passage';
 import { computeResult, ranking } from '../../src/lib/scoring';
 import type { Contest, Participant, Penalty, Score } from '../../src/lib/types';
 
@@ -106,4 +106,19 @@ test('horloge : écart avec le serveur, petite imprécision et réponse lente ig
   assert.equal(clockOffset(date, t - 60_000, t), null);
   assert.equal(clockOffset(null, t, t), null);
   assert.equal(clockOffset('n importe quoi', t, t), null);
+});
+
+test('chrono : le juge voit les arrivés de ses tables, dans l’ordre de passage', () => {
+  const at = (id: string, bib: number, extra = {}) => person(id, bib, { status: 'arrived', tableId: 't1', ...extra });
+  const list = [at('a', 1), at('b', 2, { order: 1 }), at('c', 3, { tableId: 't2' }), at('d', 4, { status: 'registered' }), at('e', 5, { tableId: null })];
+  assert.deepEqual(nextUp(list, ['t1']).map((p) => p.id), ['b', 'a', 'e']);
+  // Itinérant : sans table, impossible de savoir laquelle.
+  assert.deepEqual(nextUp(list, ['t1', 't2']).map((p) => p.id), ['b', 'a', 'c']);
+});
+
+test('chrono : on reprend seulement le dernier arrêté, si la table est libre', () => {
+  const done = (id: string, endedAt: number, tableId = 't1') => person(id, 1, { status: 'done', tableId, startedAt: 1, endedAt });
+  const list = [done('a', 10), done('b', 30), done('c', 40, 't2')];
+  assert.equal(lastStopped(list, ['t1'])?.id, 'b');
+  assert.equal(lastStopped([...list, person('d', 4, { status: 'ongoing', tableId: 't1', startedAt: 50, endedAt: null })], ['t1']), undefined);
 });

@@ -133,8 +133,12 @@ export interface Contest {
   timing?: { limitMin: number; points: number; perMinute: boolean };
   /** Autres pénalités proposées à l'organisateur (retard, règle non respectée…). */
   penaltyTypes?: PenaltyType[];
+  /** Qui peut appliquer chaque pénalité, en plus de l'organisateur : id du type (ou « dq », « temps ») → sièges, et points vérifiés par les règles. */
+  penaltyRights?: Record<string, { seats: string[]; points: number }>;
   /** false : un passage ne se termine pas tout seul quand tous les juges ont noté. */
   autoEnd?: boolean;
+  /** Sièges dont le juge lance et arrête le chrono, à sa table (id du siège, ou du juge itinérant). Vide : l'organisateur seulement. */
+  clockSeats?: string[];
   /** Version minimale de l'app demandée par l'organisateur : les tablettes plus anciennes sont prévenues. */
   minVersion?: string;
   /** Message libre poussé par la régie sur l'écran speaker. */
@@ -161,7 +165,8 @@ export interface PenaltyType {
 }
 
 /**
- * Décision de l'organisateur sur un candidat (contests/{id}/penalties/{id}), lisible par lui seul.
+ * Décision sur un candidat (contests/{id}/penalties/{id}), ou pénalité donnée par un juge autorisé.
+ * L'organisateur lit tout, un juge seulement les siennes.
  * Le dépassement de temps n'est pas enregistré : il se calcule d'après le chrono. On garde seulement
  * la décision de l'annuler (timeWaived) ou de le compter après une fin automatique (timeCounted).
  */
@@ -169,6 +174,11 @@ export interface Penalty {
   id: string;
   participantId: string;
   kind: 'points' | 'disqualified' | 'timeWaived' | 'timeCounted';
+  /** Donnée par un juge : type, siège et nom. Absents : l'organisateur. */
+  typeId?: string;
+  seatId?: string;
+  judgeId?: string;
+  judgeName?: string;
   name: string;
   points: number;
   reason: string;
@@ -303,7 +313,9 @@ export interface Participant {
   order?: number;
   /** Terminé tout seul quand tous les juges ont noté : l'heure de fin n'est pas celle du chrono. */
   autoEnded?: boolean;
-  /** L'organisateur a annulé la fin : ne pas terminer tout seul. */
+  /** Siège du juge qui a touché le chrono en dernier. Les règles Firestore vérifient qu'il y est placé. */
+  clockSeat?: string | null;
+  /** La fin a été annulée : ne pas terminer tout seul. */
   noAutoEnd?: boolean;
   /** État avant le forfait, pour pouvoir l'annuler. */
   previousStatus?: ParticipantStatus;

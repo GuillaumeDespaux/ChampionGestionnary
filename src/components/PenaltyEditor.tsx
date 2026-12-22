@@ -121,7 +121,7 @@ export function PenaltyEditor({ contest, p, penalties, onClose }: { contest: Con
           )}
         </>
       )}
-      <Muted>Visible par l'organisateur seulement.</Muted>
+      <Muted>Les juges ne voient jamais ces points. Un juge autorisé voit seulement les pénalités qu'il a données.</Muted>
     </Card>
   );
 }

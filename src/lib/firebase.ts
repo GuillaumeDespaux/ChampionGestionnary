@@ -735,9 +735,17 @@ export class FirebaseBackend implements Backend {
       );
   }
 
-  watchPenalties(contestId: string, cb: (p: Penalty[]) => void) {
+  watchPenalties(contestId: string, cb: (p: Penalty[]) => void, judgeId?: string) {
     const path = ['contests', contestId, 'penalties'];
-    return this.listenCached(contestId, 'penalties', path, this.col(path), () => true, (d) => cb(d as Penalty[]));
+    const col = this.col(path);
+    return this.listenCached(
+      contestId,
+      judgeId ? `penalties.${judgeId}` : 'penalties',
+      path,
+      judgeId ? query(col, where('judgeId', '==', judgeId)) : col,
+      (d) => !judgeId || d.judgeId === judgeId,
+      (d) => cb(d as Penalty[]),
+    );
   }
 
   async savePenalty(contestId: string, penalty: Penalty) {

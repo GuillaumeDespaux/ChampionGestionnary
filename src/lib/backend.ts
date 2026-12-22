@@ -89,7 +89,8 @@ export interface Backend {
   deleteParticipant(contestId: string, id: string): Promise<void>;
 
   /** Pénalités et disqualifications : organisateur seulement. */
-  watchPenalties(contestId: string, cb: (penalties: Penalty[]) => void): Unsubscribe;
+  /** judgeId : seulement les pénalités données par ce juge. */
+  watchPenalties(contestId: string, cb: (penalties: Penalty[]) => void, judgeId?: string): Unsubscribe;
   savePenalty(contestId: string, penalty: Penalty): Promise<void>;
   deletePenalty(contestId: string, id: string): Promise<void>;
 

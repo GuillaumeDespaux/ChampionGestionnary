@@ -1,4 +1,4 @@
-import { allSeats, seatDone } from './judges';
+import { allSeats, keepSeats, seatDone } from './judges';
 import type { Contest, Participant, Penalty, ScoredMark } from './types';
 
 type Mark = Pick<ScoredMark, 'participantId' | 'tableId' | 'seatId'>;
@@ -42,6 +42,24 @@ export function undoPatch(p: Participant): Partial<Participant> {
   return { status: 'ongoing', endedAt: null, autoEnded: false, noAutoEnd: true };
 }
 export const requeuePatch = (): Partial<Participant> => ({ status: 'arrived', startedAt: null, endedAt: null, autoEnded: false, noAutoEnd: false });
+
+// ---------- Qui lance le chrono ----------
+
+/** Candidats arrivés que ces tables attendent, dans l'ordre de passage. Sans table : seulement s'il n'y a pas de doute. */
+export function nextUp(participants: Participant[], tableIds: string[]): Participant[] {
+  return participants
+    .filter((p) => p.status === 'arrived' && (p.tableId ? tableIds.includes(p.tableId) : tableIds.length === 1))
+    .sort(byPassage);
+}
+
+/** Dernier chrono arrêté à ces tables, tant que personne d'autre n'y est parti : une erreur se rattrape. */
+export function lastStopped(participants: Participant[], tableIds: string[]): Participant | undefined {
+  const here = participants.filter((p) => p.tableId && tableIds.includes(p.tableId));
+  const busy = new Set(here.filter((p) => p.status === 'ongoing').map((p) => p.tableId));
+  return here
+    .filter((p) => p.status === 'done' && p.startedAt && p.endedAt && !busy.has(p.tableId))
+    .sort((a, b) => b.endedAt! - a.endedAt!)[0];
+}
 
 /** Tous les juges attendus ont noté : le passage peut se terminer tout seul. */
 export function allMarksIn(contest: Contest, marks: Mark[], p: Participant): boolean {
@@ -98,6 +116,35 @@ export const DEFAULT_PENALTIES = [
   { id: 'regle', name: 'Règle non respectée', points: 20 },
 ];
 
+/** Disqualification et dépassement de temps : pas des types saisis, mais l'organisateur choisit aussi qui les applique. */
+export const DISQUALIFY = 'dq';
+export const TIME = 'temps';
+
+/** Tout ce qui peut être confié à un juge. */
+export const penaltyKinds = (contest: Contest) => [
+  ...(contest.penaltyTypes ?? DEFAULT_PENALTIES).filter((x) => x.name.trim()),
+  { id: DISQUALIFY, name: 'Disqualification', points: 0 },
+  { id: TIME, name: 'Dépassement de temps', points: 0 },
+];
+
+/** Droits à enregistrer : sans les sièges ni les types supprimés, avec les points à jour. */
+export const penaltyRights = (contest: Contest): NonNullable<Contest['penaltyRights']> =>
+  Object.fromEntries(
+    penaltyKinds(contest).flatMap(({ id, points }) => {
+      const seats = keepSeats(contest, contest.penaltyRights?.[id]?.seats);
+      return seats.length ? [[id, { seats, points }]] : [];
+    }),
+  );
+
+export const penaltiesFor = (contest: Contest, seatId: string) => penaltyKinds(contest).filter((x) => contest.penaltyRights?.[x.id]?.seats.includes(seatId));
+
+const two = (n: number) => String(n).padStart(2, '0');
+/** « motif, par Claire MOREAU à 14:05 » quand un juge l'a donnée. */
+const signed = (x: Penalty) => {
+  const at = new Date(x.at);
+  return [x.reason, x.judgeName && `par ${x.judgeName} à ${two(at.getHours())}:${two(at.getMinutes())}`].filter(Boolean).join(', ');
+};
+
 export interface PenaltyLine {
   id: string;
   name: string;
@@ -135,22 +182,23 @@ export function penaltiesOf(contest: Contest, p: Participant, all: Penalty[]): P
   const lines: PenaltyLine[] = mine
     .filter((x) => x.kind === 'points')
     .sort((a, b) => a.at - b.at)
-    .map(({ id, name, points, reason }) => ({ id, name, points, reason, auto: false }));
+    .map((x) => ({ id: x.id, name: x.name, points: x.points, reason: signed(x), auto: false }));
   const over = p.status === 'done' ? overSeconds(contest, elapsed(p, 0)) : 0;
   const { points = 0, perMinute = false } = contest.timing ?? {};
   let undecided: PenaltyLine | null = null;
+  const counted = mine.find((x) => x.kind === 'timeCounted');
   const waived = mine.some((x) => x.kind === 'timeWaived');
   if (over && points && !waived) {
     const line = {
       id: timePenaltyId(p.id),
       name: 'Temps dépassé',
       points: perMinute ? points * Math.ceil(over / 60) : points,
-      reason: `+${clockText(over * 1000)}`,
+      reason: [`+${clockText(over * 1000)}`, counted?.judgeName && signed(counted)].filter(Boolean).join(' · '),
       auto: true,
     };
-    if (p.autoEnded && !mine.some((x) => x.kind === 'timeCounted')) undecided = line;
+    if (p.autoEnded && !counted) undecided = line;
     else lines.unshift(line);
   }
   const dq = mine.find((x) => x.kind === 'disqualified');
-  return { lines, points: lines.reduce((s, l) => s + l.points, 0), disqualified: dq ? dq.reason || 'Sans motif' : null, undecided, waived: waived && over > 0 };
+  return { lines, points: lines.reduce((s, l) => s + l.points, 0), disqualified: dq ? signed(dq) || 'Sans motif' : null, undecided, waived: waived && over > 0 };
 }

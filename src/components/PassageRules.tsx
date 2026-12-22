@@ -1,11 +1,25 @@
-import { DEFAULT_PENALTIES } from '@/lib/passage';
+import { View } from 'react-native';
+
+import { clockSeats, keepSeats, seatChoices } from '@/lib/judges';
+import { DEFAULT_PENALTIES, DISQUALIFY, TIME } from '@/lib/passage';
 import { newId, type Contest, type PenaltyType } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
 import { NumberField } from './GridEditor';
-import { Button, Card, Field, H2, IconButton, Label, Muted, Row, Segmented } from './ui';
+import { Button, Card, Chip, Field, H2, IconButton, Label, Muted, Row, Segmented } from './ui';
 
-type Patch = Partial<Pick<Contest, 'timing' | 'penaltyTypes' | 'autoEnd'>>;
+type Patch = Partial<Pick<Contest, 'timing' | 'penaltyTypes' | 'autoEnd' | 'clockSeats' | 'penaltyRights'>>;
+
+/** Sièges de jury à choisir : une composition de table, plus les itinérants. */
+function SeatChips({ contest, value, onChange }: { contest: Contest; value: string[]; onChange: (seats: string[]) => void }) {
+  return (
+    <Row wrap>
+      {seatChoices(contest).map((c) => (
+        <Chip key={c.id} label={c.label} active={value.includes(c.id)} onPress={() => onChange(value.includes(c.id) ? value.filter((x) => x !== c.id) : [...value, c.id])} />
+      ))}
+    </Row>
+  );
+}
 
 /** Temps limite, fin automatique et pénalités du concours. */
 export function PassageRules({ contest, onChange }: { contest: Contest; onChange: (patch: Patch) => void }) {
@@ -13,13 +27,35 @@ export function PassageRules({ contest, onChange }: { contest: Contest; onChange
   const types = contest.penaltyTypes ?? DEFAULT_PENALTIES;
   const setTiming = (patch: Partial<typeof timing>) => onChange({ timing: { ...timing, ...patch } });
   const setType = (id: string, patch: Partial<PenaltyType>) => onChange({ penaltyTypes: types.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const keepers = clockSeats(contest);
+  const judges = seatChoices(contest).filter((c) => keepers.includes(c.id)).flatMap((c) => c.judges);
+  const rights = (id: string, name: string) =>
+    !!contest.judges && (
+      <>
+        <Muted>{name}, en plus de toi :</Muted>
+        <SeatChips
+          contest={contest}
+          value={keepSeats(contest, contest.penaltyRights?.[id]?.seats)}
+          onChange={(seats) => onChange({ penaltyRights: { ...contest.penaltyRights, [id]: { points: 0, ...contest.penaltyRights?.[id], seats } } })}
+        />
+      </>
+    );
   return (
     <Card>
       <H2>Temps et pénalités</H2>
       <Muted>
-        Le chrono part avec « Démarrer » et s'arrête avec « Terminer ». Les points sont retirés du total du candidat. Les juges et le speaker
-        voient le temps, jamais les points retirés.
+        Les points sont retirés du total du candidat. Les juges et le speaker voient le temps, jamais les points retirés.
       </Muted>
+      <Label>Qui lance et arrête le chrono</Label>
+      <SeatChips contest={contest} value={keepers} onChange={(seats) => onChange({ clockSeats: seats })} />
+      {keepers.length ? (
+        <Muted>
+          {judges.length ? `Aujourd'hui : ${judges.join(', ')}. ` : ''}Chacun le fait pour ses tables. Si tu remplaces un juge, le remplaçant prend le relais. Tu peux
+          toujours le faire aussi, dans « Participants ».
+        </Muted>
+      ) : (
+        <Muted style={{ color: C.warningText }}>Aucun juge choisi : toi seul peux lancer et arrêter le chrono, dans « Participants ».</Muted>
+      )}
       <NumberField label="Temps limite d'un passage, en minutes (0 = pas de limite)" value={timing.limitMin} onChange={(limitMin) => setTiming({ limitMin })} />
       {timing.limitMin > 0 && (
         <>
@@ -34,6 +70,7 @@ export function PassageRules({ contest, onChange }: { contest: Contest; onChange
           />
         </>
       )}
+      {timing.limitMin > 0 && contest.autoEnd !== false && rights(TIME, 'Si un passage se termine tout seul en retard, qui peut confirmer le dépassement')}
       <Label>Quand tous les juges ont noté un candidat</Label>
       <Segmented
         options={[
@@ -45,13 +82,19 @@ export function PassageRules({ contest, onChange }: { contest: Contest; onChange
       />
       <Label>Autres pénalités</Label>
       {types.map((x) => (
-        <Row key={x.id} style={{ alignItems: 'flex-end', borderTopWidth: 1, borderColor: C.border, paddingTop: 12 }}>
-          <Field containerStyle={{ flex: 2 }} label="Nom" value={x.name} onChangeText={(name) => setType(x.id, { name })} />
-          <NumberField containerStyle={{ flex: 1 }} label="Points" value={x.points} onChange={(points) => setType(x.id, { points })} />
-          <IconButton icon="trash" tone="danger" label={`Supprimer la pénalité ${x.name}`} onPress={() => onChange({ penaltyTypes: types.filter((y) => y.id !== x.id) })} />
-        </Row>
+        <View key={x.id} style={{ gap: 8, borderTopWidth: 1, borderColor: C.border, paddingTop: 12 }}>
+          <Row style={{ alignItems: 'flex-end' }}>
+            <Field containerStyle={{ flex: 2 }} label="Nom" value={x.name} onChangeText={(name) => setType(x.id, { name })} />
+            <NumberField containerStyle={{ flex: 1 }} label="Points" value={x.points} onChange={(points) => setType(x.id, { points })} />
+            <IconButton icon="trash" tone="danger" label={`Supprimer la pénalité ${x.name}`} onPress={() => onChange({ penaltyTypes: types.filter((y) => y.id !== x.id) })} />
+          </Row>
+          {rights(x.id, 'Qui peut la donner')}
+        </View>
       ))}
       <Button icon="plus" title="Ajouter une pénalité" variant="secondary" onPress={() => onChange({ penaltyTypes: [...types, { id: newId(), name: '', points: 0 }] })} />
+      {!!contest.judges && <Label>Disqualification</Label>}
+      {rights(DISQUALIFY, 'Qui peut disqualifier')}
+      {!!contest.judges && <Muted>Un juge donne une pénalité à ses tables, avec un motif. Il ne voit jamais les points, et tu peux toujours l'annuler.</Muted>}
     </Card>
   );
 }

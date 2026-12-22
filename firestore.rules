@@ -2,8 +2,8 @@ rules_version = '2';
 // Accès par code : chaque appareil (compte anonyme Firebase) s'enregistre dans contests/{id}/members/{uid}
 // avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
 //   organizer : tout
-//   reception : participants (lecture + écriture), aucune note
-//   judge     : participants (lecture, et fin automatique du passage quand tous ont noté), uniquement SES notes. Son siège vient de contests/{id}.placements,
+//   reception : participants (lecture, arrivée et correction des infos), ni chrono, ni aucune note
+//   judge     : participants (lecture, fin automatique du passage quand tous ont noté, chrono si l'organisateur a choisi son siège), uniquement SES notes. Son siège vient de contests/{id}.placements,
 //               que seul l'organisateur modifie (anciens concours : siège écrit dans son code)
 //   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
 //   public    : concours + participants (lecture), aucune note
@@ -60,6 +60,54 @@ service cloud.firestore {
     function markOpen(cid, sid) {
       return !(contestData(cid).get('status', '') == 'finished' && contestData(cid).get('resultsPublished', false) == true)
         || sid in contestData(cid).get('reopened', {});
+    }
+    // Siège choisi par l'organisateur pour le chrono, et tenu par ce juge à la table du candidat.
+    function keepsClock(cid) {
+      let p = request.resource.data;
+      return isJudge(cid) && p.tableId is string
+        && p.get('clockSeat', null) in contestData(cid).get('clockSeats', [])
+        && (myJudgeId(cid) != null
+          ? heldSeat(cid, p.tableId, p.clockSeat)
+          : !('judges' in contestData(cid)) && p.tableId == me(cid).tableId && p.clockSeat == me(cid).seatId);
+    }
+    function changes(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function clockStarts() {
+      return resource.data.status == 'arrived' && request.resource.data.status == 'ongoing'
+        && resource.data.tableId in [null, request.resource.data.tableId]
+        && request.resource.data.startedAt is number && request.resource.data.endedAt == null
+        && changes(['status', 'tableId', 'startedAt', 'endedAt', 'autoEnded', 'noAutoEnd', 'clockSeat']);
+    }
+    function clockStops() {
+      return resource.data.status == 'ongoing' && request.resource.data.status == 'done'
+        && request.resource.data.endedAt is number && request.resource.data.get('autoEnded', false) == false
+        && changes(['status', 'endedAt', 'autoEnded', 'clockSeat']);
+    }
+    // Arrêté par erreur : le chrono reprend, tant que le classement n'est pas publié.
+    function clockResumes(cid) {
+      return resource.data.status == 'done' && request.resource.data.status == 'ongoing'
+        && request.resource.data.endedAt == null
+        && contestData(cid).get('resultsPublished', false) != true
+        && changes(['status', 'endedAt', 'autoEnded', 'noAutoEnd', 'clockSeat']);
+    }
+    function ownPenalty(cid) {
+      return isJudge(cid) && myJudgeId(cid) != null && resource.data.get('judgeId', null) == myJudgeId(cid);
+    }
+    // Pénalité d'un type confié au siège de ce juge, pour un candidat de ses tables, avec les points choisis par l'organisateur.
+    function mayPenalise(cid, id) {
+      let p = request.resource.data;
+      let right = contestData(cid).get('penaltyRights', {}).get(p.typeId, null);
+      let table = get(/databases/$(database)/documents/contests/$(cid)/participants/$(p.participantId)).data.tableId;
+      return isJudge(cid) && myJudgeId(cid) != null && p.judgeId == myJudgeId(cid) && p.id == id
+        && right != null && p.seatId in right.seats && p.points == right.points
+        && table is string && heldSeat(cid, table, p.seatId)
+        && p.reason is string && p.reason.size() > 0
+        && contestData(cid).get('resultsPublished', false) != true
+        && (p.typeId == 'dq' ? p.kind == 'disqualified' && id == p.participantId + '_dq'
+          : p.typeId == 'temps' ? p.kind == 'timeCounted' && id == p.participantId + '_temps'
+          : p.kind == 'points')
+        && p.keys().hasOnly(['id', 'participantId', 'kind', 'name', 'points', 'reason', 'at', 'typeId', 'seatId', 'judgeId', 'judgeName']);
     }
     function scoreIdOk(sid) {
       return sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId;
@@ -119,9 +167,12 @@ service cloud.firestore {
         allow read, write: if isOrg(cid);
       }
 
-      // Pénalités et disqualifications : ni le juge, ni le speaker, ni l'accueil ne les lisent.
       match /penalties/{id} {
+        // Un juge ne lit et n'annule que les siennes. Ni le speaker, ni l'accueil ne les lisent.
         allow read, write: if isOrg(cid);
+        allow read: if ownPenalty(cid);
+        allow delete: if ownPenalty(cid) && contestData(cid).get('resultsPublished', false) != true;
+        allow create: if mayPenalise(cid, id);
       }
 
       match /placementLog/{id} {
@@ -136,7 +187,13 @@ service cloud.firestore {
 
       match /participants/{pid} {
         allow read: if isMember(cid);
-        allow write: if hasRole(cid, ['organizer', 'reception']);
+        allow write: if isOrg(cid);
+        // L'accueil marque l'arrivée et corrige les infos, rien d'autre.
+        allow update: if hasRole(cid, ['reception'])
+          && changes(['bib', 'name', 'lastName', 'firstName', 'fields', 'quantities', 'club', 'category', 'status', 'arrivedAt'])
+          && (request.resource.data.status == resource.data.status
+            || (resource.data.status == 'registered' && request.resource.data.status == 'arrived'));
+        allow update: if (clockStarts() || clockStops() || clockResumes(cid)) && keepsClock(cid);
         // La tablette du dernier juge termine le passage quand toutes les notes sont là, et rien d'autre.
         allow update: if isJudge(cid)
           && contestData(cid).get('autoEnd', true) == true

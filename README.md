@@ -45,7 +45,7 @@ et ne voit que les écrans de son rôle :
 | Rôle | Écrans | Notes |
 |---|---|---|
 | Organisateur | Tout (gestion, juges, codes, appareils, participants, notation, speaker, public, classement) | Lit toutes les notes |
-| Accueil | Participants (arrivées, passages, import) | Aucune note |
+| Accueil | Participants : marquer l'arrivée, corriger les infos. Ni chrono, ni forfait, ni ajout | Aucune note |
 | Juge | Notation du siège où l'organisateur l'a placé (**un badge par juge**) | Ne lit que ses propres notes |
 | Speaker | Écran speaker | Aucune note ; voit le classement figé quand l'organisateur le publie |
 | Affichage public | Ordre de passage et horaires estimés | Aucune note |
@@ -96,7 +96,7 @@ de les passer aux badges personnels.
 | Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille en arbre (catégories et sous-critères, en points ou en pourcentages), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
 | Juges | Régie | Liste, badges, placement aux tables, remplacements, historique |
 | Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
-| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, annulation, **ordre de passage** modifiable, pénalités (organisateur), changement de table, message au speaker, suivi des juges ayant noté |
+| Participants | Régie (tout) / accueil (seulement *Marquer arrivé* et corriger une fiche) | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Démarrer → Terminer, forfait, annulation, **ordre de passage** modifiable, pénalités (organisateur), changement de table, message au speaker, suivi des juges ayant noté |
 | Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger. Chrono du candidat, son et vibration à l'arrivée du suivant, écran toujours allumé |
 | Speaker | Speaker | Deux vues : **Liste** (en piste, à suivre, derniers passages) et **En piste** (une grande fiche par candidat en piste, dans l'ordre des numéros, qu'on fait glisser ; les suivants n'y sont jamais). Message de la régie en haut. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
@@ -109,12 +109,15 @@ Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenn
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000), moins les pénalités. À égalité, l'organisateur choisit l'ordre des types de jury ou des critères
 qui départagent (*Gestion → Égalités et écarts*) ; sinon, ex-aequo = même rang.
 
-**Temps et pénalités** (*Gestion → Temps et pénalités*) : le chrono part avec *Démarrer* et s'arrête avec *Terminer*. Il est calculé sur
+**Temps et pénalités** (*Gestion → Temps et pénalités*) : **l'organisateur choisit le ou les sièges qui lancent et arrêtent le
+chrono** (ex. le J Fabrication de chaque table, ou un juge itinérant). Ce juge a les boutons sur son écran, pour ses tables ; un remplaçant prend le relais.
+Sans choix, seul l'organisateur le fait, dans *Participants*. Le chrono est calculé sur
 chaque tablette à partir de l'heure de départ, donc il continue sans réseau.
 Une tablette mal réglée est corrigée avec l'heure du serveur (`src/lib/clock.ts`).
 Temps limite dépassé : points retirés du total, une fois ou par minute commencée. Autres pénalités (retard, règle non respectée…) et
 disqualification : dans *Participants* ou *Classement*, toujours avec un motif. La régie, l'accueil, les juges et le speaker voient le temps ;
-**les points retirés ne sont lisibles que par l'organisateur**. Le jury de table voit aussi le chrono du candidat suivant, pendant qu'il note le précédent.
+**les points retirés ne s'affichent que chez l'organisateur**. Pour chaque type de pénalité, la disqualification et la confirmation d'un
+dépassement, l'organisateur choisit aussi les sièges de juge qui peuvent la donner : ils voient son nom, jamais les points, et n'annulent que les leurs. Le jury de table voit aussi le chrono du candidat suivant, pendant qu'il note le précédent.
 
 **Fin d'un passage** : *Terminer*, ou toute seule quand tous les juges attendus ont noté (réglable). Dans ce deuxième cas, l'heure de fin est
 celle de la dernière note : si le temps limite est dépassé, rien n'est retiré tant que l'organisateur n'a pas décidé.
@@ -129,7 +132,7 @@ Changer la grille quand des notes existent demande deux confirmations.
 **Juges itinérants** : un type de jury peut ne pas être assis à une table (ex. Hygiène). Dans *Gestion*, on choisit le nombre de juges,
 plus petit ou plus grand que le nombre de tables, et les tables que chacun suit. *Un seul juge* : ils se partagent les candidats.
 *Tous* : chaque candidat reçoit la note de tous les juges itinérants qui suivent sa table, puis on fait la moyenne.
-Il faut la version 1.4.0 sur toutes les tablettes (chrono, pénalités, verrou).
+Il faut la version 1.4.1 sur toutes les tablettes (chrono lancé par un juge, accueil limité aux arrivées).
 
 **Grille en arbre** : type de jury → catégories → sous-critères (jusqu'à 4 niveaux).
 Une catégorie qui a des sous-critères est un simple titre ; sans sous-critère, elle est notée elle-même (sur 100 ou Oui / Non).
@@ -155,7 +158,7 @@ donc pas de donnée confidentielle dans ces champs.
 
 **Import des inscriptions** : 1re feuille du fichier, 1re ligne = en-têtes. *Dossard*, *Nom* et *Prénom* sont reconnus,
 les autres colonnes vont dans le champ du même nom (accents et majuscules ignorés). Une colonne inconnue crée un champ
-texte si c'est l'organisateur qui importe ; à l'accueil elle est ignorée et signalée. Champ liste : valeurs séparées par « , » ou « ; ».
+texte. Champ liste : valeurs séparées par « , » ou « ; ».
 Liste avec quantités : `Tomate:120; Mozzarella:80; Basilic` dans une seule colonne (`Mozzarella:0,5 kg` pour une autre unité).
 CSV en UTF-8 ou Windows-1252 (export Excel FR).
 

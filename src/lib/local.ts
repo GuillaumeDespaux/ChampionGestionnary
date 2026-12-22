@@ -206,8 +206,8 @@ export class LocalBackend implements Backend {
     });
   }
 
-  watchPenalties(contestId: string, cb: (p: Penalty[]) => void) {
-    return this.watch(() => cb(Object.values(this.db.penalties?.[contestId] ?? {})));
+  watchPenalties(contestId: string, cb: (p: Penalty[]) => void, judgeId?: string) {
+    return this.watch(() => cb(Object.values(this.db.penalties?.[contestId] ?? {}).filter((x) => !judgeId || x.judgeId === judgeId)));
   }
 
   async savePenalty(contestId: string, penalty: Penalty) {

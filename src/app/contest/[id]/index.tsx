@@ -7,7 +7,7 @@ import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, Split, T } from '@/components/ui';
 import { useAutoEnd, useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
-import { allSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
+import { allSeats, clockSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
 import { isLocked } from '@/lib/lock';
 import { ranking } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
@@ -38,11 +38,13 @@ export default function ContestHub() {
   const emptySeats = contest.judges ? allSeats(contest).filter((s) => !s.judge).length : 0;
   const judgesSub = emptySeats > 0 ? `${emptySeats} siège${emptySeats > 1 ? 's' : ''} à remplir` : 'Placement et réserve';
 
+  const noKeeper = !clockSeats(contest).length;
+
   const sections: { title: string; tiles: Tile[] }[] = [
     {
       title: 'Préparer',
       tiles: [
-        { icon: 'settings', title: 'Gestion', sub: 'Grille et tables', href: 'setup' },
+        { icon: 'settings', title: 'Gestion', sub: noKeeper ? 'Chrono : choisir un juge' : 'Grille et tables', href: 'setup', tone: noKeeper ? 'warning' : undefined },
         { icon: 'swap', title: 'Juges', sub: judgesSub, href: 'judges', tone: emptySeats > 0 ? 'warning' : undefined },
         { icon: 'key', title: "Codes d'accès", sub: "Inviter l'équipe", href: 'access' },
         { icon: 'tablet', title: 'Appareils', sub: 'Tablettes connectées', href: 'devices' },
