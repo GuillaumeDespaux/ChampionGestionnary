@@ -8,7 +8,7 @@ import { missingCodes } from '@/lib/access';
 import { useBackend, useCodes, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { norm } from '@/lib/fields';
 import { pickParticipantsFile } from '@/lib/importParticipants';
-import { allSeats, canHold, cleanPlacements, judgeName, planMoves, seatOf, tablesText, unscored, type SeatInfo } from '@/lib/judges';
+import { allSeats, byName, canHold, cleanPlacements, groupJudges, judgeName, planMoves, seatOf, tablesText, unscored, type SeatInfo } from '@/lib/judges';
 import { softName } from '@/lib/softName';
 import { newId, type Contest, type JudgePerson, type PlacementChange } from '@/lib/types';
 import { qrPayload } from '@/lib/useJoin';
@@ -62,7 +62,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
   const [open, setOpen] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const seats = allSeats(contest);
-  const free = judges.filter((j) => !seats.some((s) => s.judge?.id === j.id));
+  const free = judges.filter((j) => !seats.some((s) => s.judge?.id === j.id)).sort(byName);
 
   const toggle = (key: string) => {
     setOpen(open === key ? null : key);
@@ -179,6 +179,8 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
   const [editing, setEditing] = useState<string | null>(judges.length ? null : 'new');
   const [badge, setBadge] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  /** Types repliés. */
+  const [folded, setFolded] = useState<string[]>([]);
 
   /** Enregistre la liste et crée les badges manquants. */
   const save = async (list: JudgePerson[]) => {
@@ -244,7 +246,6 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
     }
   };
 
-  const sorted = [...judges].sort((a, b) => a.lastName.localeCompare(b.lastName, 'fr'));
   return (
     <>
       {editing === 'new' ? (
@@ -266,8 +267,35 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
       {!judges.length && (
         <Empty icon="users" title="Aucun juge" text="Ajoute tous les juges, y compris les remplaçants. Tu les places ensuite aux tables." />
       )}
-      <Grid max={3}>
-      {sorted.map((j) => {
+      {judges.length > 0 && groupJudges(contest, judges).map((g) => {
+        const total = g.placed.length + g.reserve.length;
+        const closed = folded.includes(g.roleId);
+        return (
+          <View key={g.roleId} style={{ gap: 12 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <View style={{ flex: 1 }}>
+                <H2>{g.name} ({total})</H2>
+                <Muted>
+                  {total ? `${g.placed.length} placé${g.placed.length > 1 ? 's' : ''} · ${g.reserve.length} en réserve` : 'Aucun juge de ce type.'}
+                </Muted>
+                {g.also.length > 0 && <Muted>Aussi en réserve pour ce type : {g.also.map((j) => softName(judgeName(j))).join(', ')}</Muted>}
+              </View>
+              {total > 0 && (
+                <IconButton
+                  icon={closed ? 'down' : 'up'}
+                  label={`${closed ? 'Ouvrir' : 'Replier'} ${g.name}`}
+                  onPress={() => setFolded(closed ? folded.filter((x) => x !== g.roleId) : [...folded, g.roleId])}
+                />
+              )}
+            </Row>
+            {!closed && <Grid max={3}>{[...g.placed.map((x) => x.judge), ...g.reserve].map(card)}</Grid>}
+          </View>
+        );
+      })}
+    </>
+  );
+
+  function card(j: JudgePerson) {
         if (editing === j.id)
           return (
             <Full key={j.id}>
@@ -290,7 +318,9 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
             <View style={{ gap: 6 }}>
               <T style={{ fontWeight: '700', fontSize: font.lg }}>{softName(judgeName(j))}</T>
               <Muted style={!roles && { color: C.danger }}>{roles || 'Aucune spécialité'}</Muted>
-              <Badge label={seat ? seat.label : 'En réserve'} tone={seat ? 'success' : 'warning'} />
+              <Row wrap style={{ gap: 8 }}>
+                <Badge label={seat ? seat.label : 'En réserve'} tone={seat ? 'success' : 'warning'} />
+              </Row>
             </View>
             {badge === j.id && code && (
               <View style={{ alignItems: 'center', gap: 12, padding: 16 }}>
@@ -315,10 +345,7 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
             </Row>
           </Card>
         );
-      })}
-      </Grid>
-    </>
-  );
+  }
 }
 
 function JudgeForm({
