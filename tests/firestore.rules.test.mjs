@@ -114,6 +114,8 @@ await t('replaced judge cannot overwrite replacement', assertFails(send(ja, note
 await t('judge lists own scores', assertSucceeds(getDocs(query(collection(ja, 'contests', cj, 'scores'), where('judgeId', '==', 'A')))));
 await t('judge lists all scores denied', assertFails(getDocs(collection(ja, 'contests', cj, 'scores'))));
 await t('device updates last activity', assertSucceeds(updateDoc(member(ja, 'ja'), { lastSeenAt: 2, device: '7' })));
+await t('device updates its app version', assertSucceeds(updateDoc(member(ja, 'ja'), { lastSeenAt: 2, device: '7', version: '1.1.0' })));
+await t('device cannot change its role with its version', assertFails(updateDoc(member(ja, 'ja'), { version: '1.1.0', role: 'organizer' })));
 await t('device changes its judge denied', assertFails(updateDoc(member(ja, 'ja'), { judgeId: 'B' })));
 await t('device lists devices denied', assertFails(getDocs(collection(ja, 'contests', cj, 'members'))));
 await t('organizer lists devices', assertSucceeds(getDocs(collection(o, 'contests', cj, 'members'))));

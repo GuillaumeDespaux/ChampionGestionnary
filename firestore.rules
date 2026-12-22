@@ -82,9 +82,9 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.seatId == request.resource.data.seatId
           )
         );
-        // Dernière activité et numéro de tablette, sans rien changer à l'accès.
+        // Dernière activité, numéro de tablette et version de l'app, sans rien changer à l'accès.
         allow update: if signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'device']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt', 'device', 'version']);
         allow delete: if isOrg(cid) || (signedIn() && request.auth.uid == uid);
       }
 

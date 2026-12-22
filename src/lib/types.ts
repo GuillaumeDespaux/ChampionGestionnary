@@ -78,6 +78,8 @@ export interface Contest {
   tables: JuryTable[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];
+  /** Version minimale de l'app demandée par l'organisateur : les tablettes plus anciennes sont prévenues. */
+  minVersion?: string;
   /** Message libre poussé par la régie sur l'écran speaker. */
   speakerMessage: string;
   /** Liste des juges. Absente sur les anciens concours, où le code est lié au siège. */
@@ -114,6 +116,8 @@ export interface Device {
   judgeId: string | null;
   /** Numéro ou nom donné à la tablette. */
   device: string;
+  /** Version de l'app sur cette tablette (absente avant la 1.1.0). */
+  version?: string;
   joinedAt: number;
   lastSeenAt: number;
 }

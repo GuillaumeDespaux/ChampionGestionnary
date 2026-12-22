@@ -40,6 +40,7 @@ import type {
   ScoredMark,
 } from './types';
 import { newId } from './types';
+import { APP_VERSION } from './version';
 
 export interface FirebaseSettings {
   apiKey: string;
@@ -170,6 +171,7 @@ export class FirebaseBackend implements Backend {
       tableId: m.tableId,
       seatId: m.seatId,
       device: await getDeviceName(),
+      version: APP_VERSION,
       joinedAt: now,
       lastSeenAt: now,
     };
@@ -223,7 +225,7 @@ export class FirebaseBackend implements Backend {
   /** Dernière activité de l'appareil. Une mise à jour ne recrée jamais une fiche supprimée. */
   private touch(contestId: string) {
     getDeviceName()
-      .then((device) => updateDoc(this.memberRef(contestId), { lastSeenAt: Date.now(), device }))
+      .then((device) => updateDoc(this.memberRef(contestId), { lastSeenAt: Date.now(), device, version: APP_VERSION }))
       .catch(() => undefined);
   }
 

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DeviceNumber } from '@/components/DeviceNumber';
 import { Button, Card, Field, H2, Muted, Screen, Segmented, T } from '@/components/ui';
 import { useBackendCtx, type AppSettings } from '@/lib/BackendContext';
+import { APP_VERSION } from '@/lib/version';
 import { C } from '@/theme/tokens';
 
 /** Extrait apiKey/projectId/appId/authDomain d'un bloc `const firebaseConfig = {...}` collé depuis la console. */
@@ -85,6 +86,7 @@ export default function Settings() {
           router.back();
         }}
       />
+      <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
     </Screen>
   );
 }

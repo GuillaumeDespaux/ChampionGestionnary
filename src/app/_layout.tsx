@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { SyncStatus } from '@/components/SyncStatus';
+import { VersionCheck } from '@/components/VersionCheck';
 import { C } from '@/theme/tokens';
 import { BackendProvider } from '@/lib/BackendContext';
 
@@ -9,6 +10,7 @@ export default function RootLayout() {
   return (
     <BackendProvider>
       <StatusBar style="dark" />
+      <VersionCheck />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: C.card },

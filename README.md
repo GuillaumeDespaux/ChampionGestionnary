@@ -16,6 +16,9 @@ création du concours, jury (un seul jury ou plusieurs tables de **2 juges**), s
 4. Autoriser *Installer des applis inconnues* quand Android le demande.
 5. Ouvrir le fichier téléchargé et toucher *Installer*.
 
+**Avant chaque nouvel APK** : dans `app.json`, augmenter `version` (ex. `1.2.0`) et ajouter 1 à `versionCode`. L'accueil, *Synchronisation* et
+*Appareils* affichent la version ; dans *Appareils*, l'organisateur voit les tablettes en retard et peut demander une version minimale.
+
 **Publier une nouvelle version** : sur GitHub, *Releases → Draft a new release*, choisir un tag, joindre l'APK nommé
 exactement `championnat.apk`, ne **pas** cocher *Set as a pre-release* (sinon le lien « latest » ne le trouve pas),
 puis *Publish release*. Le QR code reste toujours le même. Il ne fonctionne qu'à partir de la première release publiée.
@@ -133,6 +136,7 @@ contests/{contestId}/placementLog/{id}       historique des changements de juge
 npm install
 npx expo start          # puis "a" pour un émulateur/appareil Android
 npm run typecheck
+npm test                 # calcul des points, classement, versions
 ```
 
 Pour essayer la synchronisation sans toucher au vrai projet Firebase (émulateurs sur le PC, JDK requis) :
