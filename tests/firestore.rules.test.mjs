@@ -148,6 +148,23 @@ await t('disconnected device reads contest denied', assertFails(getDoc(doc(ja, '
 await t('disconnected device sends score denied', assertFails(send(ja, note('p4', 's1', 'A'))));
 await t('activity does not bring device back', assertFails(updateDoc(member(ja, 'ja'), { lastSeenAt: 3 })));
 await t('badge scanned again works', assertSucceeds(setDoc(member(ja, 'ja'), jm(ca))));
+// Juge itinérant : une clé de placement par table suivie (t1 et t2, pas t3)
+const at = (table, pid, judgeId) => ({ ...note(pid, 'r1', judgeId), id: `${pid}_${table}_r1`, tableId: table });
+const atMark = (n) => ({ id: n.id, participantId: n.participantId, tableId: n.tableId, seatId: n.seatId, judgeId: n.judgeId, judgeName: n.judgeName });
+const roam = (d, table, pid, judgeId) => send(d, at(table, pid, judgeId), atMark(at(table, pid, judgeId)));
+await t('organizer places roaming judge', assertSucceeds(updateDoc(doc(o, 'contests', cj), { placements: { 't1|s1': 'R', 't1|r1': 'B', 't2|r1': 'B' } })));
+await t('roaming judge scores table 1', assertSucceeds(roam(jb, 't1', 'p1', 'B')));
+await t('roaming judge scores table 2', assertSucceeds(roam(jb, 't2', 'p7', 'B')));
+await t('roaming judge corrects own score', assertSucceeds(roam(jb, 't2', 'p7', 'B')));
+await t('roaming judge on table not followed denied', assertFails(roam(jb, 't3', 'p8', 'B')));
+await t('seated judge uses roaming seat denied', assertFails(roam(jr, 't2', 'p9', 'R')));
+await t('roaming judge signs for another denied', assertFails(roam(jb, 't1', 'p2', 'R')));
+await t('roaming judge lists own scores', assertSucceeds(getDocs(query(collection(jb, 'contests', cj, 'scores'), where('judgeId', '==', 'B')))));
+await t('roaming judge reads another score denied', assertFails(getDoc(doc(jb, 'contests', cj, 'scores', 'p2_t1_s1'))));
+await t('organizer replaces roaming judge', assertSucceeds(updateDoc(doc(o, 'contests', cj), { placements: { 't1|r1': 'R', 't2|r1': 'R' }, pastPlacements: { 't1|r1': ['B'], 't2|r1': ['B'] } })));
+await t('new roaming judge scores', assertSucceeds(roam(jr, 't2', 'p9', 'R')));
+await t('new roaming judge cannot overwrite', assertFails(roam(jr, 't2', 'p7', 'R')));
+await t('late score of replaced roaming judge accepted', assertSucceeds(roam(jb, 't1', 'p5', 'B')));
 const block = writeBatch(o);
 block.delete(member(o, 'jb'));
 block.set(doc(o, 'contests', cj, 'blocked', 'jb'), { uid: 'jb', at: 1 });

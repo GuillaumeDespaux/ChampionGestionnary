@@ -51,6 +51,17 @@ export interface Seat {
   roleId: string;
 }
 
+/**
+ * Un juge itinérant : il n'est pas assis à une table, il passe de l'une à l'autre. Leur nombre ne dépend pas du nombre de tables.
+ * Sa note est rangée à la table du candidat ; il est donc placé sur « tableId|id » pour chacune de ses tables.
+ */
+export interface RoamingSeat {
+  id: string;
+  roleId: string;
+  /** Tables qu'il suit. Vide : toutes. */
+  tableIds: string[];
+}
+
 /** Un juge du concours. Sans siège (voir Contest.placements), il est en réserve. */
 export interface JudgePerson {
   id: string;
@@ -106,6 +117,10 @@ export interface Contest {
   totalPoints?: number;
   seats: Seat[];
   tables: JuryTable[];
+  /** Juges itinérants, en plus des sièges de chaque table. Un type de jury est soit assis, soit itinérant. */
+  roaming?: RoamingSeat[];
+  /** Types de jury itinérants où une seule note par candidat suffit : les juges se partagent les candidats. */
+  sharedRoleIds?: string[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];
   /** Version minimale de l'app demandée par l'organisateur : les tablettes plus anciennes sont prévenues. */

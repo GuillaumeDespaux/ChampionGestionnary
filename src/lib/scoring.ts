@@ -1,3 +1,4 @@
+import { expectedMarks } from './judges';
 import type { Contest, Criterion, JuryRole, Participant, Score } from './types';
 
 /** Points d'un critère à partir d'une note sur 100. */
@@ -55,19 +56,18 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[])
       role,
       average: rs.length ? rs.reduce((a, s) => a + scorePoints(contest, s), 0) / rs.length : null,
       received: rs.length,
-      expected: contest.seats.filter((seat) => seat.roleId === role.id).length,
+      expected: expectedMarks(contest, role.id, p.tableId, rs.length),
     };
   });
   const scored = perRole.filter((r) => r.average !== null);
-  const expected = contest.seats.length;
   return {
     participant: p,
     // Arrondi très fin : deux totaux égaux restent ex-aequo malgré les virgules des pourcentages.
     total: scored.length ? Math.round(scored.reduce((a, r) => a + (r.average ?? 0), 0) * 1e6) / 1e6 : null,
     perRole,
-    received: mine.length,
-    expected,
-    complete: mine.length >= expected,
+    received: perRole.reduce((a, r) => a + r.received, 0),
+    expected: perRole.reduce((a, r) => a + r.expected, 0),
+    complete: perRole.every((r) => r.received >= r.expected),
   };
 }
 

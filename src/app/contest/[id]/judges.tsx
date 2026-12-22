@@ -8,7 +8,7 @@ import { missingCodes } from '@/lib/access';
 import { useBackend, useCodes, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { norm } from '@/lib/fields';
 import { pickParticipantsFile } from '@/lib/importParticipants';
-import { allSeats, canHold, cleanPlacements, judgeName, planMoves, seatOf, unscored, type SeatInfo } from '@/lib/judges';
+import { allSeats, canHold, cleanPlacements, judgeName, planMoves, seatOf, tablesText, unscored, type SeatInfo } from '@/lib/judges';
 import { newId, type Contest, type JudgePerson, type PlacementChange } from '@/lib/types';
 import { qrPayload } from '@/lib/useJoin';
 import { C, font } from '@/theme/tokens';
@@ -77,7 +77,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
     // Prévenir si le juge qui part n'a pas noté tous les candidats passés à sa table.
     const late = moves.flatMap(({ seat }) => {
       if (!seat.judge) return [];
-      const names = unscored(participants, scores, seat).map((p) => (p.status === 'ongoing' ? `${p.name} (en piste)` : p.name));
+      const names = unscored(contest, participants, scores, seat).map((p) => (p.status === 'ongoing' ? `${p.name} (en piste)` : p.name));
       return names.length ? [`${judgeName(seat.judge)} n'a pas encore noté : ${names.join(', ')}.`] : [];
     });
     if (!late.length) return go();
@@ -91,6 +91,61 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
     );
   };
 
+  const seatRow = (seat: SeatInfo) => {
+    const role = contest.roles.find((r) => r.id === seat.roleId)?.name ?? 'Juge';
+    const isOpen = open === seat.key;
+    const fits = free.filter((j) => canHold(j, seat));
+    // Siège occupé : échange, si chacun peut tenir le siège de l'autre. Siège vide : déplacement.
+    const seated = seats.filter(
+      (o) => o.key !== seat.key && o.judge && canHold(o.judge, seat) && (!seat.judge || canHold(seat.judge, o)),
+    );
+    return (
+      <View key={seat.key} style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 12, gap: 12 }}>
+        <Row>
+          <View style={{ flex: 1 }}>
+            <Muted>{seat.roaming ? `${seat.label} · ${tablesText(contest, seat.tableIds)}` : role}</Muted>
+            <T style={{ fontWeight: '700', fontSize: font.lg, color: seat.judge ? C.text : C.danger }}>
+              {seat.judge ? judgeName(seat.judge) : 'Siège vide'}
+            </T>
+          </View>
+          <Button
+            title={isOpen ? 'Fermer' : seat.judge ? 'Remplacer' : 'Placer'}
+            icon={isOpen ? 'close' : seat.judge ? 'swap' : 'plus'}
+            variant={isOpen ? 'ghost' : seat.judge ? 'secondary' : 'primary'}
+            onPress={() => toggle(seat.key)}
+          />
+        </Row>
+        {isOpen && (
+          <Card style={{ backgroundColor: C.cardAlt }}>
+            {seat.judge && (
+              <Field label="Raison (facultatif)" placeholder="Pause, malade, lien avec un candidat…" value={reason} onChangeText={setReason} />
+            )}
+            {fits.length > 0 && <T style={{ fontWeight: '700' }}>En réserve</T>}
+            {fits.map((j) => (
+              <Button key={j.id} title={judgeName(j)} icon="check" onPress={() => apply([{ seat, to: j }])} />
+            ))}
+            {seated.length > 0 && (
+              <T style={{ fontWeight: '700' }}>{seat.judge ? 'Échanger avec' : 'Déplacer ici (son siège sera vide)'}</T>
+            )}
+            {seated.map((o) => (
+              <Button
+                key={o.key}
+                title={`${judgeName(o.judge!)} · ${o.label}`}
+                icon="swap"
+                variant="secondary"
+                onPress={() => apply([{ seat, to: o.judge! }, { seat: o, to: seat.judge ?? null }])}
+              />
+            ))}
+            {!fits.length && !seated.length && <Muted>Aucun autre juge n'a la spécialité {role}.</Muted>}
+            {seat.judge && (
+              <Button title="Libérer le siège" variant="danger" onPress={() => apply([{ seat, to: null }])} />
+            )}
+          </Card>
+        )}
+      </View>
+    );
+  };
+
   return (
     <>
       <Muted>
@@ -99,64 +154,16 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
       {contest.tables.map((t) => (
         <Card key={t.id}>
           <H2>{t.name}</H2>
-          {seats
-            .filter((s) => s.tableId === t.id)
-            .map((seat) => {
-              const role = contest.roles.find((r) => r.id === seat.roleId)?.name ?? 'Juge';
-              const isOpen = open === seat.key;
-              const fits = free.filter((j) => canHold(j, seat));
-              // Siège occupé : échange, si chacun peut tenir le siège de l'autre. Siège vide : déplacement.
-              const seated = seats.filter(
-                (o) => o.key !== seat.key && o.judge && canHold(o.judge, seat) && (!seat.judge || canHold(seat.judge, o)),
-              );
-              return (
-                <View key={seat.key} style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 12, gap: 12 }}>
-                  <Row>
-                    <View style={{ flex: 1 }}>
-                      <Muted>{role}</Muted>
-                      <T style={{ fontWeight: '700', fontSize: font.lg, color: seat.judge ? C.text : C.danger }}>
-                        {seat.judge ? judgeName(seat.judge) : 'Siège vide'}
-                      </T>
-                    </View>
-                    <Button
-                      title={isOpen ? 'Fermer' : seat.judge ? 'Remplacer' : 'Placer'}
-                      icon={isOpen ? 'close' : seat.judge ? 'swap' : 'plus'}
-                      variant={isOpen ? 'ghost' : seat.judge ? 'secondary' : 'primary'}
-                      onPress={() => toggle(seat.key)}
-                    />
-                  </Row>
-                  {isOpen && (
-                    <Card style={{ backgroundColor: C.cardAlt }}>
-                      {seat.judge && (
-                        <Field label="Raison (facultatif)" placeholder="Pause, malade, lien avec un candidat…" value={reason} onChangeText={setReason} />
-                      )}
-                      {fits.length > 0 && <T style={{ fontWeight: '700' }}>En réserve</T>}
-                      {fits.map((j) => (
-                        <Button key={j.id} title={judgeName(j)} icon="check" onPress={() => apply([{ seat, to: j }])} />
-                      ))}
-                      {seated.length > 0 && (
-                        <T style={{ fontWeight: '700' }}>{seat.judge ? 'Échanger avec' : 'Déplacer ici (son siège sera vide)'}</T>
-                      )}
-                      {seated.map((o) => (
-                        <Button
-                          key={o.key}
-                          title={`${judgeName(o.judge!)} · ${o.label}`}
-                          icon="swap"
-                          variant="secondary"
-                          onPress={() => apply([{ seat, to: o.judge! }, { seat: o, to: seat.judge ?? null }])}
-                        />
-                      ))}
-                      {!fits.length && !seated.length && <Muted>Aucun autre juge n'a la spécialité {role}.</Muted>}
-                      {seat.judge && (
-                        <Button title="Libérer le siège" variant="danger" onPress={() => apply([{ seat, to: null }])} />
-                      )}
-                    </Card>
-                  )}
-                </View>
-              );
-            })}
+          {seats.filter((x) => x.tableId === t.id).map(seatRow)}
         </Card>
       ))}
+      {seats.some((x) => x.roaming) && (
+        <Card>
+          <H2>Juges itinérants</H2>
+          <Muted>{"Ils passent de table en table. Leur nombre et leurs tables se règlent dans « Gestion »."}</Muted>
+          {seats.filter((x) => x.roaming).map(seatRow)}
+        </Card>
+      )}
     </>
   );
 }

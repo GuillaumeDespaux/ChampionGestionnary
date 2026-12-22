@@ -5,7 +5,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { Badge, Button, Card, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, T } from '@/components/ui';
 import { useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
-import { allSeats } from '@/lib/judges';
+import { allSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
 import { ranking } from '@/lib/scoring';
 import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
@@ -82,7 +82,7 @@ export default function ContestHub() {
       'Il manque des notes',
       [
         partial.length > 0 &&
-          `Publiés avec un juge en moins (l'autre juge du même type a noté) : ${names(partial.map((r) => r.participant))}.`,
+          `Publiés avec une note en moins (un autre juge du même type a noté) : ${names(partial.map((r) => r.participant))}.`,
         out.length > 0 && `Pas publiés, un type de jury n'a donné aucune note : ${names(out)}.`,
       ]
         .filter(Boolean)
@@ -128,6 +128,26 @@ export default function ContestHub() {
             : `${done} passage${done > 1 ? 's' : ''} terminé${done > 1 ? 's' : ''} sur ${active} · ${scores.length} note${scores.length > 1 ? 's' : ''} reçue${scores.length > 1 ? 's' : ''}`}
         </Muted>
       </Card>
+
+      {!!contest.roaming?.length && (
+        <Card>
+          <H2>Juges itinérants</H2>
+          {roamingProgress(contest, participants, scores).map(({ seat, done: n, total }) => (
+            <View key={seat.key}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T style={{ fontWeight: '700', flexShrink: 1 }}>{seat.judge ? judgeName(seat.judge) : 'Pas encore placé'}</T>
+                <T style={{ fontWeight: '700' }}>
+                  {n}/{total} noté{n > 1 ? 's' : ''}
+                </T>
+              </Row>
+              <Muted>
+                {seat.label} · {tablesText(contest, seat.tableIds)}
+                {isShared(contest, seat.roleId) && contest.roaming!.filter((r) => r.roleId === seat.roleId).length > 1 ? ' · candidats partagés' : ''}
+              </Muted>
+            </View>
+          ))}
+        </Card>
+      )}
 
       {sections.map((sec) => (
         <View key={sec.title} style={{ gap: 12 }}>
