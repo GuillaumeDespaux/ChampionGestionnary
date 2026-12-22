@@ -21,6 +21,16 @@ service cloud.firestore {
       return signedIn() && existsAfter(memberPath(cid)) && getAfter(memberPath(cid)).data.role == 'organizer';
     }
 
+    // Code créateur : créé à la main dans la console Firebase (creatorCodes/{code}), jamais lisible par l'app.
+    // Supprimer le document retire le droit de créer à tous les appareils qui l'ont utilisé.
+    function creatorCodeOk(code) {
+      return code is string && code.matches('^[A-Za-z0-9_-]{8,64}$')
+        && exists(/databases/$(database)/documents/creatorCodes/$(code));
+    }
+    function isCreator() {
+      return signedIn() && creatorCodeOk(get(/databases/$(database)/documents/creators/$(request.auth.uid)).data.code);
+    }
+
     function contestData(cid) { return get(/databases/$(database)/documents/contests/$(cid)).data; }
     function isJudge(cid) { return hasRole(cid, ['judge']); }
     function myJudgeId(cid) { return me(cid).get('judgeId', null); }
@@ -58,10 +68,22 @@ service cloud.firestore {
       allow delete: if isOrg(resource.data.contestId);
     }
 
+    match /creatorCodes/{code} {
+      allow read, write: if false;
+    }
+
+    // Un appareil prouve qu'il connaît un code créateur. Il ne peut relire sa fiche que si le code est toujours valable.
+    match /creators/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid && isCreator();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code', 'at'])
+        && creatorCodeOk(request.resource.data.code);
+    }
+
     match /contests/{cid} {
       allow get: if isMember(cid);
       allow list: if false;
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow create: if isCreator() && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if isOrg(cid);
 
       match /members/{uid} {

@@ -51,6 +51,17 @@ Le créateur d'un concours devient organisateur. Un code peut être changé à t
 Ces droits sont **imposés par le serveur** (`firestore.rules`), pas seulement par l'écran : testés avec l'émulateur
 Firestore (`npm run test:rules`, 74 cas, JDK 25 requis par firebase-tools).
 
+## Qui peut créer un concours
+
+Il faut un **code créateur**, demandé une seule fois par appareil. Sans lui, l'app permet seulement de rejoindre un concours.
+Le code n'est jamais lisible par l'app : il s'écrit dans la console Firebase, avec le compte du propriétaire.
+
+- **Créer le code** : console Firebase → *Firestore → Données* → collection `creatorCodes` → *Ajouter un document*.
+  **ID du document = le code** (8 à 64 caractères : lettres sans accent, chiffres, `-` ou `_`, difficile à deviner),
+  avec un champ quelconque, ex. `note` = « équipe 2027 ».
+- **Le changer** : ajouter un nouveau document, puis supprimer l'ancien. Les appareils qui avaient l'ancien code ne peuvent
+  plus créer de concours ; ceux déjà créés continuent normalement.
+
 ## Juges, remplaçants et tablettes
 
 - **Liste des juges** (écran *Juges*) : nom, prénom, une ou plusieurs spécialités (types de jury), remplaçants compris.

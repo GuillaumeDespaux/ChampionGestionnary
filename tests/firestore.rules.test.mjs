@@ -10,6 +10,28 @@ const mem = (c) => ({ role: c.role, code: c.code, tableId: c.tableId, seatId: c.
 let ok = 0, ko = 0;
 const t = async (name, p) => { try { await p; console.log('PASS', name); ok++; } catch (e) { console.log('FAIL', name, e.message?.slice(0, 120)); ko++; } };
 
+// 0. seul un appareil qui connaît un code créateur peut créer un concours
+const CREATOR = 'pizza-lyon-2027';
+await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'creatorCodes', CREATOR), { note: 'test' }));
+const creator = (d, uid, c = CREATOR) => setDoc(doc(d, 'creators', uid), { code: c, at: 1 });
+const x = db('stranger');
+const newContest = (d, uid, id) => setDoc(doc(d, 'contests', id), { id, name: 'X', ownerUid: uid });
+await t('no creator code: create denied', assertFails(newContest(x, 'stranger', 'cx')));
+await t('wrong creator code denied', assertFails(creator(x, 'stranger', 'pizza-lyon-2028')));
+await t('short creator code denied', assertFails(creator(x, 'stranger', 'abc')));
+await t('path in creator code denied', assertFails(creator(x, 'stranger', '../creatorCodes/pizza-lyon-2027')));
+await t('creator sheet of another device denied', assertFails(creator(x, 'someone')));
+await t('extra field in creator sheet denied', assertFails(setDoc(doc(x, 'creators', 'stranger'), { code: CREATOR, at: 1, admin: true })));
+await t('creator codes unreadable', assertFails(getDoc(doc(x, 'creatorCodes', CREATOR))));
+await t('creator codes unlistable', assertFails(getDocs(collection(x, 'creatorCodes'))));
+await t('creator code cannot be written', assertFails(setDoc(doc(x, 'creatorCodes', 'my-own-code-1'), { note: 'x' })));
+await t('creator status unreadable before code', assertFails(getDoc(doc(x, 'creators', 'stranger'))));
+for (const uid of ['owner', 'orgx', 'temp']) await t(`creator code accepted (${uid})`, assertSucceeds(creator(db(uid), uid)));
+await t('creator reads own status', assertSucceeds(getDoc(doc(db('temp'), 'creators', 'temp'))));
+await t('creator status of another device unreadable', assertFails(getDoc(doc(x, 'creators', 'temp'))));
+await t('creator cannot create for someone else', assertFails(newContest(db('temp'), 'stranger', 'cx')));
+await t('creator creates contest', assertSucceeds(newContest(db('temp'), 'temp', 'cx')));
+
 // 1. création atomique
 const o = db('owner');
 const b = writeBatch(o);

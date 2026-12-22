@@ -53,6 +53,11 @@ export interface Backend {
   watchScored(contestId: string, cb: (marks: ScoredMark[]) => void): Unsubscribe;
   watchCodes(contestId: string, cb: (codes: AccessCode[]) => void): Unsubscribe;
 
+  /** Cet appareil a-t-il le droit de créer un concours ? (toujours oui en démo) */
+  isCreator(): Promise<boolean>;
+  /** Enregistre le code créateur pour cet appareil. false = code refusé. */
+  becomeCreator(code: string): Promise<boolean>;
+
   /** Crée le concours, ses codes d'accès, et fait de cet appareil l'organisateur. */
   createContest(data: NewContest, codes: (contestId: string) => AccessCode[]): Promise<Membership>;
   updateContest(id: string, patch: Partial<Contest>): Promise<void>;

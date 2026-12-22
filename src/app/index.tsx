@@ -23,10 +23,39 @@ export default function Home() {
   const [tables, setTables] = useState(1);
   const [preset, setPreset] = useState<PresetId>('pizza');
   const [busy, setBusy] = useState(false);
+  // Créer un concours demande un code créateur, saisi une fois par appareil.
+  const [askCreator, setAskCreator] = useState(false);
+  const [creatorCode, setCreatorCode] = useState('');
 
   const join = async () => {
     if (await joinWith(code)) setCode('');
   };
+
+  const run = async (title: string, action: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action();
+    } catch (e) {
+      Alert.alert(title, e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openCreate = () =>
+    run('Création impossible', async () => {
+      if (await backend.isCreator()) setShowCreate(true);
+      else setAskCreator(true);
+    });
+
+  const sendCreatorCode = () =>
+    run('Vérification impossible', async () => {
+      if (await backend.becomeCreator(creatorCode.trim())) {
+        setCreatorCode('');
+        setAskCreator(false);
+        setShowCreate(true);
+      } else Alert.alert('Code créateur refusé', "Vérifie le code, majuscules et minuscules comprises. C'est l'organisateur principal qui le donne.");
+    });
 
   const create = async () => {
     setBusy(true);
@@ -81,12 +110,28 @@ export default function Home() {
 
       {synced && memberships.length > 0 && <DeviceNumber onlyIfEmpty />}
 
-      {!showCreate ? (
+      {askCreator && !showCreate ? (
+        <Card>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <H2>Code créateur</H2>
+            <IconButton icon="close" label="Fermer le code créateur" onPress={() => setAskCreator(false)} />
+          </Row>
+          <Muted>Seules les personnes qui ont ce code peuvent créer un concours. Il est demandé une seule fois sur cet appareil.</Muted>
+          <Field
+            label="Code créateur"
+            value={creatorCode}
+            onChangeText={setCreatorCode}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Button title="Valider le code" loading={busy} onPress={sendCreatorCode} disabled={creatorCode.trim().length < 8} />
+        </Card>
+      ) : !showCreate ? (
         <NavCard
           icon="plus"
           title="Créer un concours"
-          sub="Pour l'organisateur"
-          onPress={() => setShowCreate(true)}
+          sub={busy ? 'Vérification…' : "Pour l'organisateur"}
+          onPress={() => !busy && openCreate()}
         />
       ) : (
         <Card>

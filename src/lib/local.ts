@@ -103,6 +103,14 @@ export class LocalBackend implements Backend {
     return this.watch(() => cb(Object.values(this.db.codes).filter((c) => c.contestId === contestId)));
   }
 
+  async isCreator() {
+    return true;
+  }
+
+  async becomeCreator() {
+    return true;
+  }
+
   async createContest(data: NewContest, makeCodes: (contestId: string) => AccessCode[]) {
     const id = newId();
     const codes = makeCodes(id);
