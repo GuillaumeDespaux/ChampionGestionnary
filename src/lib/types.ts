@@ -123,6 +123,8 @@ export interface Contest {
   sharedRoleIds?: string[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];
+  /** Notes rouvertes par l'organisateur (clé : id de la note), modifiables même après la publication. */
+  reopened?: Record<string, boolean>;
   /** Temps limite d'un passage et points retirés s'il est dépassé (une fois, ou par minute commencée). */
   timing?: { limitMin: number; points: number; perMinute: boolean };
   /** Autres pénalités proposées à l'organisateur (retard, règle non respectée…). */
@@ -167,6 +169,23 @@ export interface Penalty {
   points: number;
   reason: string;
   at: number;
+}
+
+/** Correction d'une note déjà envoyée (contests/{id}/scoreLog/{id}) : jamais modifiée, lisible par l'organisateur seulement. */
+export interface ScoreChange {
+  id: string;
+  scoreId: string;
+  participantId: string;
+  tableId: string;
+  seatId: string;
+  /** Le juge à qui appartient la note. */
+  judgeId: string | null;
+  judgeName: string;
+  /** Qui a corrigé. */
+  by: 'judge' | 'organizer';
+  at: number;
+  before: Record<string, number>;
+  values: Record<string, number>;
 }
 
 /** Une ligne de l'historique des placements (visible par l'organisateur seulement). */

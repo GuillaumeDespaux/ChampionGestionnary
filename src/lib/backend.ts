@@ -10,6 +10,7 @@ import type {
   Penalty,
   PlacementChange,
   Score,
+  ScoreChange,
   ScoredMark,
 } from './types';
 import { byPassage } from './passage';
@@ -92,7 +93,10 @@ export interface Backend {
   savePenalty(contestId: string, penalty: Penalty): Promise<void>;
   deletePenalty(contestId: string, id: string): Promise<void>;
 
-  submitScore(contestId: string, score: Score): Promise<void>;
+  /** `change` : ligne d'historique si la note existait déjà. */
+  submitScore(contestId: string, score: Score, change?: ScoreChange | null): Promise<void>;
+  /** Historique des corrections : organisateur seulement. */
+  watchScoreLog(contestId: string, cb: (changes: ScoreChange[]) => void): Unsubscribe;
 
   /** Nombre d'écritures gardées sur l'appareil et pas encore confirmées par le serveur. */
   watchPending(cb: (count: number) => void): Unsubscribe;

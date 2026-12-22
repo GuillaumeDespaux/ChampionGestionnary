@@ -11,9 +11,10 @@ import { useAutoEnd, useBackend, useContest, useDevicePref, useMyAccess, usePart
 import { filledFields, iconFields } from '@/lib/fields';
 import { PATH_SEP } from '@/lib/grid';
 import { allSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
+import { canScore, isReopened, scoreChange } from '@/lib/lock';
 import { pointsFor } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
-import { scoreId, type Criterion, type Participant } from '@/lib/types';
+import { scoreId, type Criterion, type Participant, type Score } from '@/lib/types';
 import { useArrivalSignal } from '@/lib/useArrivalSignal';
 import { useDrafts } from '@/lib/useDrafts';
 import { C, font, radius } from '@/theme/tokens';
@@ -79,7 +80,7 @@ export default function Judge() {
   // À noter : en piste sur ma table, puis terminés que je n'ai pas encore notés.
   const queue = roaming
     ? []
-    : [...mine.filter((p) => p.status === 'ongoing' && !byOther(p)), ...mine.filter((p) => p.status === 'done' && !byOther(p) && !scoreOf(p))];
+    : [...mine.filter((p) => p.status === 'ongoing' && !byOther(p)), ...mine.filter((p) => p.status === 'done' && !byOther(p) && (!scoreOf(p) || (!!contest && isReopened(contest, sid(p)))))];
   // Juge itinérant : il choisit dans la liste de toutes ses tables, par numéro.
   const roster = roaming ? [...mine].sort((a, b) => a.bib - b.bib) : [];
   const todo = (p: Participant) =>
@@ -96,6 +97,7 @@ export default function Judge() {
       null);
   if (ready && current && current.id !== selected?.id) setSelected({ id: current.id, manual: false });
   const myScore = current ? scoreOf(current) : undefined;
+  const locked = !!contest && !!current && !canScore(contest, sid(current));
   const draft = current ? drafts[current.id] : undefined;
   const values = draft ?? myScore?.values ?? {};
   const waiting = queue.find((p) => p.status === 'ongoing' && p.id !== current?.id && !scoreOf(p));
@@ -165,7 +167,7 @@ export default function Judge() {
   const currentInfo = current ? filledFields(contest, current, 'showToJudge') : [];
   const allFilled = role.criteria.every((c) => values[c.id] !== undefined);
   const change = (f: (cur: Record<string, number>) => Record<string, number>) => {
-    if (current) setDraft(current.id, (cur) => f(cur ?? myScore?.values ?? {}));
+    if (current && !locked) setDraft(current.id, (cur) => f(cur ?? myScore?.values ?? {}));
   };
   const setPct = (c: Criterion, v: number) => {
     setSentFor(null);
@@ -173,10 +175,10 @@ export default function Judge() {
   };
 
   const submit = async () => {
-    if (!current?.tableId) return;
+    if (!current?.tableId || locked) return;
     setSending(true);
     try {
-      await backend.submitScore(id, {
+      const score: Score = {
         id: sid(current),
         participantId: current.id,
         tableId: current.tableId,
@@ -188,7 +190,8 @@ export default function Judge() {
         values,
         points: total,
         submittedAt: Date.now(),
-      });
+      };
+      await backend.submitScore(id, score, scoreChange(myScore, score, isOrg ? 'organizer' : 'judge'));
       setDraft(current.id, null);
       setSelected(null);
       setSentFor(current.name);
@@ -254,7 +257,9 @@ export default function Judge() {
         current && (
           <View style={{ flexDirection: tablet ? 'row' : 'column', alignItems: tablet ? 'center' : 'stretch', gap: 8 }}>
             <Muted style={tablet ? { flex: 1 } : { textAlign: 'center' }}>
-              {sentFor
+              {locked
+                ? 'Classement publié : les notes sont verrouillées'
+                : sentFor
                 ? `Note envoyée pour ${sentFor}`
                 : allFilled
                   ? 'Tous les critères sont notés'
@@ -266,7 +271,7 @@ export default function Judge() {
               icon="check"
               title={myScore ? 'Mettre à jour ma note' : 'Valider ma note'}
               loading={sending}
-              disabled={!allFilled}
+              disabled={!allFilled || locked}
               onPress={submit}
               style={tablet && { width: 420 }}
             />
@@ -349,7 +354,14 @@ export default function Judge() {
         />
       ) : (
         <>
-          {myScore && !draft && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
+          {locked && (
+            <Card>
+              <T style={{ fontWeight: '700' }}>Les notes sont verrouillées</T>
+              <Muted>Le concours est terminé et le classement publié. Seul l'organisateur peut rouvrir une note, dans « Classement ».</Muted>
+            </Card>
+          )}
+          {!locked && isReopened(contest, sid(current)) && <Muted style={{ color: C.warningText, fontWeight: '700' }}>L'organisateur a rouvert cette note : tu peux la corriger.</Muted>}
+          {myScore && !draft && !locked && !isReopened(contest, sid(current)) && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
           {myScore && draft && (
             <Card>
               <Muted>Ta correction n'est pas encore envoyée.</Muted>

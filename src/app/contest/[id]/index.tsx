@@ -7,9 +7,10 @@ import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, No
 import { useAutoEnd, useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
 import { allSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
+import { isLocked } from '@/lib/lock';
 import { ranking } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
-import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant, type ScoredMark } from '@/lib/types';
+import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant, type PublishedResult, type ScoredMark } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 export default function ContestHub() {
@@ -57,11 +58,24 @@ export default function ContestHub() {
     },
   ];
 
+  const rows = ranking(contest, participants, scores, undefined, penalties);
+  // Un type de jury sans aucune note ferait perdre tous ses points au candidat : on ne le publie pas.
+  const ready = rows.filter((r) => r.perRole.every((x) => x.average !== null));
+  // Copie figée du classement : le speaker la lit sans jamais avoir accès aux notes.
+  const snapshot: PublishedResult[] = ranking(contest, participants, scores, (p) => ready.some((r) => r.participant.id === p.id), penalties).map((r) => ({
+    rank: r.rank ?? 0,
+    bib: r.participant.bib,
+    name: r.participant.name,
+    club: r.participant.club,
+    category: r.participant.category,
+    total: Math.round((r.total ?? 0) * 100) / 100,
+  }));
+  const line = (r: PublishedResult) => `${r.rank}|${r.bib}|${r.name}|${r.total}`;
+  const outdated =
+    !!contest.resultsPublished && !!penalties && scores.length > 0 && snapshot.map(line).join() !== (contest.publishedResults ?? []).map(line).join();
+
   const publish = () => {
     if (!penalties) return;
-    const rows = ranking(contest, participants, scores, undefined, penalties);
-    // Un type de jury sans aucune note ferait perdre tous ses points au candidat : on ne le publie pas.
-    const ready = rows.filter((r) => r.perRole.every((x) => x.average !== null));
     const partial = ready.filter((r) => !r.complete);
     const out = participants.filter(
       (p) =>
@@ -72,15 +86,9 @@ export default function ContestHub() {
     const go = () =>
       backend.updateContest(id, {
         resultsPublished: true,
-        // Copie figée du classement : le speaker la lit sans jamais avoir accès aux notes.
-        publishedResults: ranking(contest, participants, scores, (p) => ready.some((r) => r.participant.id === p.id), penalties).map((r) => ({
-          rank: r.rank ?? 0,
-          bib: r.participant.bib,
-          name: r.participant.name,
-          club: r.participant.club,
-          category: r.participant.category,
-          total: Math.round((r.total ?? 0) * 100) / 100,
-        })),
+        publishedResults: snapshot,
+        // Les notes rouvertes se referment.
+        reopened: {},
       });
     if (!partial.length && !out.length) return go();
     const names = (list: Participant[]) => list.map((p) => p.name).join(', ');
@@ -199,9 +207,22 @@ export default function ContestHub() {
           </Row>
           <Muted>
             {contest.resultsPublished
-              ? 'Le speaker voit le classement tel qu\'il était à la publication. Pour le mettre à jour, masque-le puis publie-le à nouveau.'
+              ? 'Le speaker voit le classement tel qu\'il était à la publication.'
               : 'Le speaker ne voit aucune note tant que tu ne publies pas.'}
           </Muted>
+          {contest.resultsPublished && (
+            <Muted>
+              {isLocked(contest)
+                ? 'Concours terminé : les notes sont verrouillées. Tu peux en rouvrir une dans « Classement ».'
+                : 'Passe le concours à « Terminé » pour verrouiller les notes.'}
+            </Muted>
+          )}
+          {outdated && (
+            <>
+              <T style={{ color: C.warningText, fontWeight: '700' }}>Le calcul a changé depuis la publication (note corrigée ou pénalité).</T>
+              <Button title="Mettre à jour le classement publié" icon="refresh" variant="success" onPress={publish} />
+            </>
+          )}
           <Button
             title={contest.resultsPublished ? 'Masquer le classement' : 'Publier le classement'}
             variant={contest.resultsPublished ? 'secondary' : 'success'}

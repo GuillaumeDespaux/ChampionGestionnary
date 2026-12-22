@@ -7,7 +7,7 @@ import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { FIREBASE_PROJECT } from './firebaseProject';
 import { LocalBackend } from './local';
 import { endPatch, toAutoEnd } from './passage';
-import type { AccessCode, Contest, Membership, Participant, Penalty, Score, ScoredMark } from './types';
+import type { AccessCode, Contest, Membership, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
 
@@ -107,7 +107,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       scoreRejected: (score) =>
         Alert.alert(
           'Note refusée',
-          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le siège a déjà noté ce candidat, ou l'accès a changé. Préviens l'organisateur.`,
+          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le classement est déjà publié, le siège a déjà noté ce candidat, ou l'accès a changé. Préviens l'organisateur : il peut rouvrir la note.`,
         ),
     });
     if (backend instanceof FirebaseBackend) {
@@ -198,6 +198,17 @@ export function usePenalties(contestId: string, enabled = true): Penalty[] | und
   useEffect(() => {
     if (!enabled) return;
     return backend.watchPenalties(contestId, setV);
+  }, [backend, contestId, enabled]);
+  return v;
+}
+
+/** Historique des corrections de notes (organisateur seulement). */
+export function useScoreLog(contestId: string, enabled = true): ScoreChange[] {
+  const backend = useBackend();
+  const [v, setV] = useState<ScoreChange[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.watchScoreLog(contestId, setV);
   }, [backend, contestId, enabled]);
   return v;
 }

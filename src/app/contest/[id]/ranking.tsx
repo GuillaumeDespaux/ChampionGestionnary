@@ -5,12 +5,13 @@ import { Alert, View } from 'react-native';
 import { FieldIcons } from '@/components/FieldIcons';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
 import { Badge, Button, Card, Chip, Empty, Grid, Loading, Muted, NoAccess, NumberBox, Progress, Row, Screen, Split, T } from '@/components/ui';
-import { useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
+import { useContest, useMyAccess, useParticipants, usePenalties, useScoreLog, useScores, useBackend } from '@/lib/BackendContext';
 import { contestFields, fieldValue, filledFields, iconFields, valueText } from '@/lib/fields';
 import { computeResult, fmt, maxTotal, ranking, roleMax, scorePoints, toPoints, type Result } from '@/lib/scoring';
+import { changeLines, isLocked, isReopened, reopenPatch } from '@/lib/lock';
 import { shareResults } from '@/lib/shareResults';
 import { softName } from '@/lib/softName';
-import type { Contest, Criterion, Participant, Penalty, Score } from '@/lib/types';
+import type { Contest, Criterion, Participant, Penalty, Score, ScoreChange } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 const NONE: Penalty[] = [];
@@ -23,6 +24,8 @@ export default function Ranking() {
   const isOrg = access?.role === 'organizer';
   const scores = useScores(id, undefined, isOrg);
   const penalties = usePenalties(id, isOrg) ?? NONE;
+  const log = useScoreLog(id, isOrg);
+  const backend = useBackend();
   const [fieldId, setFieldId] = useState<string | null>(null);
   const [value, setValue] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -89,6 +92,7 @@ export default function Ranking() {
           <Muted>
             Total sur {fmt(max)} pts. Quand plusieurs juges ont le même type, leurs notes sont moyennées.
           </Muted>
+          {isLocked(contest) && <Muted>Les notes sont verrouillées. Pour en corriger une, ouvre le détail du candidat puis « Rouvrir la note ».</Muted>}
           {scores.length > 0 && (
             <Card>
               <T style={{ fontWeight: '700' }}>Garder ou envoyer les résultats</T>
@@ -110,6 +114,8 @@ export default function Ranking() {
             r={r}
             max={max}
             penalties={penalties}
+            log={log}
+            onReopen={(sid, on) => backend.updateContest(id, reopenPatch(contest, sid, on))}
             scores={scores.filter((s) => s.participantId === r.participant.id && s.tableId === r.participant.tableId)}
             open={open === r.participant.id}
             onToggle={() => setOpen(open === r.participant.id ? null : r.participant.id)}
@@ -146,7 +152,21 @@ function DisqualifiedCard({ contest, p, penalties, total }: { contest: Contest; 
   );
 }
 
-function ResultCard({ contest, r, max, penalties, scores, open, onToggle }: { contest: Contest; r: Result; max: number; penalties: Penalty[]; scores: Score[]; open: boolean; onToggle: () => void }) {
+interface ResultCardProps {
+  contest: Contest;
+  r: Result;
+  max: number;
+  penalties: Penalty[];
+  log: ScoreChange[];
+  scores: Score[];
+  open: boolean;
+  onToggle: () => void;
+  onReopen: (scoreId: string, open: boolean) => void;
+}
+
+const clock = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+function ResultCard({ contest, r, max, penalties, log, scores, open, onToggle, onReopen }: ResultCardProps) {
   const [edit, setEdit] = useState(false);
   const p = r.participant;
   const title = (c: Criterion) => [c.group, c.name].filter(Boolean).join(' · ');
@@ -204,6 +224,23 @@ function ResultCard({ contest, r, max, penalties, scores, open, onToggle }: { co
                     <Muted style={{ width: 64, textAlign: 'right' }}>{fmt(toPoints(c, s.values[c.id]))} pts</Muted>
                   </Row>
                 ))}
+              {log
+                .filter((x) => x.scoreId === s.id)
+                .sort((a, b) => a.at - b.at)
+                .map((x) => (
+                  <Muted key={x.id} style={{ color: C.warningText }}>
+                    Corrigé à {clock(x.at)} par {x.by === 'organizer' ? "l'organisateur" : softName(x.judgeName) || 'le juge'} ·{' '}
+                    {changeLines(contest.roles.find((y) => y.id === s.roleId), x).join(', ')}
+                  </Muted>
+                ))}
+              {isReopened(contest, s.id) ? (
+                <>
+                  <Muted style={{ fontWeight: '700' }}>Note rouverte : le juge peut la corriger.</Muted>
+                  <Button title="Refermer la note" icon="check" variant="secondary" onPress={() => onReopen(s.id, false)} />
+                </>
+              ) : (
+                <Button title="Rouvrir la note" icon="undo" variant="ghost" onPress={() => onReopen(s.id, true)} />
+              )}
             </Card>
           ))}
         </Grid>

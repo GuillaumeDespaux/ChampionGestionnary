@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Backend, Connection, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants } from './backend';
-import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Penalty, PlacementChange, Score, ScoredMark } from './types';
+import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Penalty, PlacementChange, Score, ScoreChange, ScoredMark } from './types';
 import { newId } from './types';
 
 const KEY = 'championnat.localdb.v2';
@@ -13,6 +13,7 @@ interface Db {
   scores: Record<string, Record<string, Score>>;
   codes: Record<string, AccessCode>;
   placementLog?: Record<string, PlacementChange[]>;
+  scoreLog?: Record<string, ScoreChange[]>;
   penalties?: Record<string, Record<string, Penalty>>;
 }
 
@@ -135,6 +136,7 @@ export class LocalBackend implements Backend {
       delete db.scores[id];
       delete db.placementLog?.[id];
       delete db.penalties?.[id];
+      delete db.scoreLog?.[id];
       Object.values(db.codes)
         .filter((c) => c.contestId === id)
         .forEach((c) => delete db.codes[c.code]);
@@ -226,11 +228,16 @@ export class LocalBackend implements Backend {
     });
   }
 
-  async submitScore(contestId: string, score: Score) {
+  async submitScore(contestId: string, score: Score, change?: ScoreChange | null) {
     await this.commit((db) => {
       db.scores[contestId] ??= {};
       db.scores[contestId][score.id] = score;
+      if (change) db.scoreLog = { ...db.scoreLog, [contestId]: [...(db.scoreLog?.[contestId] ?? []), change] };
     });
+  }
+
+  watchScoreLog(contestId: string, cb: (c: ScoreChange[]) => void) {
+    return this.watch(() => cb(this.db.scoreLog?.[contestId] ?? []));
   }
 
   watchConnection(cb: (s: Connection) => void) {

@@ -42,6 +42,7 @@ import type {
   Penalty,
   PlacementChange,
   Score,
+  ScoreChange,
   ScoredMark,
 } from './types';
 import { newId } from './types';
@@ -661,7 +662,7 @@ export class FirebaseBackend implements Backend {
     const base = `contests/${id}`;
     const refs: DocumentReference[] = [];
     // Les fiches d'accès en dernier, avec le concours : elles donnent le droit de supprimer le reste.
-    for (const name of ['participants', 'scores', 'scored', 'penalties', 'placementLog', 'blocked', 'codes', 'members'] as const) {
+    for (const name of ['participants', 'scores', 'scored', 'penalties', 'scoreLog', 'placementLog', 'blocked', 'codes', 'members'] as const) {
       const snap = await getDocs(collection(this.db, base, name));
       snap.docs.forEach((d) => {
         refs.push(d.ref);
@@ -751,7 +752,7 @@ export class FirebaseBackend implements Backend {
     await this.write([{ kind: 'delete', path: ['contests', contestId, 'participants', id] }]);
   }
 
-  async submitScore(contestId: string, score: Score) {
+  async submitScore(contestId: string, score: Score, change?: ScoreChange | null) {
     const mark: ScoredMark = {
       id: score.id,
       participantId: score.participantId,
@@ -764,8 +765,14 @@ export class FirebaseBackend implements Backend {
     await this.write([
       { kind: 'set', path: ['contests', contestId, 'scores', score.id], data: score },
       { kind: 'set', path: ['contests', contestId, 'scored', score.id], data: mark },
+      ...(change ? [{ kind: 'set' as const, path: ['contests', contestId, 'scoreLog', change.id], data: change }] : []),
     ]);
     this.touch(contestId);
+  }
+
+  watchScoreLog(contestId: string, cb: (c: ScoreChange[]) => void) {
+    const path = ['contests', contestId, 'scoreLog'];
+    return this.listenCached(contestId, 'scoreLog', path, this.col(path), () => true, (d) => cb(d as ScoreChange[]));
   }
 
   dispose() {

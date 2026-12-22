@@ -56,6 +56,11 @@ service cloud.firestore {
         && request.resource.data.tableId == me(cid).tableId
         && request.resource.data.seatId == me(cid).seatId;
     }
+    // Concours terminé et classement publié : seules les notes rouvertes par l'organisateur changent encore.
+    function markOpen(cid, sid) {
+      return !(contestData(cid).get('status', '') == 'finished' && contestData(cid).get('resultsPublished', false) == true)
+        || sid in contestData(cid).get('reopened', {});
+    }
     function scoreIdOk(sid) {
       return sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId;
     }
@@ -149,8 +154,16 @@ service cloud.firestore {
           || (isJudge(cid) && myJudgeId(cid) == null
               && resource.data.tableId == me(cid).tableId
               && resource.data.seatId == me(cid).seatId);
-        allow create, update: if isOrg(cid) || (scoreIdOk(sid) && (signsOwn(cid) || signsSeat(cid)));
+        allow create, update: if markOpen(cid, sid) && (isOrg(cid) || (scoreIdOk(sid) && (signsOwn(cid) || signsSeat(cid))));
         allow delete: if isOrg(cid);
+      }
+
+      // Historique des corrections : écrit avec la note, jamais modifié, lu par l'organisateur seulement.
+      match /scoreLog/{id} {
+        allow read, delete: if isOrg(cid);
+        allow create: if (isOrg(cid) || (request.resource.data.by == 'judge' && (signsOwn(cid) || signsSeat(cid))))
+          && request.resource.data.scoreId == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId
+          && getAfter(/databases/$(database)/documents/contests/$(cid)/scores/$(request.resource.data.scoreId)).data.values == request.resource.data.values;
       }
 
       // « Ce siège a déjà noté ce candidat », sans la note : le remplaçant ne voit pas la note précédente.
