@@ -18,6 +18,9 @@ export type Unsubscribe = () => void;
 /** Notes d'un siège (organisateur, anciens codes) ou notes d'un juge (badge personnel). */
 export type ScoreFilter = { tableId: string; seatId: string } | { judgeId: string };
 
+/** 'connecting' : pas encore de réponse du serveur depuis l'ouverture de l'app. */
+export type Connection = 'online' | 'connecting' | 'offline';
+
 export interface BackendEvents {
   /** L'organisateur a déconnecté cet appareil (ou son code n'est plus valable). */
   accessLost: (contestId: string) => void;
@@ -79,6 +82,9 @@ export interface Backend {
 
   /** Nombre d'écritures gardées sur l'appareil et pas encore confirmées par le serveur. */
   watchPending(cb: (count: number) => void): Unsubscribe;
+
+  /** Le serveur répond-il vraiment ? (Wi-Fi coupé, ou Wi-Fi sans Internet = 'offline'.) */
+  watchConnection(cb: (state: Connection) => void): Unsubscribe;
 
   dispose(): void;
 }

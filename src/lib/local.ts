@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { Backend, ScoreFilter, Unsubscribe } from './backend';
+import type { Backend, Connection, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants } from './backend';
 import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, PlacementChange, Score, ScoredMark } from './types';
 import { newId } from './types';
@@ -198,6 +198,11 @@ export class LocalBackend implements Backend {
       db.scores[contestId] ??= {};
       db.scores[contestId][score.id] = score;
     });
+  }
+
+  watchConnection(cb: (s: Connection) => void) {
+    cb('online');
+    return () => undefined;
   }
 
   watchPending(cb: (count: number) => void) {
