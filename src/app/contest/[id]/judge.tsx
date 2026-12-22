@@ -1,17 +1,20 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
-import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
-import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
+import { StageClock } from '@/components/StageClock';
+import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
+import { useAutoEnd, useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
 import { PATH_SEP } from '@/lib/grid';
 import { allSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
 import { pointsFor } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
 import { scoreId, type Criterion, type Participant } from '@/lib/types';
+import { useArrivalSignal } from '@/lib/useArrivalSignal';
 import { useDrafts } from '@/lib/useDrafts';
 import { C, font, radius } from '@/theme/tokens';
 
@@ -22,6 +25,8 @@ interface MySeat {
 }
 
 export default function Judge() {
+  // L'écran reste allumé : le juge attend souvent le candidat suivant sans toucher la tablette.
+  useKeepAwake();
   const { id } = useLocalSearchParams<{ id: string }>();
   const backend = useBackend();
   const contest = useContest(id);
@@ -47,6 +52,8 @@ export default function Judge() {
   const scores = useScores(id, judgeId ? { judgeId } : seat, !!judgeId || !!seat);
   // Candidats déjà notés pour ce siège par un autre juge (avant un remplacement) : je ne les renote pas.
   const marks = useScored(id);
+  useAutoEnd(contest, participants, marks, !!seat);
+  const [sound, setSound] = useDevicePref('judge.sound', true);
   // Candidat affiché. `manual` : choisi par le juge, sinon gardé automatiquement tant qu'il n'est pas noté.
   const [selected, setSelected] = useState<{ id: string; manual: boolean } | null>(null);
   const { drafts, ready, setDraft } = useDrafts(
@@ -66,6 +73,9 @@ export default function Judge() {
   // Noté par le juge que je remplace : sa note reste, je ne peux pas la refaire.
   const byOther = (p: Participant) => !!judgeId && !scoreOf(p) && marks.some((m) => m.id === sid(p) && m.judgeId !== judgeId);
   const mine = participants.filter((p) => !!p.tableId && !!info?.tableIds.includes(p.tableId) && (p.status === 'ongoing' || p.status === 'done'));
+  // En piste à mes tables. Le jury de table note souvent le candidat d'avant : il suit ici le temps du suivant.
+  const onStage = mine.filter((p) => p.status === 'ongoing');
+  useArrivalSignal(info && participants.length ? onStage.map((p) => p.id) : null, sound);
   // À noter : en piste sur ma table, puis terminés que je n'ai pas encore notés.
   const queue = roaming
     ? []
@@ -199,8 +209,25 @@ export default function Judge() {
             <Muted style={{ flexShrink: 1 }}>
               {[place, role.name, nameOf(info)].filter(Boolean).join(' · ')}
             </Muted>
-            {isOrg && <Button title="Changer" icon="swap" variant="ghost" onPress={() => setSeat(null)} />}
+            <Row>
+              <IconButton
+                icon={sound ? 'bell' : 'bellOff'}
+                label={sound ? 'Couper le son à l\'arrivée d\'un candidat' : 'Remettre le son à l\'arrivée d\'un candidat'}
+                onPress={() => setSound(!sound)}
+              />
+              {isOrg && <Button title="Changer" icon="swap" variant="ghost" onPress={() => setSeat(null)} />}
+            </Row>
           </Row>
+          {onStage
+            .filter((p) => p.id !== current?.id)
+            .map((p) => (
+              <Row key={p.id} wrap style={{ gap: 8 }}>
+                <Muted style={{ fontWeight: '700', flexShrink: 1 }}>
+                  En piste{roaming && info && info.tableIds.length > 1 ? `, ${tableOf(p)}` : ''} : {p.bib}. {softName(p.name)}
+                </Muted>
+                <StageClock contest={contest} p={p} size={15} />
+              </Row>
+            ))}
           {current && (
             <>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -217,6 +244,7 @@ export default function Judge() {
                   tone={current.status === 'ongoing' ? 'warning' : 'success'}
                 />
               </Row>
+              {current.status === 'ongoing' && <StageClock contest={contest} p={current} />}
               <Progress value={filled} max={role.criteria.length} tone={allFilled ? 'success' : 'primary'} />
             </>
           )}

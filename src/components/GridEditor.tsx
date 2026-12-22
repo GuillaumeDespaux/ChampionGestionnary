@@ -253,7 +253,7 @@ function Sum({ list, name, onEven }: { list: { weight?: number }[]; name: string
 }
 
 /** Champ numérique qui laisse taper « 33, » ou un champ vide sans réécrire la saisie. */
-function NumberField({
+export function NumberField({
   label,
   value,
   onChange,

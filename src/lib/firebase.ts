@@ -39,6 +39,7 @@ import type {
   NewContest,
   NewParticipant,
   Participant,
+  Penalty,
   PlacementChange,
   Score,
   ScoredMark,
@@ -660,7 +661,7 @@ export class FirebaseBackend implements Backend {
     const base = `contests/${id}`;
     const refs: DocumentReference[] = [];
     // Les fiches d'accès en dernier, avec le concours : elles donnent le droit de supprimer le reste.
-    for (const name of ['participants', 'scores', 'scored', 'placementLog', 'blocked', 'codes', 'members'] as const) {
+    for (const name of ['participants', 'scores', 'scored', 'penalties', 'placementLog', 'blocked', 'codes', 'members'] as const) {
       const snap = await getDocs(collection(this.db, base, name));
       snap.docs.forEach((d) => {
         refs.push(d.ref);
@@ -723,6 +724,27 @@ export class FirebaseBackend implements Backend {
 
   async updateParticipant(contestId: string, id: string, patch: Partial<Participant>) {
     await this.write([{ kind: 'update', path: ['contests', contestId, 'participants', id], data: patch }]);
+  }
+
+  async updateParticipants(contestId: string, changes: { id: string; patch: Partial<Participant> }[]) {
+    // Firestore limite un lot à 500 écritures.
+    for (let i = 0; i < changes.length; i += 400)
+      await this.write(
+        changes.slice(i, i + 400).map(({ id, patch }) => ({ kind: 'update' as const, path: ['contests', contestId, 'participants', id], data: patch })),
+      );
+  }
+
+  watchPenalties(contestId: string, cb: (p: Penalty[]) => void) {
+    const path = ['contests', contestId, 'penalties'];
+    return this.listenCached(contestId, 'penalties', path, this.col(path), () => true, (d) => cb(d as Penalty[]));
+  }
+
+  async savePenalty(contestId: string, penalty: Penalty) {
+    await this.write([{ kind: 'set', path: ['contests', contestId, 'penalties', penalty.id], data: penalty }]);
+  }
+
+  async deletePenalty(contestId: string, id: string) {
+    await this.write([{ kind: 'delete', path: ['contests', contestId, 'penalties', id] }]);
   }
 
   async deleteParticipant(contestId: string, id: string) {

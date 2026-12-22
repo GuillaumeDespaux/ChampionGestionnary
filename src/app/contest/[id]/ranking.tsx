@@ -3,14 +3,17 @@ import { useMemo, useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
+import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
 import { Badge, Button, Card, Chip, Empty, Grid, Loading, Muted, NoAccess, NumberBox, Progress, Row, Screen, Split, T } from '@/components/ui';
-import { useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
 import { contestFields, fieldValue, filledFields, iconFields, valueText } from '@/lib/fields';
-import { fmt, maxTotal, ranking, roleMax, scorePoints, toPoints, type Result } from '@/lib/scoring';
+import { computeResult, fmt, maxTotal, ranking, roleMax, scorePoints, toPoints, type Result } from '@/lib/scoring';
 import { shareResults } from '@/lib/shareResults';
 import { softName } from '@/lib/softName';
-import type { Contest, Criterion, Score } from '@/lib/types';
+import type { Contest, Criterion, Participant, Penalty, Score } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
+
+const NONE: Penalty[] = [];
 
 export default function Ranking() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,6 +22,7 @@ export default function Ranking() {
   const access = useMyAccess(id);
   const isOrg = access?.role === 'organizer';
   const scores = useScores(id, undefined, isOrg);
+  const penalties = usePenalties(id, isOrg) ?? NONE;
   const [fieldId, setFieldId] = useState<string | null>(null);
   const [value, setValue] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -37,13 +41,13 @@ export default function Ranking() {
     [contest, participants],
   );
   const filter = filters.find((f) => f.field.id === fieldId);
-  const rows = useMemo(
-    () =>
-      contest
-        ? ranking(contest, participants, scores, (p) => !filter || !value || valueText(fieldValue(p, filter.field)) === value)
-        : [],
-    [contest, participants, scores, filter, value],
-  );
+  const { rows, out } = useMemo(() => {
+    const keep = (p: Participant) => !filter || !value || valueText(fieldValue(p, filter.field)) === value;
+    return {
+      rows: contest ? ranking(contest, participants, scores, keep, penalties) : [],
+      out: participants.filter((p) => keep(p) && penalties.some((x) => x.participantId === p.id && x.kind === 'disqualified')),
+    };
+  }, [contest, participants, scores, penalties, filter, value]);
   const pickField = (f: string | null) => {
     setFieldId(f);
     setValue(null);
@@ -56,7 +60,7 @@ export default function Ranking() {
   const share = async (kind: 'xlsx' | 'pdf') => {
     setExporting(kind);
     try {
-      await shareResults(kind, contest, participants, scores);
+      await shareResults(kind, contest, participants, scores, penalties);
     } catch (e) {
       Alert.alert('Export impossible', e instanceof Error ? e.message : String(e));
     } finally {
@@ -105,17 +109,45 @@ export default function Ranking() {
             contest={contest}
             r={r}
             max={max}
+            penalties={penalties}
             scores={scores.filter((s) => s.participantId === r.participant.id && s.tableId === r.participant.tableId)}
             open={open === r.participant.id}
             onToggle={() => setOpen(open === r.participant.id ? null : r.participant.id)}
           />
+        ))}
+        {out.map((p) => (
+          <DisqualifiedCard key={p.id} contest={contest} p={p} penalties={penalties} total={computeResult(contest, p, scores, penalties).total} />
         ))}
       </Split>
     </Screen>
   );
 }
 
-function ResultCard({ contest, r, max, scores, open, onToggle }: { contest: Contest; r: Result; max: number; scores: Score[]; open: boolean; onToggle: () => void }) {
+function DisqualifiedCard({ contest, p, penalties, total }: { contest: Contest; p: Participant; penalties: Penalty[]; total: number | null }) {
+  const [edit, setEdit] = useState(false);
+  return (
+    <Card>
+      <Row style={{ alignItems: 'flex-start' }}>
+        <NumberBox value="–" tone="danger" />
+        <View style={{ flex: 1, gap: 2 }}>
+          <T style={{ fontSize: font.lg, lineHeight: 26, fontWeight: '800' }}>{softName(p.name)}</T>
+          <Muted>
+            Numéro {p.bib} · hors classement{total !== null ? ` · ${fmt(total)} pts` : ''}
+          </Muted>
+        </View>
+      </Row>
+      <PenaltyLines contest={contest} p={p} penalties={penalties} />
+      {edit ? (
+        <PenaltyEditor contest={contest} p={p} penalties={penalties} onClose={() => setEdit(false)} />
+      ) : (
+        <Button fit title="Pénalités" icon="flag" variant="secondary" onPress={() => setEdit(true)} />
+      )}
+    </Card>
+  );
+}
+
+function ResultCard({ contest, r, max, penalties, scores, open, onToggle }: { contest: Contest; r: Result; max: number; penalties: Penalty[]; scores: Score[]; open: boolean; onToggle: () => void }) {
+  const [edit, setEdit] = useState(false);
   const p = r.participant;
   const title = (c: Criterion) => [c.group, c.name].filter(Boolean).join(' · ');
   const mark = (c: Criterion, v: number | undefined) => (c.kind === 'bool' ? (v === 100 ? 'Oui' : v === 0 ? 'Non' : '–') : `${v ?? '–'}/100`);
@@ -129,6 +161,7 @@ function ResultCard({ contest, r, max, scores, open, onToggle }: { contest: Cont
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           <T style={{ fontSize: font.xl, lineHeight: 30, fontWeight: '800', color: C.success }}>{fmt(r.total)}</T>
+          {r.penalties.points > 0 && <Muted>{fmt(r.gross)} avant pénalités</Muted>}
           {!r.complete && <Badge label={`${r.received}/${r.expected} juges`} tone="warning" />}
         </View>
       </Row>
@@ -145,7 +178,12 @@ function ResultCard({ contest, r, max, scores, open, onToggle }: { contest: Cont
           </View>
         ))}
       </Row>
-      <Button fit title={open ? 'Masquer le détail' : 'Voir le détail par juge'} icon={open ? 'up' : 'down'} variant="secondary" onPress={onToggle} />
+      <PenaltyLines contest={contest} p={p} penalties={penalties} />
+      {edit && <PenaltyEditor contest={contest} p={p} penalties={penalties} onClose={() => setEdit(false)} />}
+      <Row wrap>
+        <Button fit title={open ? 'Masquer le détail' : 'Voir le détail par juge'} icon={open ? 'up' : 'down'} variant="secondary" onPress={onToggle} />
+        {!edit && <Button title="Pénalités" icon="flag" variant="ghost" onPress={() => setEdit(true)} />}
+      </Row>
       {open && (
         <Grid min={300} max={2}>
           {scores.map((s) => (

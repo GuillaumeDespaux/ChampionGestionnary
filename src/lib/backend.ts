@@ -7,10 +7,12 @@ import type {
   NewContest,
   NewParticipant,
   Participant,
+  Penalty,
   PlacementChange,
   Score,
   ScoredMark,
 } from './types';
+import { byPassage } from './passage';
 import { ACCESS_ORDER } from './types';
 
 export type Unsubscribe = () => void;
@@ -81,7 +83,14 @@ export interface Backend {
 
   addParticipant(contestId: string, data: NewParticipant): Promise<string>;
   updateParticipant(contestId: string, id: string, patch: Partial<Participant>): Promise<void>;
+  /** Plusieurs fiches en une seule fois (ordre de passage). */
+  updateParticipants(contestId: string, changes: { id: string; patch: Partial<Participant> }[]): Promise<void>;
   deleteParticipant(contestId: string, id: string): Promise<void>;
+
+  /** Pénalités et disqualifications : organisateur seulement. */
+  watchPenalties(contestId: string, cb: (penalties: Penalty[]) => void): Unsubscribe;
+  savePenalty(contestId: string, penalty: Penalty): Promise<void>;
+  deletePenalty(contestId: string, id: string): Promise<void>;
 
   submitScore(contestId: string, score: Score): Promise<void>;
 
@@ -95,7 +104,7 @@ export interface Backend {
 }
 
 export function sortParticipants(list: Participant[]): Participant[] {
-  return [...list].sort((a, b) => a.bib - b.bib);
+  return [...list].sort(byPassage);
 }
 
 export function membershipFromCode(c: AccessCode): Membership {

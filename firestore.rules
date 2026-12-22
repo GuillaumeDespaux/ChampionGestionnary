@@ -3,7 +3,7 @@ rules_version = '2';
 // avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
 //   organizer : tout
 //   reception : participants (lecture + écriture), aucune note
-//   judge     : participants (lecture), uniquement SES notes. Son siège vient de contests/{id}.placements,
+//   judge     : participants (lecture, et fin automatique du passage quand tous ont noté), uniquement SES notes. Son siège vient de contests/{id}.placements,
 //               que seul l'organisateur modifie (anciens concours : siège écrit dans son code)
 //   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
 //   public    : concours + participants (lecture), aucune note
@@ -114,6 +114,11 @@ service cloud.firestore {
         allow read, write: if isOrg(cid);
       }
 
+      // Pénalités et disqualifications : ni le juge, ni le speaker, ni l'accueil ne les lisent.
+      match /penalties/{id} {
+        allow read, write: if isOrg(cid);
+      }
+
       match /placementLog/{id} {
         allow read, write: if isOrg(cid);
       }
@@ -127,6 +132,15 @@ service cloud.firestore {
       match /participants/{pid} {
         allow read: if isMember(cid);
         allow write: if hasRole(cid, ['organizer', 'reception']);
+        // La tablette du dernier juge termine le passage quand toutes les notes sont là, et rien d'autre.
+        allow update: if isJudge(cid)
+          && contestData(cid).get('autoEnd', true) == true
+          && resource.data.status == 'ongoing'
+          && resource.data.get('noAutoEnd', false) != true
+          && request.resource.data.status == 'done'
+          && request.resource.data.autoEnded == true
+          && request.resource.data.endedAt is number
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'autoEnded']);
       }
 
       match /scores/{sid} {

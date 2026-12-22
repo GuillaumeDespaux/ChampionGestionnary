@@ -1,12 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 
 import { strongest, type Backend, type Connection, type ScoreFilter } from './backend';
 import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { FIREBASE_PROJECT } from './firebaseProject';
 import { LocalBackend } from './local';
-import type { AccessCode, Contest, Membership, Participant, Score, ScoredMark } from './types';
+import { endPatch, toAutoEnd } from './passage';
+import type { AccessCode, Contest, Membership, Participant, Penalty, Score, ScoredMark } from './types';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
 
@@ -188,6 +189,32 @@ export function useScored(contestId: string): ScoredMark[] {
   const [v, setV] = useState<ScoredMark[]>([]);
   useEffect(() => backend.watchScored(contestId, setV), [backend, contestId]);
   return v;
+}
+
+/** Pénalités (organisateur seulement). undefined : pas encore chargées, donc ne rien publier. */
+export function usePenalties(contestId: string, enabled = true): Penalty[] | undefined {
+  const backend = useBackend();
+  const [v, setV] = useState<Penalty[]>();
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.watchPenalties(contestId, setV);
+  }, [backend, contestId, enabled]);
+  return v;
+}
+
+/** Termine le passage d'un candidat noté par tous ses juges. Chaque tablette qui le voit peut le faire. */
+export function useAutoEnd(contest: Contest | null | undefined, participants: Participant[], marks: ScoredMark[], enabled: boolean) {
+  const backend = useBackend();
+  const sent = useRef(new Set<string>());
+  useEffect(() => {
+    if (!enabled || !contest) return;
+    for (const p of toAutoEnd(contest, marks, participants)) {
+      const key = `${p.id}|${p.startedAt}`;
+      if (sent.current.has(key)) continue;
+      sent.current.add(key);
+      backend.updateParticipant(contest.id, p.id, endPatch(true));
+    }
+  }, [backend, contest, participants, marks, enabled]);
 }
 
 export function useCodes(contestId: string, enabled = true): AccessCode[] {

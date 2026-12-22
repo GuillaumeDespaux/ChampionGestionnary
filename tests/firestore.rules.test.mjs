@@ -178,6 +178,35 @@ for (const u of ['ja', 'jb', 'jr']) all.delete(member(o, u));
 await t('organizer disconnects whole team', assertSucceeds(all.commit()));
 await t('team is out', assertFails(getDoc(doc(jr, 'contests', cj))));
 await t('organizer still in', assertSucceeds(getDoc(doc(o, 'contests', cj))));
+
+// 9. fin automatique d'un passage par la tablette du dernier juge, et pénalités
+const pa = (d) => doc(d, 'contests', cid, 'participants', 'auto');
+const auto = { status: 'done', endedAt: 5, autoEnded: true };
+const stage = (extra = {}) => setDoc(pa(o), { id: 'auto', name: 'A', bib: 9, status: 'ongoing', startedAt: 1, endedAt: null, ...extra });
+await t('organizer starts candidate', assertSucceeds(stage()));
+await t('judge auto-end with another field denied', assertFails(updateDoc(pa(j), { ...auto, name: 'B' })));
+await t('judge manual end denied', assertFails(updateDoc(pa(j), { status: 'done', endedAt: 5 })));
+await t('judge withdraws candidate denied', assertFails(updateDoc(pa(j), { ...auto, status: 'withdrawn' })));
+await t('speaker auto-end denied', assertFails(updateDoc(pa(s), auto)));
+await t('judge auto-ends candidate', assertSucceeds(updateDoc(pa(j), auto)));
+await t('second auto-end denied (already done)', assertFails(updateDoc(pa(j), { ...auto, endedAt: 6 })));
+await stage({ noAutoEnd: true });
+await t('auto-end after organizer undo denied', assertFails(updateDoc(pa(j), auto)));
+await stage({ status: 'arrived' });
+await t('auto-end of a waiting candidate denied', assertFails(updateDoc(pa(j), auto)));
+await stage();
+await updateDoc(doc(o, 'contests', cid), { autoEnd: false });
+await t('auto-end switched off denied', assertFails(updateDoc(pa(j), auto)));
+await updateDoc(doc(o, 'contests', cid), { autoEnd: true });
+const pen = (d) => doc(d, 'contests', cid, 'penalties', 'x1');
+const penalty = { id: 'x1', participantId: 'p1', kind: 'points', name: 'Retard', points: 10, reason: 'r', at: 1 };
+await t('organizer adds penalty', assertSucceeds(setDoc(pen(o), penalty)));
+await t('organizer lists penalties', assertSucceeds(getDocs(collection(o, 'contests', cid, 'penalties'))));
+for (const [who, d] of [['judge', j], ['reception', r], ['speaker', s], ['stranger', x]]) {
+  await t(`${who} reads penalty denied`, assertFails(getDoc(pen(d))));
+  await t(`${who} writes penalty denied`, assertFails(setDoc(pen(d), { ...penalty, points: 0 })));
+}
+await t('organizer removes penalty', assertSucceeds(deleteDoc(pen(o))));
 console.log(`\n${ok} pass, ${ko} fail`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

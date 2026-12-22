@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Backend, Connection, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants } from './backend';
-import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, PlacementChange, Score, ScoredMark } from './types';
+import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Penalty, PlacementChange, Score, ScoredMark } from './types';
 import { newId } from './types';
 
 const KEY = 'championnat.localdb.v2';
@@ -13,6 +13,7 @@ interface Db {
   scores: Record<string, Record<string, Score>>;
   codes: Record<string, AccessCode>;
   placementLog?: Record<string, PlacementChange[]>;
+  penalties?: Record<string, Record<string, Penalty>>;
 }
 
 /** Stockage local à l'appareil (AsyncStorage). Utile pour tester sans Firebase. Aucun contrôle d'accès serveur. */
@@ -133,6 +134,7 @@ export class LocalBackend implements Backend {
       delete db.participants[id];
       delete db.scores[id];
       delete db.placementLog?.[id];
+      delete db.penalties?.[id];
       Object.values(db.codes)
         .filter((c) => c.contestId === id)
         .forEach((c) => delete db.codes[c.code]);
@@ -192,6 +194,29 @@ export class LocalBackend implements Backend {
     await this.commit((db) => {
       const cur = db.participants[contestId]?.[id];
       if (cur) db.participants[contestId][id] = { ...cur, ...patch };
+    });
+  }
+
+  async updateParticipants(contestId: string, changes: { id: string; patch: Partial<Participant> }[]) {
+    await this.commit((db) => {
+      const all = db.participants[contestId] ?? {};
+      for (const { id, patch } of changes) if (all[id]) all[id] = { ...all[id], ...patch };
+    });
+  }
+
+  watchPenalties(contestId: string, cb: (p: Penalty[]) => void) {
+    return this.watch(() => cb(Object.values(this.db.penalties?.[contestId] ?? {})));
+  }
+
+  async savePenalty(contestId: string, penalty: Penalty) {
+    await this.commit((db) => {
+      db.penalties = { ...db.penalties, [contestId]: { ...db.penalties?.[contestId], [penalty.id]: penalty } };
+    });
+  }
+
+  async deletePenalty(contestId: string, id: string) {
+    await this.commit((db) => {
+      delete db.penalties?.[contestId]?.[id];
     });
   }
 

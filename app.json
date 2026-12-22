@@ -29,8 +29,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "La cam\u00e9ra sert \u00e0 scanner le QR code d'acc\u00e8s donn\u00e9 par l'organisateur.",
+          "cameraPermission": "La caméra sert à scanner le QR code d'accès donné par l'organisateur.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
         }
       ]
     ],

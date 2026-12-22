@@ -1,5 +1,6 @@
 import { expectedMarks } from './judges';
-import type { Contest, Criterion, JuryRole, Participant, Score } from './types';
+import { penaltiesOf, type PenaltyResult } from './passage';
+import type { Contest, Criterion, JuryRole, Participant, Penalty, Score } from './types';
 
 /** Points d'un critère à partir d'une note sur 100. */
 export function toPoints(c: Criterion, pct: number | undefined): number {
@@ -36,6 +37,9 @@ export interface RoleResult {
 export interface Result {
   participant: Participant;
   /** Somme, sur les rôles, de la moyenne des juges du rôle. */
+  gross: number | null;
+  penalties: PenaltyResult;
+  /** Total après pénalités, jamais sous zéro. */
   total: number | null;
   perRole: RoleResult[];
   received: number;
@@ -48,7 +52,7 @@ export interface Result {
  * Note d'un participant : pour chaque type de jury, moyenne des juges de ce type
  * (ex. 2 juges Cuisine → moyenne des deux), puis somme des types.
  */
-export function computeResult(contest: Contest, p: Participant, scores: Score[]): Omit<Result, 'rank'> {
+export function computeResult(contest: Contest, p: Participant, scores: Score[], penalties: Penalty[] = []): Omit<Result, 'rank'> {
   const mine = scores.filter((s) => s.participantId === p.id && s.tableId === p.tableId);
   const perRole = contest.roles.map((role) => {
     const rs = mine.filter((s) => s.roleId === role.id);
@@ -60,10 +64,14 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[])
     };
   });
   const scored = perRole.filter((r) => r.average !== null);
+  // Arrondi très fin : deux totaux égaux restent ex-aequo malgré les virgules des pourcentages.
+  const gross = scored.length ? Math.round(scored.reduce((a, r) => a + (r.average ?? 0), 0) * 1e6) / 1e6 : null;
+  const found = penaltiesOf(contest, p, penalties);
   return {
     participant: p,
-    // Arrondi très fin : deux totaux égaux restent ex-aequo malgré les virgules des pourcentages.
-    total: scored.length ? Math.round(scored.reduce((a, r) => a + (r.average ?? 0), 0) * 1e6) / 1e6 : null,
+    gross,
+    penalties: found,
+    total: gross === null ? null : Math.max(0, Math.round((gross - found.points) * 1e6) / 1e6),
     perRole,
     received: perRole.reduce((a, r) => a + r.received, 0),
     expected: perRole.reduce((a, r) => a + r.expected, 0),
@@ -71,12 +79,18 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[])
   };
 }
 
-/** Classement par total décroissant ; ex-aequo = même rang. */
-export function ranking(contest: Contest, participants: Participant[], scores: Score[], keep?: (p: Participant) => boolean): Result[] {
+/** Classement par total décroissant ; ex-aequo = même rang. Un candidat disqualifié n'a pas de rang et n'est pas dans la liste. */
+export function ranking(
+  contest: Contest,
+  participants: Participant[],
+  scores: Score[],
+  keep?: (p: Participant) => boolean,
+  penalties: Penalty[] = [],
+): Result[] {
   const rows = participants
     .filter((p) => p.status !== 'withdrawn' && (!keep || keep(p)))
-    .map((p) => computeResult(contest, p, scores))
-    .filter((r) => r.total !== null)
+    .map((p) => computeResult(contest, p, scores, penalties))
+    .filter((r) => r.total !== null && !r.penalties.disqualified)
     .sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
   let last: number | null = null;
   let lastRank = 0;

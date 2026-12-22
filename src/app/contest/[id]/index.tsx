@@ -2,12 +2,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 
 import type { IconName } from '@/components/Icon';
+import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, Split, T } from '@/components/ui';
-import { useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { useAutoEnd, useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
 import { allSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
 import { ranking } from '@/lib/scoring';
-import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant } from '@/lib/types';
+import { softName } from '@/lib/softName';
+import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant, type ScoredMark } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 export default function ContestHub() {
@@ -18,6 +20,8 @@ export default function ContestHub() {
   const isOrg = access?.role === 'organizer';
   const participants = useParticipants(id);
   const scores = useScores(id, undefined, isOrg);
+  const penalties = usePenalties(id, isOrg);
+  useAutoEnd(contest, participants, scores as ScoredMark[], isOrg);
   const { removeMembership } = useBackendCtx();
 
   if (!isOrg) return <NoAccess />;
@@ -54,18 +58,22 @@ export default function ContestHub() {
   ];
 
   const publish = () => {
-    const rows = ranking(contest, participants, scores);
+    if (!penalties) return;
+    const rows = ranking(contest, participants, scores, undefined, penalties);
     // Un type de jury sans aucune note ferait perdre tous ses points au candidat : on ne le publie pas.
     const ready = rows.filter((r) => r.perRole.every((x) => x.average !== null));
     const partial = ready.filter((r) => !r.complete);
     const out = participants.filter(
-      (p) => (p.status === 'done' || p.status === 'ongoing') && !ready.some((r) => r.participant.id === p.id),
+      (p) =>
+        (p.status === 'done' || p.status === 'ongoing') &&
+        !penalties.some((x) => x.participantId === p.id && x.kind === 'disqualified') &&
+        !ready.some((r) => r.participant.id === p.id),
     );
     const go = () =>
       backend.updateContest(id, {
         resultsPublished: true,
         // Copie figée du classement : le speaker la lit sans jamais avoir accès aux notes.
-        publishedResults: ranking(contest, participants, scores, (p) => ready.some((r) => r.participant.id === p.id)).map((r) => ({
+        publishedResults: ranking(contest, participants, scores, (p) => ready.some((r) => r.participant.id === p.id), penalties).map((r) => ({
           rank: r.rank ?? 0,
           bib: r.participant.bib,
           name: r.participant.name,
@@ -127,6 +135,25 @@ export default function ContestHub() {
             </Muted>
           </Card>
 
+          {count('ongoing') > 0 && (
+            <Card>
+              <H2>En piste</H2>
+              {participants
+                .filter((p) => p.status === 'ongoing')
+                .map((p) => (
+                  <View key={p.id} style={{ gap: 4 }}>
+                    <T style={{ fontWeight: '700' }}>
+                      {p.bib}. {softName(p.name)}
+                    </T>
+                    <Row wrap>
+                      <StageClock contest={contest} p={p} />
+                      {contest.tables.length > 1 && <Muted>{contest.tables.find((t) => t.id === p.tableId)?.name}</Muted>}
+                    </Row>
+                  </View>
+                ))}
+            </Card>
+          )}
+
           {!!contest.roaming?.length && (
             <Card>
               <H2>Juges itinérants</H2>
@@ -178,6 +205,7 @@ export default function ContestHub() {
           <Button
             title={contest.resultsPublished ? 'Masquer le classement' : 'Publier le classement'}
             variant={contest.resultsPublished ? 'secondary' : 'success'}
+            disabled={!penalties}
             onPress={() => (contest.resultsPublished ? backend.updateContest(id, { resultsPublished: false, publishedResults: [] }) : publish())}
           />
         </Card>
