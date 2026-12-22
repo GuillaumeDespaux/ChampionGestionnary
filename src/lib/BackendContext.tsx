@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import { strongest, type Backend, type Connection, type ScoreFilter } from './backend';
 import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { FIREBASE_PROJECT } from './firebaseProject';
+import { chronoNow, loadClock, syncClock } from './clock';
 import { LocalBackend } from './local';
 import { endPatch, toAutoEnd } from './passage';
 import type { AccessCode, Contest, Membership, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
@@ -116,6 +117,20 @@ export function BackendProvider({ children }: { children: ReactNode }) {
     return () => backend?.dispose();
   }, [backend, membershipKey]);
 
+  // Heure commune pour les chronos : au lancement, à chaque retour du réseau, puis toutes les 30 min.
+  useEffect(() => {
+    if (!(backend instanceof FirebaseBackend)) return;
+    loadClock().then(syncClock);
+    const stop = backend.watchConnection((s) => {
+      if (s === 'online') syncClock();
+    });
+    const timer = setInterval(syncClock, 30 * 60_000);
+    return () => {
+      stop();
+      clearInterval(timer);
+    };
+  }, [backend]);
+
   if (!settings || !backend || !memberships || !membershipKey) return null;
 
   const persist = async (list: Membership[]) => {
@@ -223,7 +238,7 @@ export function useAutoEnd(contest: Contest | null | undefined, participants: Pa
       const key = `${p.id}|${p.startedAt}`;
       if (sent.current.has(key)) continue;
       sent.current.add(key);
-      backend.updateParticipant(contest.id, p.id, endPatch(true));
+      backend.updateParticipant(contest.id, p.id, endPatch(chronoNow(), true));
     }
   }, [backend, contest, participants, marks, enabled]);
 }

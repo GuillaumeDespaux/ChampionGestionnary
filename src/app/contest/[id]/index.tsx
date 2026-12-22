@@ -91,13 +91,16 @@ export default function ContestHub() {
         // Les notes rouvertes se referment.
         reopened: {},
       });
-    if (!partial.length && !out.length) return go();
+    const undecided = ready.filter((r) => r.penalties.undecided);
+    if (!partial.length && !out.length && !undecided.length) return go();
     const names = (list: Participant[]) => list.map((p) => p.name).join(', ');
     Alert.alert(
-      'Il manque des notes',
+      partial.length || out.length ? 'Il manque des notes' : 'Temps à vérifier',
       [
         partial.length > 0 &&
           `Publiés avec une note en moins (un autre juge du même type a noté) : ${names(partial.map((r) => r.participant))}.`,
+        undecided.length > 0 &&
+          `Temps limite dépassé mais passage terminé tout seul, rien n'est retiré : ${names(undecided.map((r) => r.participant))}. Décide dans « Classement », « Pénalités ».`,
         out.length > 0 && `Pas publiés, un type de jury n'a donné aucune note : ${names(out)}.`,
       ]
         .filter(Boolean)

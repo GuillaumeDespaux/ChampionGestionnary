@@ -110,7 +110,8 @@ Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenn
 qui départagent (*Gestion → Égalités et écarts*) ; sinon, ex-aequo = même rang.
 
 **Temps et pénalités** (*Gestion → Temps et pénalités*) : le chrono part avec *Démarrer* et s'arrête avec *Terminer*. Il est calculé sur
-chaque tablette à partir de l'heure de départ, donc il continue sans réseau (les tablettes doivent être à l'heure automatique).
+chaque tablette à partir de l'heure de départ, donc il continue sans réseau.
+Une tablette mal réglée est corrigée avec l'heure du serveur (`src/lib/clock.ts`).
 Temps limite dépassé : points retirés du total, une fois ou par minute commencée. Autres pénalités (retard, règle non respectée…) et
 disqualification : dans *Participants* ou *Classement*, toujours avec un motif. La régie, l'accueil, les juges et le speaker voient le temps ;
 **les points retirés ne sont lisibles que par l'organisateur**. Le jury de table voit aussi le chrono du candidat suivant, pendant qu'il note le précédent.

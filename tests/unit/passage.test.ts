@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { allMarksIn, byPassage, clockText, elapsed, movePassage, overSeconds, penaltiesOf, toAutoEnd, undoPatch, withdrawPatch } from '../../src/lib/passage';
+import { allMarksIn, byPassage, clockOffset, clockText, elapsed, movePassage, overSeconds, penaltiesOf, toAutoEnd, undoPatch, withdrawPatch } from '../../src/lib/passage';
 import { computeResult, ranking } from '../../src/lib/scoring';
 import type { Contest, Participant, Penalty, Score } from '../../src/lib/types';
 
@@ -96,4 +96,14 @@ test('ordre de passage : déplacer, nouveaux à la fin, fiches inchangées non r
   const more = [...once, person('p0', 0, { status: 'registered' })];
   assert.deepEqual([...more].sort(byPassage).map((p) => p.id), ['p3', 'p1', 'p2', 'p0']);
   assert.deepEqual(movePassage(list, 'inconnu', 0), []);
+});
+
+test('horloge : écart avec le serveur, petite imprécision et réponse lente ignorées', () => {
+  const date = 'Tue, 22 Dec 2026 12:00:30 GMT';
+  const t = Date.parse(date);
+  assert.equal(clockOffset(date, t - 26_000, t - 26_000), 26_500);
+  assert.equal(clockOffset(date, t, t + 1000), 0);
+  assert.equal(clockOffset(date, t - 60_000, t), null);
+  assert.equal(clockOffset(null, t, t), null);
+  assert.equal(clockOffset('n importe quoi', t, t), null);
 });

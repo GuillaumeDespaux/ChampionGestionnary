@@ -206,6 +206,7 @@ export default function Judge() {
   return (
     <Screen
       wideFooter
+      topKey={current?.id}
       header={
         <>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -243,7 +244,7 @@ export default function Judge() {
                   <FieldIcons fields={iconFields(contest, current, 'showToJudge')} size={18} labels />
                 </View>
                 <Badge
-                  label={current.status === 'ongoing' ? 'En piste' : 'Terminé, à noter'}
+                  label={current.status === 'ongoing' ? 'En piste' : myScore ? 'Déjà noté' : 'Terminé, à noter'}
                   tone={current.status === 'ongoing' ? 'warning' : 'success'}
                 />
               </Row>

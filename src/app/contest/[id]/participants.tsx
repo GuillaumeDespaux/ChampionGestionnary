@@ -11,6 +11,7 @@ import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
 import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
 import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePenalties, useScored, useScores } from '@/lib/BackendContext';
+import { chronoNow } from '@/lib/clock';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
 import { byPassage, endPatch, isWaiting, requeuePatch, startPatch, undoPatch, withdrawPatch } from '@/lib/passage';
@@ -149,7 +150,7 @@ export default function Participants() {
   const start = (p: Participant) => {
     const tid = p.tableId ?? singleTable ?? contest.tables[0].id;
     const busy = participants.find((o) => o.status === 'ongoing' && o.tableId === tid && o.id !== p.id);
-    const go = () => update(p, startPatch(tid));
+    const go = () => update(p, startPatch(tid, chronoNow()));
     if (busy) {
       Alert.alert('Table occupée', `${busy.name} est déjà en cours sur ${tableName(tid)}. Démarrer quand même ?`, [
         { text: 'Annuler', style: 'cancel' },
@@ -356,7 +357,7 @@ export default function Participants() {
                     icon="stop"
                     title="Terminer"
                     variant="success"
-                    onPress={() => update(p, endPatch())}
+                    onPress={() => update(p, endPatch(chronoNow()))}
                   />
                 )}
                 {(p.status === 'done' || p.status === 'withdrawn') && (

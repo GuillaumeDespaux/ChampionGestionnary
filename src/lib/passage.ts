@@ -24,16 +24,16 @@ export function movePassage(participants: Participant[], id: string, to: number)
 
 // ---------- Changements d'état ----------
 
-/** Le chrono part de zéro. */
-export const startPatch = (tableId: string): Partial<Participant> => ({
+/** Le chrono part de zéro. `now` : chronoNow(), la même heure pour toutes les tablettes. */
+export const startPatch = (tableId: string, now: number): Partial<Participant> => ({
   status: 'ongoing',
   tableId,
-  startedAt: Date.now(),
+  startedAt: now,
   endedAt: null,
   autoEnded: false,
   noAutoEnd: false,
 });
-export const endPatch = (auto = false): Partial<Participant> => ({ status: 'done', endedAt: Date.now(), autoEnded: auto });
+export const endPatch = (now: number, auto = false): Partial<Participant> => ({ status: 'done', endedAt: now, autoEnded: auto });
 export const withdrawPatch = (p: Participant): Partial<Participant> => ({ status: 'withdrawn', previousStatus: p.status });
 /** Annule « Terminer » (le chrono continue depuis le vrai départ) ou « Forfait » (retour à l'état d'avant). */
 export function undoPatch(p: Participant): Partial<Participant> {
@@ -70,6 +70,17 @@ export function clockText(ms: number): string {
   const two = (n: number) => String(n).padStart(2, '0');
   const h = Math.floor(s / 3600);
   return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+
+/**
+ * Écart entre l'heure du serveur (en-tête HTTP, à la seconde) et celle de la tablette. null : réponse inutilisable.
+ * Sous 2 s, c'est l'imprécision de la mesure : la tablette est à l'heure.
+ */
+export function clockOffset(serverDate: string | null, before: number, after: number): number | null {
+  const server = serverDate ? Date.parse(serverDate) : NaN;
+  if (Number.isNaN(server) || after - before > 10_000) return null;
+  const diff = Math.round(server + 500 - (before + after) / 2);
+  return Math.abs(diff) < 2000 ? 0 : diff;
 }
 
 export const limitMs = (contest: Contest) => (contest.timing?.limitMin ?? 0) * 60_000;
