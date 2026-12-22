@@ -7,6 +7,7 @@ import { ClockPanel, StopClock } from '@/components/ClockPanel';
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
 import { JudgePenalties } from '@/components/JudgePenalties';
+import { TablePanel } from '@/components/TablePanel';
 import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
 import { useAutoEnd, useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
@@ -14,6 +15,7 @@ import { PATH_SEP } from '@/lib/grid';
 import { allSeats, clockSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
 import { canScore, isReopened, scoreChange } from '@/lib/lock';
 import { pointsFor } from '@/lib/scoring';
+import { tableSeats } from '@/lib/tables';
 import { softName } from '@/lib/softName';
 import { scoreId, type Criterion, type Participant, type Score } from '@/lib/types';
 import { useArrivalSignal } from '@/lib/useArrivalSignal';
@@ -70,6 +72,9 @@ export default function Judge() {
   const roaming = !!info?.roaming;
   // Choisi par l'organisateur pour lancer et arrêter le chrono à ses tables.
   const clockSeat = contest && info && clockSeats(contest).includes(info.seatId) ? info : null;
+
+  // Choisi pour attribuer les tables, la sienne et les autres.
+  const tableSeat = contest && contest.tables.length > 1 && info && tableSeats(contest).includes(info.seatId) ? info : null;
 
   // Le juge ne voit que des notes sur 100 : la conversion en points (pointsFor) reste interne.
   const sid = (p: Participant) => (seat ? scoreId(p.id, p.tableId ?? '', seat.seatId) : '');
@@ -287,6 +292,7 @@ export default function Judge() {
         )
       }>
       {clockSeat && <ClockPanel contest={contest} participants={participants} seat={clockSeat} />}
+      {tableSeat && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
       {!isOrg && info && <JudgePenalties contest={contest} participants={participants} seat={info} current={current} />}
       {roaming && current && <Button fit title="Retour à la liste" icon="left" variant="secondary" onPress={() => setSelected(null)} />}
       {queue.length > 1 && (

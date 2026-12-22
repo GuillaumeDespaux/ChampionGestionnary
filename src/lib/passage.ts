@@ -45,10 +45,10 @@ export const requeuePatch = (): Partial<Participant> => ({ status: 'arrived', st
 
 // ---------- Qui lance le chrono ----------
 
-/** Candidats arrivés que ces tables attendent, dans l'ordre de passage. Sans table : seulement s'il n'y a pas de doute. */
-export function nextUp(participants: Participant[], tableIds: string[]): Participant[] {
+/** Candidats arrivés que ces tables attendent, dans l'ordre de passage. Sans table : seulement si le concours n'en a qu'une. */
+export function nextUp(contest: Pick<Contest, 'tables'>, participants: Participant[], tableIds: string[]): Participant[] {
   return participants
-    .filter((p) => p.status === 'arrived' && (p.tableId ? tableIds.includes(p.tableId) : tableIds.length === 1))
+    .filter((p) => p.status === 'arrived' && (p.tableId ? tableIds.includes(p.tableId) : contest.tables.length === 1))
     .sort(byPassage);
 }
 

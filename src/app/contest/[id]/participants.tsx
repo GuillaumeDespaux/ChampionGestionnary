@@ -9,6 +9,7 @@ import { OrderEditor } from '@/components/OrderEditor';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
 import { ResetLines, ResetMarks } from '@/components/ResetMarks';
+import { TablePanel } from '@/components/TablePanel';
 import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
 import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePenalties, useResets, useScored, useScores } from '@/lib/BackendContext';
@@ -17,6 +18,7 @@ import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantiti
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
 import { byPassage, endPatch, isWaiting, requeuePatch, startPatch, undoPatch, withdrawPatch } from '@/lib/passage';
 import { softName } from '@/lib/softName';
+import { tableSeats } from '@/lib/tables';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus, type Quantities } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
@@ -75,7 +77,9 @@ export default function Participants() {
   if (!contest) return <Loading />;
 
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
-  const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Aucune table';
+  const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Sans table';
+
+  const homeless = singleTable ? 0 : participants.filter((p) => isWaiting(p) && !p.tableId).length;
 
   const twins = duplicateBibs(participants);
   const fields = contestFields(contest);
@@ -113,12 +117,12 @@ export default function Participants() {
           if (f && hasQuantities(f)) quantities[f.id] = parseQuantities(cell, f.unit!).quantities;
         }
         if (missingRequired(use, values).length) incomplete++;
-        // Répartition automatique en tourniquet entre les tables.
-        const t = contest.tables[i % contest.tables.length];
+        // Répartition automatique en tourniquet, sauf si un juge attribue les tables.
+        const t = !singleTable && tableSeats(contest).length ? null : contest.tables[i % contest.tables.length];
         await backend.addParticipant(id, {
           ...participantData(r.lastName || r.firstName, r.lastName ? r.firstName : '', values, quantities),
           bib: b,
-          tableId: t.id,
+          tableId: t?.id ?? null,
         });
       }
       Alert.alert(
@@ -153,7 +157,11 @@ export default function Participants() {
   };
 
   const start = (p: Participant) => {
-    const tid = p.tableId ?? singleTable ?? contest.tables[0].id;
+    const tid = p.tableId ?? singleTable;
+    if (!tid) {
+      Alert.alert('Sans table', `Attribue d'abord une table à ${p.name}.`);
+      return;
+    }
     const busy = participants.find((o) => o.status === 'ongoing' && o.tableId === tid && o.id !== p.id);
     const go = () => update(p, startPatch(tid, chronoNow()));
     if (busy) {
@@ -247,6 +255,8 @@ export default function Participants() {
                 onPress={() => setShowFields(true)}
               />
             ))}
+
+          {isOrg && homeless > 0 && <TablePanel contest={contest} participants={participants} marks={marks} />}
 
           {isOrg && <GapAlerts contest={contest} participants={participants} scores={scores} />}
 

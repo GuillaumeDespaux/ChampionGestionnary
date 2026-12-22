@@ -14,7 +14,7 @@ export function OrderEditor({ contest, participants, onClose }: { contest: Conte
   const list = participants.filter(isWaiting).sort(byPassage);
   const move = (id: string, to: number) => backend.updateParticipants(contest.id, movePassage(participants, id, to));
   const manual = list.some((p) => p.order !== undefined && p.order !== null);
-  const table = (p: Participant) => (contest.tables.length > 1 ? (contest.tables.find((t) => t.id === p.tableId)?.name ?? 'Aucune table') : '');
+  const table = (p: Participant) => (contest.tables.length > 1 ? (contest.tables.find((t) => t.id === p.tableId)?.name ?? 'Sans table') : '');
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>

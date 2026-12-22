@@ -2,7 +2,7 @@
   "expo": {
     "name": "Championnat",
     "slug": "championnat-gestionship",
-    "version": "1.4.2",
+    "version": "1.4.3",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": true,
       "package": "com.championnat.gestionship",
-      "versionCode": 8
+      "versionCode": 9
     },
     "web": {
       "favicon": "./assets/favicon.png"

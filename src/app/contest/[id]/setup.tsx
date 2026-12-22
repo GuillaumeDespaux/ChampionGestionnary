@@ -3,18 +3,19 @@ import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { GridEditor } from '@/components/GridEditor';
-import { PassageRules } from '@/components/PassageRules';
+import { PassageRules, SeatChips } from '@/components/PassageRules';
 import { RankingRules } from '@/components/RankingRules';
 import { RoamingEditor } from '@/components/RoamingEditor';
-import { Button, Card, Chip, Field, H2, IconButton, Loading, Muted, NavCard, NoAccess, Row, Screen, Split, T } from '@/components/ui';
+import { Button, Card, Chip, Field, H2, IconButton, Label, Loading, Muted, NavCard, NoAccess, Row, Screen, Split, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess, useScored } from '@/lib/BackendContext';
 import { contestFields } from '@/lib/fields';
 import { buildRoles, gridIssues, loadGrid } from '@/lib/grid';
-import { clockSeats, isRoaming, replan } from '@/lib/judges';
+import { clockSeats, isRoaming, replan, seatChoices } from '@/lib/judges';
 import { DEFAULT_GAP } from '@/lib/gaps';
 import { isLocked } from '@/lib/lock';
 import { DEFAULT_PENALTIES, penaltyRights } from '@/lib/passage';
 import { tieLabel } from '@/lib/scoring';
+import { tableSeats } from '@/lib/tables';
 import { newId, type Contest, type JuryTable } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
@@ -81,6 +82,9 @@ export default function Setup() {
     );
   };
 
+  const givers = tableSeats(draft);
+  const giverNames = seatChoices(draft).filter((c) => givers.includes(c.id)).flatMap((c) => c.judges);
+
   const save = async () => {
     const current = contest ?? draft;
     await backend.updateContest(id, {
@@ -97,6 +101,7 @@ export default function Setup() {
       penaltyTypes: (draft.penaltyTypes ?? DEFAULT_PENALTIES).filter((x) => x.name.trim()),
       autoEnd: draft.autoEnd ?? true,
       clockSeats: clockSeats(draft),
+      tableSeats: tableSeats(draft),
       penaltyRights: penaltyRights(draft),
       tieBreak: (draft.tieBreak ?? []).filter((k) => tieLabel(draft, k)),
       gapAlert: draft.gapAlert ?? DEFAULT_GAP,
@@ -236,6 +241,18 @@ export default function Setup() {
               })
             }
           />
+          {draft.tables.length > 1 && (
+            <>
+              <Label>Qui attribue la table aux candidats</Label>
+              <SeatChips contest={draft} value={givers} onChange={(seats) => setDraft({ ...draft, tableSeats: seats })} />
+              <Muted>
+                {givers.length
+                  ? `${giverNames.length ? `Aujourd'hui : ${giverNames.join(', ')}. ` : ''}Un juge choisi place les candidats à toutes les tables. Tu peux toujours le faire aussi, dans « Participants ».`
+                  : 'Aucun juge choisi : toi seul attribues les tables, dans « Participants ».'}
+                {' '}L'accueil ne choisit jamais la table.
+              </Muted>
+            </>
+          )}
         </Card>
       </Split>
     </Screen>
