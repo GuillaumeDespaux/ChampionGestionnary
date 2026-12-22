@@ -17,6 +17,7 @@ export function ParticipantForm({
   contest,
   participants,
   editing,
+  arrived,
   onSubmit,
   onClose,
   children,
@@ -24,6 +25,8 @@ export function ParticipantForm({
   contest: Contest;
   participants: Participant[];
   editing?: Participant;
+  /** Ajout par l'accueil : le participant est déjà là. */
+  arrived?: boolean;
   onSubmit: (data: ParticipantInput) => Promise<unknown>;
   onClose: () => void;
   children?: ReactNode;
@@ -60,6 +63,9 @@ export function ParticipantForm({
   // Le texte d'une liste pas encore validé avec + compte aussi.
   const missing = missingRequired(fields, values).filter((f) => !pending[f.id]?.trim());
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
+  // Sans table, aucun juge ne verrait ce retardataire : la moins chargée est proposée.
+  const load = (tid: string) => participants.filter((p) => p.tableId === tid && p.status !== 'withdrawn').length;
+  const table = tableId ?? (arrived ? [...contest.tables].sort((a, b) => load(a.id) - load(b.id))[0]?.id : null) ?? null;
 
   const submit = async () => {
     setSaving(true);
@@ -80,7 +86,7 @@ export function ParticipantForm({
       }
       const data = { ...participantData(lastName, firstName, out, amounts), bib: bibNumber };
       // Une correction ne touche ni à la table ni au statut.
-      await onSubmit(editing ? data : { ...data, tableId: tableId ?? singleTable });
+      await onSubmit(editing ? data : { ...data, tableId: table ?? singleTable });
       if (!editing) {
         setBib(null);
         setLastName('');
@@ -100,6 +106,7 @@ export function ParticipantForm({
         <H2>{editing ? 'Modifier le participant' : 'Nouveau participant'}</H2>
         <IconButton icon="close" label="Fermer le formulaire" onPress={onClose} />
       </Row>
+      {arrived && <Muted>Il sera marqué « Arrivé » tout de suite.</Muted>}
       <Grid min={260} max={3}>
         <Field label="Numéro" value={bibText} onChangeText={setBib} keyboardType="number-pad" selectTextOnFocus />
         <Field label="Nom *" value={lastName} onChangeText={setLastName} autoCapitalize="words" autoCorrect={false} />
@@ -202,7 +209,7 @@ export function ParticipantForm({
           <Label>Table de jury</Label>
           <Row wrap>
             {contest.tables.map((t) => (
-              <Chip key={t.id} label={t.name} active={tableId === t.id} onPress={() => setTableId(t.id)} />
+              <Chip key={t.id} label={t.name} active={table === t.id} onPress={() => setTableId(t.id)} />
             ))}
           </Row>
         </View>

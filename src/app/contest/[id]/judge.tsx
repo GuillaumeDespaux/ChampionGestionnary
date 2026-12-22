@@ -74,6 +74,9 @@ export default function Judge() {
   // Le juge ne voit que des notes sur 100 : la conversion en points (pointsFor) reste interne.
   const sid = (p: Participant) => (seat ? scoreId(p.id, p.tableId ?? '', seat.seatId) : '');
   const scoreOf = (p: Participant) => scores.find((s) => s.id === sid(p));
+  // Après une remise à zéro, le brouillon commencé avant ne revient pas.
+  const draftKey = (p: Participant) => (p.markRound ? `${p.id}#${p.markRound}` : p.id);
+  const draftOf = (p: Participant) => drafts[draftKey(p)];
   // Noté par le juge que je remplace : sa note reste, je ne peux pas la refaire.
   const byOther = (p: Participant) => !!judgeId && !scoreOf(p) && marks.some((m) => m.id === sid(p) && m.judgeId !== judgeId);
   const mine = participants.filter((p) => !!p.tableId && !!info?.tableIds.includes(p.tableId) && (p.status === 'ongoing' || p.status === 'done'));
@@ -87,21 +90,21 @@ export default function Judge() {
   // Juge itinérant : il choisit dans la liste de toutes ses tables, par numéro.
   const roster = roaming ? [...mine].sort((a, b) => a.bib - b.bib) : [];
   const todo = (p: Participant) =>
-    !!contest && !!info && !scoreOf(p) && !byOther(p) && (!!drafts[p.id] || !seatDone(contest, marks, info, p));
+    !!contest && !!info && !scoreOf(p) && !byOther(p) && (!!draftOf(p) || !seatDone(contest, marks, info, p));
 
   // Le démarrage du candidat suivant ne change jamais l'écran d'un juge qui n'a pas validé sa note.
   const held = queue.find((p) => p.id === selected?.id);
   const current = roaming
     ? (roster.find((p) => p.id === selected?.id && !byOther(p)) ?? null)
-    : ((held && (selected?.manual || drafts[held.id] || !scoreOf(held)) ? held : undefined) ??
-      queue.find((p) => drafts[p.id]) ??
+    : ((held && (selected?.manual || draftOf(held) || !scoreOf(held)) ? held : undefined) ??
+      queue.find((p) => draftOf(p)) ??
       queue.find((p) => !scoreOf(p)) ??
       queue[0] ??
       null);
   if (ready && current && current.id !== selected?.id) setSelected({ id: current.id, manual: false });
   const myScore = current ? scoreOf(current) : undefined;
   const locked = !!contest && !!current && !canScore(contest, sid(current));
-  const draft = current ? drafts[current.id] : undefined;
+  const draft = current ? draftOf(current) : undefined;
   const values = draft ?? myScore?.values ?? {};
   const waiting = queue.find((p) => p.status === 'ongoing' && p.id !== current?.id && !scoreOf(p));
 
@@ -170,7 +173,7 @@ export default function Judge() {
   const currentInfo = current ? filledFields(contest, current, 'showToJudge') : [];
   const allFilled = role.criteria.every((c) => values[c.id] !== undefined);
   const change = (f: (cur: Record<string, number>) => Record<string, number>) => {
-    if (current && !locked) setDraft(current.id, (cur) => f(cur ?? myScore?.values ?? {}));
+    if (current && !locked) setDraft(draftKey(current), (cur) => f(cur ?? myScore?.values ?? {}));
   };
   const setPct = (c: Criterion, v: number) => {
     setSentFor(null);
@@ -193,9 +196,10 @@ export default function Judge() {
         values,
         points: total,
         submittedAt: Date.now(),
+        ...(current.markRound && { round: current.markRound }),
       };
       await backend.submitScore(id, score, scoreChange(myScore, score, isOrg ? 'organizer' : 'judge'));
-      setDraft(current.id, null);
+      setDraft(draftKey(current), null);
       setSelected(null);
       setSentFor(current.name);
     } finally {
@@ -316,7 +320,7 @@ export default function Judge() {
           {roster
             .filter((p) => filter === 'all' || todo(p))
             .map((p) => {
-              const state = drafts[p.id]
+              const state = draftOf(p)
                 ? 'Commencé, pas envoyé'
                 : scoreOf(p)
                   ? 'Noté par toi'
@@ -368,10 +372,11 @@ export default function Judge() {
           )}
           {!locked && isReopened(contest, sid(current)) && <Muted style={{ color: C.warningText, fontWeight: '700' }}>L'organisateur a rouvert cette note : tu peux la corriger.</Muted>}
           {myScore && !draft && !locked && !isReopened(contest, sid(current)) && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
+          {!!current.markRound && !myScore && <Muted style={{ color: C.warningText, fontWeight: '700' }}>L&apos;organisateur a remis ses notes à zéro : note à nouveau ce candidat.</Muted>}
           {myScore && draft && (
             <Card>
               <Muted>Ta correction n'est pas encore envoyée.</Muted>
-              <Button title="Annuler la correction" icon="undo" variant="secondary" onPress={() => setDraft(current.id, null)} />
+              <Button title="Annuler la correction" icon="undo" variant="secondary" onPress={() => setDraft(draftKey(current), null)} />
             </Card>
           )}
           {blocks.map((b) => (

@@ -43,6 +43,7 @@ import type {
   PlacementChange,
   Score,
   ScoreChange,
+  MarksReset,
   ScoredMark,
 } from './types';
 import { newId } from './types';
@@ -662,7 +663,7 @@ export class FirebaseBackend implements Backend {
     const base = `contests/${id}`;
     const refs: DocumentReference[] = [];
     // Les fiches d'accès en dernier, avec le concours : elles donnent le droit de supprimer le reste.
-    for (const name of ['participants', 'scores', 'scored', 'penalties', 'scoreLog', 'placementLog', 'blocked', 'codes', 'members'] as const) {
+    for (const name of ['participants', 'scores', 'scored', 'penalties', 'scoreLog', 'resets', 'placementLog', 'blocked', 'codes', 'members'] as const) {
       const snap = await getDocs(collection(this.db, base, name));
       snap.docs.forEach((d) => {
         refs.push(d.ref);
@@ -716,9 +717,9 @@ export class FirebaseBackend implements Backend {
     await this.write([{ kind: 'delete', path: ['contests', contestId, 'blocked', uid] }]);
   }
 
-  async addParticipant(contestId: string, data: NewParticipant) {
+  async addParticipant(contestId: string, data: NewParticipant, arrived = false) {
     const id = newId();
-    const p: Participant = { ...data, id, status: 'registered', arrivedAt: null, startedAt: null, endedAt: null };
+    const p: Participant = { ...data, id, status: arrived ? 'arrived' : 'registered', arrivedAt: arrived ? Date.now() : null, startedAt: null, endedAt: null };
     await this.write([{ kind: 'set', path: ['contests', contestId, 'participants', id], data: p }]);
     return id;
   }
@@ -776,6 +777,25 @@ export class FirebaseBackend implements Backend {
       ...(change ? [{ kind: 'set' as const, path: ['contests', contestId, 'scoreLog', change.id], data: change }] : []),
     ]);
     this.touch(contestId);
+  }
+
+  async resetMarks(contestId: string, reset: MarksReset, scoredIds: string[], patch: Partial<Participant>) {
+    const at = (name: string, id: string) => ['contests', contestId, name, id];
+    const ids = new Set([...reset.marks.map((s) => s.id), ...scoredIds]);
+    await this.write([
+      { kind: 'set', path: at('resets', reset.id), data: reset },
+      ...[...ids].flatMap((id) => [
+        { kind: 'delete' as const, path: at('scores', id) },
+        { kind: 'delete' as const, path: at('scored', id) },
+      ]),
+      ...reset.penalties.map((x) => ({ kind: 'delete' as const, path: at('penalties', x.id) })),
+      { kind: 'update', path: at('participants', reset.participantId), data: patch },
+    ]);
+  }
+
+  watchResets(contestId: string, cb: (r: MarksReset[]) => void) {
+    const path = ['contests', contestId, 'resets'];
+    return this.listenCached(contestId, 'resets', path, this.col(path), () => true, (d) => cb(d as MarksReset[]));
   }
 
   watchScoreLog(contestId: string, cb: (c: ScoreChange[]) => void) {

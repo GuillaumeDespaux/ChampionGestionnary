@@ -11,6 +11,7 @@ import type {
   PlacementChange,
   Score,
   ScoreChange,
+  MarksReset,
   ScoredMark,
 } from './types';
 import { byPassage } from './passage';
@@ -82,7 +83,8 @@ export interface Backend {
   disconnect(contestId: string, devices: Device[], block?: BlockedDevice): Promise<void>;
   unblock(contestId: string, uid: string): Promise<void>;
 
-  addParticipant(contestId: string, data: NewParticipant): Promise<string>;
+  /** `arrived` : retardataire ajouté par l'accueil, déjà là. */
+  addParticipant(contestId: string, data: NewParticipant, arrived?: boolean): Promise<string>;
   updateParticipant(contestId: string, id: string, patch: Partial<Participant>): Promise<void>;
   /** Plusieurs fiches en une seule fois (ordre de passage). */
   updateParticipants(contestId: string, changes: { id: string; patch: Partial<Participant> }[]): Promise<void>;
@@ -98,6 +100,11 @@ export interface Backend {
   submitScore(contestId: string, score: Score, change?: ScoreChange | null): Promise<void>;
   /** Historique des corrections : organisateur seulement. */
   watchScoreLog(contestId: string, cb: (changes: ScoreChange[]) => void): Unsubscribe;
+
+  /** Efface les notes (et ce que `reset` contient), garde l'historique et modifie la fiche, en une seule fois. */
+  resetMarks(contestId: string, reset: MarksReset, scoredIds: string[], patch: Partial<Participant>): Promise<void>;
+  /** Organisateur seulement. */
+  watchResets(contestId: string, cb: (resets: MarksReset[]) => void): Unsubscribe;
 
   /** Nombre d'écritures gardées sur l'appareil et pas encore confirmées par le serveur. */
   watchPending(cb: (count: number) => void): Unsubscribe;

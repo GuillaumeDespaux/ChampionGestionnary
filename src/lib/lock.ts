@@ -31,6 +31,7 @@ export function scoreChange(before: Score | undefined, after: Score, by: 'judge'
     at: after.submittedAt,
     before: before.values,
     values: after.values,
+    ...(after.round && { round: after.round }),
   };
 }
 

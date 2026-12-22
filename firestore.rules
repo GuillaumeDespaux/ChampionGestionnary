@@ -2,7 +2,7 @@ rules_version = '2';
 // Accès par code : chaque appareil (compte anonyme Firebase) s'enregistre dans contests/{id}/members/{uid}
 // avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
 //   organizer : tout
-//   reception : participants (lecture, arrivée et correction des infos), ni chrono, ni aucune note
+//   reception : participants (lecture, arrivée, correction des infos, ajout d'un retardataire), ni chrono, ni aucune note
 //   judge     : participants (lecture, fin automatique du passage quand tous ont noté, chrono si l'organisateur a choisi son siège), uniquement SES notes. Son siège vient de contests/{id}.placements,
 //               que seul l'organisateur modifie (anciens concours : siège écrit dans son code)
 //   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
@@ -109,6 +109,11 @@ service cloud.firestore {
           : p.kind == 'points')
         && p.keys().hasOnly(['id', 'participantId', 'kind', 'name', 'points', 'reason', 'at', 'typeId', 'seatId', 'judgeId', 'judgeName']);
     }
+    // Notes remises à zéro : une note faite avant, restée en attente sur une tablette, ne revient pas.
+    function roundOk(cid) {
+      let path = /databases/$(database)/documents/contests/$(cid)/participants/$(request.resource.data.participantId);
+      return !exists(path) || request.resource.data.get('round', 0) == get(path).data.get('markRound', 0);
+    }
     function scoreIdOk(sid) {
       return sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId;
     }
@@ -193,6 +198,14 @@ service cloud.firestore {
           && changes(['bib', 'name', 'lastName', 'firstName', 'fields', 'quantities', 'club', 'category', 'status', 'arrivedAt'])
           && (request.resource.data.status == resource.data.status
             || (resource.data.status == 'registered' && request.resource.data.status == 'arrived'));
+        // Un retardataire : ajouté déjà arrivé, sans chrono.
+        allow create: if hasRole(cid, ['reception'])
+          && request.resource.data.id == pid
+          && request.resource.data.name is string && request.resource.data.name.size() > 0
+          && request.resource.data.bib is number
+          && request.resource.data.status == 'arrived' && request.resource.data.arrivedAt is number
+          && request.resource.data.startedAt == null && request.resource.data.endedAt == null
+          && request.resource.data.keys().hasOnly(['id', 'bib', 'name', 'lastName', 'firstName', 'fields', 'quantities', 'club', 'category', 'tableId', 'status', 'arrivedAt', 'startedAt', 'endedAt']);
         allow update: if (clockStarts() || clockStops() || clockResumes(cid)) && keepsClock(cid);
         // La tablette du dernier juge termine le passage quand toutes les notes sont là, et rien d'autre.
         allow update: if isJudge(cid)
@@ -211,8 +224,15 @@ service cloud.firestore {
           || (isJudge(cid) && myJudgeId(cid) == null
               && resource.data.tableId == me(cid).tableId
               && resource.data.seatId == me(cid).seatId);
-        allow create, update: if markOpen(cid, sid) && (isOrg(cid) || (scoreIdOk(sid) && (signsOwn(cid) || signsSeat(cid))));
+        allow create, update: if markOpen(cid, sid) && (isOrg(cid) || (scoreIdOk(sid) && roundOk(cid) && (signsOwn(cid) || signsSeat(cid))));
         allow delete: if isOrg(cid);
+      }
+
+      // Remises à zéro, avec les notes effacées : jamais modifiées, organisateur seulement.
+      match /resets/{id} {
+        allow read, delete: if isOrg(cid);
+        allow create: if isOrg(cid) && request.resource.data.uid == request.auth.uid
+          && request.resource.data.reason is string && request.resource.data.reason.size() > 0;
       }
 
       // Historique des corrections : écrit avec la note, jamais modifié, lu par l'organisateur seulement.

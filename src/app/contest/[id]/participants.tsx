@@ -8,9 +8,10 @@ import { GapAlerts } from '@/components/GapAlerts';
 import { OrderEditor } from '@/components/OrderEditor';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
+import { ResetLines, ResetMarks } from '@/components/ResetMarks';
 import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
-import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePenalties, useScored, useScores } from '@/lib/BackendContext';
+import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePenalties, useResets, useScored, useScores } from '@/lib/BackendContext';
 import { chronoNow } from '@/lib/clock';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
@@ -37,6 +38,7 @@ export default function Participants() {
   // Sans les notes elles-mêmes : l'accueil peut le lire aussi.
   const marks = useScored(id);
   const penalties = usePenalties(id, isOrg) ?? [];
+  const resets = useResets(id, isOrg);
   useAutoEnd(contest, participants, marks, isOrg);
 
   const [filter, setFilter] = useState<Filter>('all');
@@ -48,6 +50,7 @@ export default function Participants() {
   const [menu, setMenu] = useState<string | null>(null);
   const [showOrder, setShowOrder] = useState(false);
   const [penalising, setPenalising] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
   const [showMessage, setShowMessage] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -183,7 +186,7 @@ export default function Participants() {
     <Screen
       topKey={showAdd && 'add'}
       footer={
-        isOrg && !showAdd && !showFields && !editing && <Button big icon="plus" title="Ajouter des participants" onPress={() => setShowAdd(true)} />
+        !showAdd && !showFields && !editing && <Button big icon="plus" title={isOrg ? 'Ajouter des participants' : 'Ajouter un retardataire'} onPress={() => setShowAdd(true)} />
       }>
       <Split sideWidth={380} side={<>
           {twins.length > 0 && (
@@ -211,8 +214,13 @@ export default function Participants() {
             <ParticipantForm
               contest={contest}
               participants={participants}
-              onSubmit={(data) => backend.addParticipant(id, { ...data, tableId: data.tableId ?? null })}
+              arrived={!isOrg}
+              onSubmit={async (data) => {
+                await backend.addParticipant(id, { ...data, tableId: data.tableId ?? null }, !isOrg);
+                if (!isOrg) setShowAdd(false);
+              }}
               onClose={() => setShowAdd(false)}>
+              {isOrg && <>
               <Button
                 title="Importer un fichier Excel ou CSV"
                 icon="file"
@@ -224,6 +232,7 @@ export default function Participants() {
                 La première ligne du fichier contient les titres : Dossard, Nom, Prénom, puis le nom de tes champs. Dans une
                 colonne de type liste, sépare les valeurs par des virgules. Une colonne inconnue devient un nouveau champ.
               </Muted>
+              </>}
             </ParticipantForm>
           )}
 
@@ -320,6 +329,7 @@ export default function Participants() {
                 </Row>
                 {(p.status === 'ongoing' || (p.status === 'done' && !!contest.timing?.limitMin)) && <StageClock contest={contest} p={p} />}
                 {isOrg && <PenaltyLines contest={contest} p={p} penalties={penalties} />}
+                {isOrg && <ResetLines contest={contest} p={p} resets={resets} />}
                 {twins.includes(p.bib) && (
                   <T style={{ color: C.danger, fontWeight: '700' }}>
                     Numéro {p.bib} en double avec {participants.filter((x) => x.bib === p.bib && x.id !== p.id).map((x) => x.name).join(', ')}
@@ -385,6 +395,9 @@ export default function Participants() {
                 )}
               </Row>
               {penalising === p.id && <PenaltyEditor contest={contest} p={p} penalties={penalties} onClose={() => setPenalising(null)} />}
+              {resetting === p.id && (
+                <ResetMarks contest={contest} p={p} scores={scores} marks={marks} penalties={penalties} onClose={() => setResetting(null)} />
+              )}
               {open && (
                 <Row wrap>
                   <Button
@@ -396,6 +409,17 @@ export default function Participants() {
                       setMenu(null);
                     }}
                   />
+                  {marks.some((m) => m.participantId === p.id) && (
+                    <Button
+                      title="Réinitialiser les notes"
+                      icon="undo"
+                      variant="danger"
+                      onPress={() => {
+                        setResetting(p.id);
+                        setMenu(null);
+                      }}
+                    />
+                  )}
                   {p.status === 'done' && !contest.resultsPublished && !hasMarks(p, marks) && (
                     <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
                   )}

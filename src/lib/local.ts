@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Backend, Connection, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants } from './backend';
-import type { AccessCode, Contest, Membership, NewContest, NewParticipant, Participant, Penalty, PlacementChange, Score, ScoreChange, ScoredMark } from './types';
+import type { AccessCode, Contest, MarksReset, Membership, NewContest, NewParticipant, Participant, Penalty, PlacementChange, Score, ScoreChange, ScoredMark } from './types';
 import { newId } from './types';
 
 const KEY = 'championnat.localdb.v2';
@@ -14,6 +14,7 @@ interface Db {
   codes: Record<string, AccessCode>;
   placementLog?: Record<string, PlacementChange[]>;
   scoreLog?: Record<string, ScoreChange[]>;
+  resets?: Record<string, MarksReset[]>;
   penalties?: Record<string, Record<string, Penalty>>;
 }
 
@@ -137,6 +138,7 @@ export class LocalBackend implements Backend {
       delete db.placementLog?.[id];
       delete db.penalties?.[id];
       delete db.scoreLog?.[id];
+      delete db.resets?.[id];
       Object.values(db.codes)
         .filter((c) => c.contestId === id)
         .forEach((c) => delete db.codes[c.code]);
@@ -183,11 +185,11 @@ export class LocalBackend implements Backend {
 
   async unblock() {}
 
-  async addParticipant(contestId: string, data: NewParticipant) {
+  async addParticipant(contestId: string, data: NewParticipant, arrived = false) {
     const id = newId();
     await this.commit((db) => {
       db.participants[contestId] ??= {};
-      db.participants[contestId][id] = { ...data, id, status: 'registered', arrivedAt: null, startedAt: null, endedAt: null };
+      db.participants[contestId][id] = { ...data, id, status: arrived ? 'arrived' : 'registered', arrivedAt: arrived ? Date.now() : null, startedAt: null, endedAt: null };
     });
     return id;
   }
@@ -234,6 +236,20 @@ export class LocalBackend implements Backend {
       db.scores[contestId][score.id] = score;
       if (change) db.scoreLog = { ...db.scoreLog, [contestId]: [...(db.scoreLog?.[contestId] ?? []), change] };
     });
+  }
+
+  async resetMarks(contestId: string, reset: MarksReset, _scoredIds: string[], patch: Partial<Participant>) {
+    await this.commit((db) => {
+      reset.marks.forEach((s) => delete db.scores[contestId]?.[s.id]);
+      reset.penalties.forEach((x) => delete db.penalties?.[contestId]?.[x.id]);
+      db.resets = { ...db.resets, [contestId]: [...(db.resets?.[contestId] ?? []), reset] };
+      const cur = db.participants[contestId]?.[reset.participantId];
+      if (cur) db.participants[contestId][cur.id] = { ...cur, ...patch };
+    });
+  }
+
+  watchResets(contestId: string, cb: (r: MarksReset[]) => void) {
+    return this.watch(() => cb(this.db.resets?.[contestId] ?? []));
   }
 
   watchScoreLog(contestId: string, cb: (c: ScoreChange[]) => void) {
