@@ -23,6 +23,8 @@ export const C = {
   neutral: '#475569',
   neutralSoft: '#E7EBF1',
   live: '#C2185B',
+  highlight: '#FFC24B',
+  onHighlight: '#0F172A',
 };
 
 /** Palette sombre des écrans lus de loin (speaker, affichage public). */
@@ -37,4 +39,14 @@ export const D = {
   success: '#5FD68B',
   time: '#8FB4FF',
   live: '#C2185B',
+  onLive: '#FFFFFF',
+  onAccent: '#0B1220',
+  accentSoft: '#2B2A2E',
 };
+
+/** Écran speaker : tailles lues debout, micro en main. `wide` = tablette en paysage. */
+export const speaker = {
+  phone: { number: 112, icon: 28, name: 44, value: 24, label: 16, row: 22, rowInfo: 18, rowNumber: 26, rowNumberBox: 60, pad: space.lg },
+  wide: { number: 200, icon: 40, name: 72, value: 34, label: 18, row: 28, rowInfo: 21, rowNumber: 32, rowNumberBox: 76, pad: space.xxl },
+} as const;
+export type SpeakerSizes = (typeof speaker)['phone' | 'wide'];

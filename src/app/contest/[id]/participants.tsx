@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
 import { FieldsEditor } from '@/components/FieldsEditor';
+import { FieldIcons } from '@/components/FieldIcons';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, STATUS_TONES, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
-import { contestFields, fieldNameError, filledFields, listName, makeField, missingRequired, norm, parseCell, participantData } from '@/lib/fields';
+import { contestFields, fieldNameError, filledFields, iconFields, listName, makeField, missingRequired, norm, parseCell, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
 import { computeResult, fmt } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus } from '@/lib/types';
@@ -46,7 +47,7 @@ export default function Participants() {
           (filter === 'all' || p.status === filter) &&
           (!q ||
             String(p.bib) === q ||
-            norm([p.name, listName(p), ...(contest ? filledFields(contest, p) : [])].join(' ')).includes(q)),
+            norm([p.name, listName(p), ...(contest ? [...filledFields(contest, p), ...iconFields(contest, p).map((f) => f.name)] : [])].join(' ')).includes(q)),
       )
       .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.bib - b.bib);
   }, [contest, participants, filter, search]);
@@ -238,6 +239,7 @@ export default function Participants() {
                   {p.bib}. {listName(p)}
                 </T>
                 {info.length > 0 && <Muted>{info.join(' · ')}</Muted>}
+                <FieldIcons fields={iconFields(contest, p)} size={18} />
                 {isOrg && r.received > 0 && (
                   <Muted>
                     {r.received} juge{r.received > 1 ? 's' : ''} sur {r.expected}

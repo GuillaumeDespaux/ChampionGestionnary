@@ -2,9 +2,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { FieldIcons } from '@/components/FieldIcons';
 import { Badge, Button, Card, Chip, Empty, Muted, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
-import { contestFields, fieldValue, filledFields, valueText } from '@/lib/fields';
+import { contestFields, fieldValue, filledFields, iconFields, valueText } from '@/lib/fields';
 import { fmt, maxTotal, ranking, roleMax, toPoints } from '@/lib/scoring';
 import { C, font } from '@/theme/tokens';
 
@@ -23,7 +24,7 @@ export default function Ranking() {
   const filters = useMemo(
     () =>
       (contest ? contestFields(contest) : [])
-        .filter((f) => f.kind === 'choice' || f.kind === 'text' || f.kind === 'bool')
+        .filter((f) => f.kind === 'choice' || f.kind === 'text' || f.kind === 'bool' || f.kind === 'icon')
         .map((f) => ({
           field: f,
           values: [...new Set(participants.map((p) => valueText(fieldValue(p, f))).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'fr')),
@@ -86,6 +87,7 @@ export default function Ranking() {
             </Row>
             <Progress value={r.total ?? 0} max={max} tone="success" />
             <Muted>{[`Dossard ${r.participant.bib}`, ...filledFields(contest, r.participant)].join(' · ')}</Muted>
+            <FieldIcons fields={iconFields(contest, r.participant)} size={18} />
             <Muted>
               {r.perRole
                 .map((pr) => `${pr.role.name} ${fmt(pr.average)}/${fmt(roleMax(pr.role))}`)

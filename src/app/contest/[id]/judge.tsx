@@ -2,10 +2,11 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 
+import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
 import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
-import { filledFields } from '@/lib/fields';
+import { filledFields, iconFields } from '@/lib/fields';
 import { findJudge, judgeName, seatKey, seatOf } from '@/lib/judges';
 import { pointsFor } from '@/lib/scoring';
 import { scoreId, type Criterion, type JuryTable } from '@/lib/types';
@@ -171,6 +172,7 @@ export default function Judge() {
                     {current.bib}. {current.name}
                   </H1>
                   {currentInfo.length > 0 && <Muted>{currentInfo.join(' · ')}</Muted>}
+                  <FieldIcons fields={iconFields(contest, current, 'showToJudge')} size={18} labels />
                 </View>
                 <Badge
                   label={current.status === 'ongoing' ? 'En piste' : 'Terminé, à noter'}

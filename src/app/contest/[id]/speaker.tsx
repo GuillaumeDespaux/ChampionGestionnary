@@ -1,20 +1,26 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FieldIcons } from '@/components/FieldIcons';
+import { Icon } from '@/components/Icon';
+import { StageSlides, useMinutesSince } from '@/components/StageSlides';
 import { NoAccess } from '@/components/ui';
-import { useContest, useMyAccess, useParticipants } from '@/lib/BackendContext';
-import { filledFields } from '@/lib/fields';
+import { useContest, useDevicePref, useMyAccess, useParticipants } from '@/lib/BackendContext';
+import { filledFields, iconFields } from '@/lib/fields';
 import { fmt, maxTotal } from '@/lib/scoring';
-import type { Participant } from '@/lib/types';
-import { D } from '@/theme/tokens';
+import type { Contest, Participant, ParticipantField } from '@/lib/types';
+import { D, radius, space, speaker, type SpeakerSizes } from '@/theme/tokens';
+
+type Mode = 'rows' | 'slides';
 
 /**
- * Écran pensé pour une tablette en paysage, lisible de loin, 100 % lecture seule.
- * Le speaker ne voit JAMAIS les notes pendant le concours : seulement les infos des participants
- * (en piste, à suivre, derniers passages) et le message de la régie. Le classement n'apparaît
- * que lorsque la régie l'a publié (bouton « Publier » sur l'écran du concours).
+ * Écran lu debout, micro en main, 100 % lecture seule. Deux vues, au choix du speaker :
+ *  - Fiches : seulement les candidats en piste, un par page, on glisse de l'un à l'autre ;
+ *  - Liste : en piste, à suivre, derniers passages, et le classement s'il est publié.
+ * Le speaker ne voit JAMAIS les notes pendant le concours.
  */
 export default function Speaker() {
   useKeepAwake();
@@ -22,120 +28,217 @@ export default function Speaker() {
   const contest = useContest(id);
   const participants = useParticipants(id);
   const access = useMyAccess(id);
-  const { width } = useWindowDimensions();
-  const wide = width > 800;
-
-  // Le speaker ne lit jamais les notes : seulement le classement figé publié par la régie.
-  const top = contest?.publishedResults ?? [];
-  const lastDone = useMemo(
-    () =>
-      participants
-        .filter((p) => p.status === 'done')
-        .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
-        .slice(0, 3),
-    [participants],
-  );
+  const { width, height } = useWindowDimensions();
+  const [mode, setMode] = useDevicePref<Mode>('speaker.view', 'rows');
+  const [selected, setSelected] = useState<string | null>(null);
 
   if (access?.role !== 'organizer' && access?.role !== 'speaker') return <NoAccess />;
   if (!contest) return <View style={st.root} />;
 
-  const max = maxTotal(contest);
-  const waiting = participants.filter((p) => p.status === 'arrived');
-  const nextFor = (tableId: string) => waiting.find((p) => p.tableId === tableId || p.tableId === null);
-  const line = (p: Participant) => filledFields(contest, p, 'showToSpeaker').join(' · ');
+  const wide = width > 800 && width > height;
+  const sizes = wide ? speaker.wide : speaker.phone;
+  const onStage = participants
+    .filter((p) => p.status === 'ongoing')
+    .sort((a, b) => String(a.bib).localeCompare(String(b.bib), 'fr', { numeric: true }));
 
   return (
-    <ScrollView style={st.root} contentContainerStyle={{ padding: 16, gap: 14 }}>
-      <View style={st.header}>
-        <Text style={st.title}>{contest.name}</Text>
-        <Text style={st.counts}>
-          Arrivés {waiting.length} · En piste {participants.filter((p) => p.status === 'ongoing').length} · Terminés{' '}
-          {participants.filter((p) => p.status === 'done').length} / {participants.length}
-        </Text>
-      </View>
-
-      {!!contest.speakerMessage && (
-        <View style={st.message}>
-          <Text style={st.messageText}>{contest.speakerMessage}</Text>
+    <View style={st.root}>
+      <View style={st.top}>
+        <View style={st.tabs}>
+          <Tab label="Liste" active={mode === 'rows'} onPress={() => setMode('rows')} />
+          <Tab label={`En piste (${onStage.length})`} active={mode === 'slides'} onPress={() => setMode('slides')} />
         </View>
-      )}
-
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14, flexWrap: wide ? 'wrap' : 'nowrap' }}>
-        {contest.tables.map((t) => {
-          const onStage = participants.find((p) => p.status === 'ongoing' && p.tableId === t.id);
-          const next = nextFor(t.id);
-          return (
-            <View key={t.id} style={[st.panel, wide && { flex: 1, minWidth: 360 }]}>
-              <Text style={st.panelLabel}>{t.name.toUpperCase()} · EN PISTE</Text>
-              {onStage ? (
-                <>
-                  <Text style={st.bigName}>
-                    #{onStage.bib} {onStage.name}
-                  </Text>
-                  <Text style={st.sub}>{line(onStage)}</Text>
-                </>
-              ) : (
-                <Text style={st.sub}>Personne en piste</Text>
-              )}
-              <View style={st.sep} />
-              <Text style={st.panelLabel}>À SUIVRE</Text>
-              <Text style={st.nextName}>{next ? `#${next.bib} ${next.name}` : 'Personne en attente'}</Text>
-              {next && <Text style={st.sub}>{line(next)}</Text>}
-            </View>
-          );
-        })}
-      </View>
-
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 14 }}>
-        <View style={[st.panel, wide && { flex: 1 }]}>
-          <Text style={st.panelLabel}>DERNIERS PASSAGES</Text>
-          {lastDone.length === 0 && <Text style={st.sub}>Aucun passage terminé</Text>}
-          {lastDone.map((p) => (
-            <View key={p.id} style={st.row}>
-              <Text style={st.rowName}>
-                #{p.bib} {p.name}
-              </Text>
-              <Text style={st.small}>{line(p)}</Text>
-            </View>
-          ))}
-        </View>
-
-        {contest.resultsPublished && (
-          <View style={[st.panel, wide && { flex: 1 }]}>
-            <Text style={st.panelLabel}>RÉSULTATS</Text>
-            {top.length === 0 && <Text style={st.sub}>Aucun résultat publié</Text>}
-            {top.map((r) => (
-              <View key={`${r.rank}-${r.bib}`} style={st.row}>
-                <Text style={st.rowName}>
-                  {r.rank}. {r.name}
-                </Text>
-                <Text style={st.rowScore}>
-                  {fmt(r.total)} / {max}
-                </Text>
-              </View>
-            ))}
+        {!!contest.speakerMessage && (
+          <View style={st.message} accessibilityLiveRegion="polite">
+            <Text style={st.messageText}>{contest.speakerMessage}</Text>
           </View>
         )}
+      </View>
+      {mode === 'rows' ? (
+        <Rows
+          contest={contest}
+          participants={participants}
+          onStage={onStage}
+          sizes={sizes}
+          wide={wide}
+          onOpen={(p) => {
+            setSelected(p.id);
+            setMode('slides');
+          }}
+        />
+      ) : onStage.length ? (
+        <StageSlides contest={contest} onStage={onStage} selected={selected} onSelect={setSelected} sizes={sizes} wide={wide} />
+      ) : (
+        <View style={st.empty}>
+          <Text style={st.emptyTitle}>Personne en piste</Text>
+          <Text style={st.emptyText}>La fiche du prochain candidat apparaît ici dès que son passage démarre.</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Tab({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} style={[st.tab, active && st.tabActive]}>
+      <Text style={[st.tabText, active && { color: D.onAccent }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// ---------- Liste ----------
+
+function Rows({
+  contest,
+  participants,
+  onStage,
+  sizes,
+  wide,
+  onOpen,
+}: {
+  contest: Contest;
+  participants: Participant[];
+  onStage: Participant[];
+  sizes: SpeakerSizes;
+  wide: boolean;
+  onOpen: (p: Participant) => void;
+}) {
+  const { bottom } = useSafeAreaInsets();
+  const since = useMinutesSince();
+  const waiting = participants.filter((p) => p.status === 'arrived');
+  const done = participants.filter((p) => p.status === 'done').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+  const results = contest.resultsPublished ? (contest.publishedResults ?? []) : null;
+  const max = maxTotal(contest);
+  const table = (p: Participant) => contest.tables.find((t) => t.id === p.tableId)?.name ?? '';
+  const line = (p: Participant) => filledFields(contest, p, 'showToSpeaker').join(' · ');
+  const icons = (p: Participant) => iconFields(contest, p, 'showToSpeaker');
+  const col = wide ? { flex: 1, gap: space.xl } : { gap: space.xl };
+
+  return (
+    <ScrollView contentContainerStyle={[{ padding: space.lg, paddingBottom: bottom + space.xxl, gap: space.xl }, wide && { flexDirection: 'row' }]}>
+      <View style={col}>
+        <Section title="En piste" count={onStage.length} empty="Personne en piste">
+          {onStage.map((p) => (
+            <PersonRow
+              key={p.id}
+              live
+              sizes={sizes}
+              bib={p.bib}
+              name={p.name}
+              info={line(p)}
+              icons={icons(p)}
+              side={[table(p), since(p.startedAt)].filter(Boolean).join(' · ')}
+              onPress={() => onOpen(p)}
+            />
+          ))}
+        </Section>
+        <Section title="À suivre" count={waiting.length} empty="Personne en attente">
+          {waiting.map((p) => (
+            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} />
+          ))}
+        </Section>
+      </View>
+      <View style={col}>
+        {results && (
+          <Section title="Résultats" empty="Aucun résultat publié">
+            {results.map((r) => (
+              <PersonRow
+                key={`${r.rank}-${r.bib}`}
+                sizes={sizes}
+                bib={`${r.rank}.`}
+                name={r.name}
+                info={`Numéro ${r.bib}`}
+                side={`${fmt(r.total)} / ${max}`}
+                sideColor={D.success}
+              />
+            ))}
+          </Section>
+        )}
+        <Section title={`Terminés sur ${participants.length}`} count={done.length} empty="Aucun passage terminé">
+          {done.slice(0, 5).map((p) => (
+            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} />
+          ))}
+          {done.length > 5 && <Text style={st.more}>Les 5 derniers sont affichés.</Text>}
+        </Section>
       </View>
     </ScrollView>
   );
 }
 
+function Section({ title, count, empty, children }: { title: string; count?: number; empty: string; children: ReactNode }) {
+  const isEmpty = Array.isArray(children) ? children.flat().filter(Boolean).length === 0 : !children;
+  return (
+    <View style={{ gap: space.sm }}>
+      <Text accessibilityRole="header" style={st.section}>
+        {title}
+        {count !== undefined && ` : ${count}`}
+      </Text>
+      {isEmpty ? <Text style={st.emptyText}>{empty}</Text> : children}
+    </View>
+  );
+}
+
+function PersonRow({
+  bib,
+  name,
+  info,
+  icons = [],
+  side,
+  sideColor = D.muted,
+  sizes,
+  live,
+  onPress,
+}: {
+  bib: string | number;
+  name: string;
+  info: string;
+  icons?: ParticipantField[];
+  side: string;
+  sideColor?: string;
+  sizes: SpeakerSizes;
+  live?: boolean;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityHint={onPress ? 'Ouvre la fiche' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [st.row, live && st.rowLive, pressed && { opacity: 0.7 }]}>
+      <View style={[st.bibBox, { minWidth: sizes.rowNumberBox, height: sizes.rowNumberBox }, live && { backgroundColor: D.accent }]}>
+        <Text style={[st.bib, { fontSize: sizes.rowNumber }, live && { color: D.onAccent }]}>{bib || '–'}</Text>
+      </View>
+      <View style={{ flex: 1, gap: space.xs }}>
+        <Text style={[st.rowName, { fontSize: sizes.row }]}>{name}</Text>
+        {!!info && <Text style={[st.rowInfo, { fontSize: sizes.rowInfo, lineHeight: sizes.rowInfo * 1.4 }]}>{info}</Text>}
+        <FieldIcons dark labels fields={icons} size={sizes.rowInfo} />
+        {!!side && <Text style={[st.rowSide, { color: sideColor, fontSize: sizes.rowInfo }]}>{side}</Text>}
+      </View>
+      {onPress && <Icon name="right" size={24} color={D.accent} />}
+    </Pressable>
+  );
+}
+
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  title: { color: D.text, fontSize: 30, fontWeight: '900' },
-  counts: { color: D.muted, fontSize: 18 },
-  message: { backgroundColor: D.live, borderRadius: 14, padding: 16 },
-  messageText: { color: '#fff', fontSize: 24, fontWeight: '700' },
-  panel: { alignSelf: 'stretch', backgroundColor: D.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: D.border, gap: 4 },
-  panelLabel: { color: D.accent, fontSize: 17, fontWeight: '800', letterSpacing: 1 },
-  bigName: { color: D.text, fontSize: 40, fontWeight: '900' },
-  nextName: { color: D.text, fontSize: 26, fontWeight: '700' },
-  sub: { color: D.sub, fontSize: 20 },
-  sep: { height: 1, backgroundColor: D.border, marginVertical: 10 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, gap: 8 },
-  rowName: { color: D.text, fontSize: 22, flexShrink: 1 },
-  rowScore: { color: D.success, fontSize: 22, fontWeight: '800' },
-  small: { color: D.muted, fontSize: 18 },
+  top: { paddingHorizontal: space.lg, paddingTop: space.md, gap: space.md },
+  tabs: { flexDirection: 'row', backgroundColor: D.card, borderRadius: radius.lg, padding: space.xs, gap: space.xs, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  tab: { flex: 1, minHeight: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  tabActive: { backgroundColor: D.accent },
+  tabText: { color: D.text, fontSize: 19, fontWeight: '800' },
+  message: { backgroundColor: D.live, borderRadius: radius.lg, padding: space.lg },
+  messageText: { color: D.onLive, fontSize: 24, fontWeight: '700' },
+  section: { color: D.accent, fontSize: 20, fontWeight: '800' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: D.card, borderRadius: radius.lg, borderWidth: 1, borderColor: D.border, padding: space.md },
+  rowLive: { borderColor: D.accent, borderWidth: 2, backgroundColor: D.accentSoft },
+  bibBox: { borderRadius: radius.md, backgroundColor: D.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
+  bib: { color: D.text, fontWeight: '900' },
+  rowName: { color: D.text, fontWeight: '800' },
+  rowInfo: { color: D.sub },
+  rowSide: { fontWeight: '700' },
+  more: { color: D.muted, fontSize: 17 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xxl, gap: space.md },
+  emptyTitle: { color: D.text, fontSize: 32, fontWeight: '900', textAlign: 'center' },
+  emptyText: { color: D.muted, fontSize: 19, lineHeight: 27 },
 });

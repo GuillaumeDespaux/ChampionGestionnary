@@ -82,9 +82,9 @@ de les passer aux badges personnels.
 | Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille (catégorie, critère, points max), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
 | Juges | Régie | Liste, badges, placement aux tables, remplacements, historique |
 | Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
-| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, choix, oui/non), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
+| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
 | Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
-| Speaker | Speaker | En piste et à suivre par table, message de la régie, derniers passages. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
+| Speaker | Speaker | Deux vues : **Liste** (en piste, à suivre, derniers passages) et **En piste** (une grande fiche par candidat en piste, dans l'ordre des numéros, qu'on fait glisser ; les suivants n'y sont jamais). Message de la régie en haut. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
 | Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge |
 
@@ -95,7 +95,8 @@ Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenn
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
 
 **Champs des participants** : écran *Participants* → *Champs des participants* (organisateur). Chaque champ peut être
-obligatoire, visible par le speaker, visible par le juge. L'affichage public ne montre que le numéro et le nom.
+obligatoire, visible par le speaker, visible par le juge. Le type **Icône** (ex. *Interview* avec un micro) affiche l'icône
+en évidence si c'est oui et rien sinon ; un champ *Oui / Non* existant peut être transformé en icône, les réponses sont gardées. L'affichage public ne montre que le numéro et le nom.
 « Visible » règle l'affichage seulement : les fiches restent lisibles par tous les membres du concours (`firestore.rules`),
 donc pas de donnée confidentielle dans ces champs.
 

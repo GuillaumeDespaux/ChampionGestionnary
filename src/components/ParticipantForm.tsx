@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { cleanNumber, contestFields, fieldValue, mergeList, missingRequired, participantData, splitName } from '@/lib/fields';
 import type { Contest, FieldValue, Participant, ParticipantField } from '@/lib/types';
-import { C } from '@/theme/tokens';
+import { C, radius } from '@/theme/tokens';
 
+import { fieldIcon, Icon } from './Icon';
 import { TagInput } from './TagInput';
 import { Button, Card, Chip, Field, H2, IconButton, Muted, Row, T } from './ui';
 
@@ -108,6 +109,32 @@ export function ParticipantForm({
               }}
             />
           );
+        if (f.kind === 'icon') {
+          const on = text(f.id) === 'Oui';
+          return (
+            <Pressable
+              key={f.id}
+              accessibilityRole="switch"
+              accessibilityLabel={f.name}
+              accessibilityState={{ checked: on }}
+              onPress={() => set(f.id, on ? '' : 'Oui')}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                minHeight: 52,
+                paddingHorizontal: 14,
+                borderRadius: radius.md,
+                borderWidth: 1,
+                borderColor: on ? C.highlight : C.border,
+                backgroundColor: on ? C.highlight : C.card,
+              }}>
+              <Icon name={fieldIcon(f.icon)} size={24} color={on ? C.onHighlight : C.muted} />
+              <T style={{ flex: 1, fontWeight: '700', color: on ? C.onHighlight : C.muted }}>{f.name}</T>
+              <T style={{ color: on ? C.onHighlight : C.muted }}>{on ? 'Oui' : 'Non'}</T>
+            </Pressable>
+          );
+        }
         if (f.kind === 'choice' || f.kind === 'bool') {
           const current = text(f.id);
           const base = f.kind === 'bool' ? ['Oui', 'Non'] : (f.options ?? []);
