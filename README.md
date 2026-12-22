@@ -30,7 +30,8 @@ puis *Publish release*. Le QR code reste toujours le même. Il ne fonctionne qu'
 | **Connexion anonyme Firebase** | Pas de compte à créer pour les juges, mais la base n'est pas ouverte à tout Internet |
 | **Mode démo local** | L'APK fonctionne sans aucune config (données sur l'appareil seulement) pour tester l'interface |
 
-La config Firebase se saisit **dans l'app** (écran *Synchronisation*) : le même APK marche avec n'importe quel projet Firebase, sans recompiler.
+L'app est **déjà reliée au projet Firebase `championgestionnary`** (`src/lib/firebaseProject.ts`) : rien à saisir sur les tablettes.
+L'écran *Synchronisation* permet de passer en mode démo ou de coller la config d'un autre projet, sans recompiler.
 
 ## Accès par rôle (codes personnels / QR code)
 
@@ -159,7 +160,10 @@ cd android && ./gradlew assembleRelease
 # APK : android/app/build/outputs/apk/release/app-release.apk
 ```
 
-## Brancher Firebase (synchro entre appareils)
+## Brancher un autre projet Firebase
+
+Inutile pour `championgestionnary`, déjà configuré dans l'app. Pour publier une nouvelle version des règles sur ce projet :
+`npx firebase-tools@15 deploy --only firestore:rules --project championgestionnary`.
 
 1. <https://console.firebase.google.com> → *Ajouter un projet*.
 2. *Build → Firestore Database* → *Créer* (mode production), région `eur3`.
