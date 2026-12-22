@@ -78,6 +78,13 @@ export interface ParticipantField {
   options?: string[];
   /** Icône affichée quand c'est oui, pour le type 'icon' (voir FIELD_ICONS). */
   icon?: string;
+  /**
+   * Type 'list' seulement : chaque élément a une quantité, dans cette unité (« Tomate 120 g »).
+   * Le champ reste une liste : une ancienne version de l'app affiche les noms, sans les quantités.
+   */
+  unit?: string;
+  quantityToSpeaker?: boolean;
+  quantityToJudge?: boolean;
   required?: boolean;
   /** Affiché sur l'écran du speaker / du juge (non par défaut). */
   showToSpeaker?: boolean;
@@ -204,6 +211,8 @@ export interface Membership {
 
 export type ParticipantStatus = 'registered' | 'arrived' | 'ongoing' | 'done' | 'withdrawn';
 
+export type Quantities = Record<string, Record<string, string>>;
+
 export interface Participant {
   id: string;
   bib: number;
@@ -214,6 +223,8 @@ export interface Participant {
   firstName?: string;
   /** Valeurs des champs de l'organisateur (id du champ → valeur). */
   fields?: Record<string, FieldValue>;
+  /** Quantités des listes : id du champ → nom de l'élément (voir quantityKey) → quantité saisie. */
+  quantities?: Quantities;
   /** Copies des champs Club et Catégorie (la catégorie filtre le classement). */
   club: string;
   category: string;

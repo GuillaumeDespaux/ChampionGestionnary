@@ -1,4 +1,4 @@
-import { newId, type Contest, type FieldKind, type FieldValue, type Participant, type ParticipantField } from './types';
+import { newId, type Contest, type FieldKind, type FieldValue, type Participant, type ParticipantField, type Quantities } from './types';
 
 export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   text: 'Texte',
@@ -47,7 +47,8 @@ export function fieldNameError(name: string, others: ParticipantField[]): string
   return null;
 }
 
-export type FieldFlags = Required<Pick<ParticipantField, 'required' | 'showToSpeaker' | 'showToJudge'>>;
+export type FieldFlags = Required<Pick<ParticipantField, 'required' | 'showToSpeaker' | 'showToJudge'>> &
+  Pick<ParticipantField, 'unit' | 'quantityToSpeaker' | 'quantityToJudge'>;
 export const NO_FLAGS: FieldFlags = { required: false, showToSpeaker: false, showToJudge: false };
 
 /** « Club » et « Catégorie » gardent un identifiant fixe, celui des participants déjà enregistrés. */
@@ -66,6 +67,63 @@ export function fieldValue(p: Participant, f: ParticipantField): FieldValue {
   return f.kind === 'list' ? [] : '';
 }
 
+// --- Listes avec quantités (ex. Ingrédients : Tomate 120 g) ---
+
+export const UNITS = ['g', 'kg', 'ml', 'cl', 'pièces'];
+export const hasQuantities = (f: ParticipantField) => f.kind === 'list' && !!f.unit;
+/** Une quantité suit le nom de son élément, quel que soit l'ordre de la liste. */
+export const quantityKey = (name: string) => norm(name);
+
+/** « 120 » → « 120 g ». Une quantité écrite avec sa propre unité (« 2 kg », « une pincée ») reste telle quelle. */
+export function quantityText(quantity: string, unit: string): string {
+  const q = quantity.trim();
+  return /^\d+([.,]\d+)?$/.test(q) ? `${q} ${unit}` : q;
+}
+
+/** « Tomate:120; Mozzarella:80 g; Basilic » : noms et quantités. Entre virgules, « 0,5 » reste un nombre. */
+export function parseQuantities(text: string, unit: string): { names: string[]; quantities: Record<string, string> } {
+  const names: string[] = [];
+  const quantities: Record<string, string> = {};
+  for (const part of text.split(/[;\n]/.test(text) ? /[;\n]/ : /,(?!\d)/)) {
+    // « Tomate:120 », « Tomate = 120 g », ou « Tomate 120 g » si l'unité est écrite.
+    const m =
+      /^(.*?)\s*[:=]\s*(.*)$/.exec(part.trim()) ?? /^(.*?\S)\s+(\d+(?:[.,]\d+)?\s*(?:mg|kg|g|ml|cl|l|pi[eè]ces?))$/i.exec(part.trim());
+    const name = (m ? m[1] : part).trim();
+    if (!name) continue;
+    if (!names.some((n) => norm(n) === norm(name))) names.push(name);
+    const own = /^(\d+(?:[.,]\d+)?)\s*(\D+)$/.exec((m?.[2] ?? '').trim());
+    const quantity = own && norm(own[2]) === norm(unit) ? own[1] : (m?.[2] ?? '').trim();
+    if (quantity) quantities[quantityKey(name)] = quantity;
+  }
+  return { names, quantities };
+}
+
+/** Valeur affichée d'un champ. `quantities` : avec les quantités, si le champ en a. */
+export function fieldText(p: Participant, f: ParticipantField, quantities = true): string {
+  const v = fieldValue(p, f);
+  if (!Array.isArray(v) || !hasQuantities(f) || !quantities) return valueText(v);
+  return v
+    .map((name) => {
+      const q = p.quantities?.[f.id]?.[quantityKey(name)];
+      return q ? `${name} ${quantityText(q, f.unit!)}` : name;
+    })
+    .join(', ');
+}
+
+/** Noms déjà saisis pour ce champ dans le concours, du plus fréquent au plus rare. */
+export function knownItems(participants: Participant[], f: ParticipantField): string[] {
+  const seen = new Map<string, { name: string; count: number }>();
+  for (const p of participants) {
+    const v = fieldValue(p, f);
+    for (const name of Array.isArray(v) ? v : []) {
+      const e = seen.get(norm(name));
+      if (e) e.count++;
+      else seen.set(norm(name), { name, count: 1 });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr')).map((e) => e.name);
+}
+
 export function valueText(v: FieldValue): string {
   return Array.isArray(v) ? v.join(', ') : v;
 }
@@ -75,10 +133,14 @@ export function iconFields(contest: Contest, p: Participant, screen?: 'showToSpe
   return contestFields(contest).filter((f) => f.kind === 'icon' && (!screen || f[screen]) && fieldValue(p, f) === 'Oui');
 }
 
+/** L'organisateur et l'accueil saisissent les quantités : ils les voient toujours. */
+const showsQuantities = (f: ParticipantField, screen?: 'showToSpeaker' | 'showToJudge') =>
+  !screen || !!(screen === 'showToJudge' ? f.quantityToJudge : f.quantityToSpeaker);
+
 /** Champs remplis d'un participant, sans les icônes : nom du champ et valeur. `screen` : seulement ceux visibles sur cet écran. */
 export function fieldRows(contest: Contest, p: Participant, screen?: 'showToSpeaker' | 'showToJudge'): { id: string; label: string; value: string }[] {
   return contestFields(contest).flatMap((f) => {
-    const value = f.kind === 'icon' || (screen && !f[screen]) ? '' : valueText(fieldValue(p, f));
+    const value = f.kind === 'icon' || (screen && !f[screen]) ? '' : fieldText(p, f, showsQuantities(f, screen));
     return value ? [{ id: f.id, label: f.name, value }] : [];
   });
 }
@@ -120,6 +182,7 @@ export function mergeList(items: string[], text: string): string[] {
 
 /** Convertit une cellule de fichier (texte) selon le type du champ. */
 export function parseCell(f: ParticipantField, cell: string): FieldValue {
+  if (hasQuantities(f)) return parseQuantities(cell, f.unit!).names;
   if (f.kind === 'list') return mergeList([], cell);
   if (f.kind === 'number') return cleanNumber(cell);
   if (f.kind === 'bool' || f.kind === 'icon') {
@@ -139,7 +202,7 @@ export function cleanNumber(text: string): string {
 }
 
 /** Données à enregistrer pour un participant. */
-export function participantData(lastName: string, firstName: string, fields: Record<string, FieldValue>) {
+export function participantData(lastName: string, firstName: string, fields: Record<string, FieldValue>, quantities: Quantities = {}) {
   const last = lastName.trim();
   const first = firstName.trim();
   return {
@@ -147,6 +210,7 @@ export function participantData(lastName: string, firstName: string, fields: Rec
     firstName: first,
     name: [first, last.toLocaleUpperCase('fr')].filter(Boolean).join(' '),
     fields,
+    quantities,
     club: valueText(fields.club ?? ''),
     category: valueText(fields.category ?? ''),
   };

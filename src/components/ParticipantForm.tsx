@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { cleanNumber, contestFields, fieldValue, mergeList, missingRequired, participantData, splitName } from '@/lib/fields';
-import type { Contest, FieldValue, Participant, ParticipantField } from '@/lib/types';
+import { cleanNumber, contestFields, fieldValue, hasQuantities, knownItems, mergeList, parseQuantities, quantityKey, missingRequired, participantData, splitName } from '@/lib/fields';
+import type { Contest, FieldValue, Participant, ParticipantField, Quantities } from '@/lib/types';
 import { C, radius } from '@/theme/tokens';
 
 import { fieldIcon, Icon } from './Icon';
+import { QuantityInput } from './QuantityInput';
 import { TagInput } from './TagInput';
 import { Button, Card, Chip, Field, H2, IconButton, Muted, Row, T } from './ui';
 
@@ -36,6 +37,7 @@ export function ParticipantForm({
     editing ? Object.fromEntries(fields.map((f) => [f.id, fieldValue(editing, f)])) : {},
   );
   const [pending, setPending] = useState<Record<string, string>>({});
+  const [quantities, setQuantities] = useState<Quantities>(editing?.quantities ?? {});
   const [tableId, setTableId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -63,11 +65,19 @@ export function ParticipantForm({
     try {
       // On garde les valeurs des champs retirés depuis, pour ne rien perdre.
       const out: Record<string, FieldValue> = { ...editing?.fields };
+      const amounts: Quantities = { ...editing?.quantities };
       for (const f of fields) {
-        if (f.kind === 'list') out[f.id] = mergeList(list(f.id), pending[f.id] ?? '');
+        if (hasQuantities(f)) {
+          const rest = parseQuantities(pending[f.id] ?? '', f.unit!);
+          const names = rest.names.reduce((all, n) => (all.some((x) => quantityKey(x) === quantityKey(n)) ? all : [...all, n]), list(f.id));
+          const all = { ...quantities[f.id], ...rest.quantities };
+          out[f.id] = names;
+          // Seulement les éléments encore dans la liste, avec une quantité remplie.
+          amounts[f.id] = Object.fromEntries(names.map(quantityKey).flatMap((k) => (all[k]?.trim() ? [[k, all[k].trim()]] : [])));
+        } else if (f.kind === 'list') out[f.id] = mergeList(list(f.id), pending[f.id] ?? '');
         else out[f.id] = f.kind === 'number' ? cleanNumber(text(f.id)) : text(f.id).trim();
       }
-      const data = { ...participantData(lastName, firstName, out), bib: bibNumber };
+      const data = { ...participantData(lastName, firstName, out, amounts), bib: bibNumber };
       // Une correction ne touche ni à la table ni au statut.
       await onSubmit(editing ? data : { ...data, tableId: tableId ?? singleTable });
       if (!editing) {
@@ -75,6 +85,7 @@ export function ParticipantForm({
         setLastName('');
         setFirstName('');
         setValues({});
+        setQuantities({});
         setPending({});
       }
     } finally {
@@ -95,6 +106,23 @@ export function ParticipantForm({
       <Field label="Prénom" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoCorrect={false} />
 
       {fields.map((f) => {
+        if (hasQuantities(f))
+          return (
+            <QuantityInput
+              key={f.id}
+              label={title(f)}
+              unit={f.unit!}
+              items={list(f.id)}
+              quantities={quantities[f.id] ?? {}}
+              pending={pending[f.id] ?? ''}
+              known={knownItems(participants, f)}
+              onChange={(items, amounts, rest) => {
+                set(f.id, items);
+                setQuantities((cur) => ({ ...cur, [f.id]: amounts }));
+                setPending((cur) => ({ ...cur, [f.id]: rest }));
+              }}
+            />
+          );
         if (f.kind === 'list')
           return (
             <TagInput

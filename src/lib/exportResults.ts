@@ -1,4 +1,4 @@
-import { contestFields, fieldValue, iconFields, splitName, valueText } from './fields';
+import { contestFields, fieldText, iconFields, splitName } from './fields';
 import { maxTotal, ranking, roleMax, scorePoints, strayMarks, toPoints, type Result } from './scoring';
 import { STATUS_LABELS, type Contest, type Criterion, type Participant, type Score } from './types';
 
@@ -10,7 +10,6 @@ export interface Sheet {
 
 const round = (n: number | null | undefined) => (n === null || n === undefined ? null : Math.round(n * 100) / 100);
 const tableName = (c: Contest, id: string | null) => c.tables.find((t) => t.id === id)?.name ?? '';
-const fieldText = (p: Participant, f: ReturnType<typeof contestFields>[number]) => valueText(fieldValue(p, f));
 
 /** Candidats classés, puis ceux qui n'ont pas de note (sans rang). */
 function allRows(contest: Contest, participants: Participant[], scores: Score[]) {

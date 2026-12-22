@@ -77,7 +77,7 @@ export type PresetId = 'pizza' | 'simple';
 /** Exemples de champs : l'organisateur peut les changer ou les retirer. */
 const PIZZA_FIELDS: ParticipantField[] = [
   { id: 'ville', name: 'Ville', kind: 'text' },
-  { id: 'ingredients', name: 'Ingrédients', kind: 'list' },
+  { id: 'ingredients', name: 'Ingrédients', kind: 'list', unit: 'g', showToSpeaker: true, showToJudge: true, quantityToJudge: true },
 ];
 
 export const PRESETS: Record<PresetId, { label: string; roles: JuryRole[]; seats: Seat[] }> = {
