@@ -108,6 +108,9 @@ de les passer aux badges personnels.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
 
+**Numéro en double** : deux tablettes qui ajoutent un participant en même temps ou hors ligne peuvent donner le même numéro.
+L'écran *Participants* le signale en rouge ; on corrige un des deux avec le crayon.
+
 **Champs des participants** : écran *Participants* → *Champs des participants* (organisateur). Chaque champ peut être
 obligatoire, visible par le speaker, visible par le juge. Le type **Icône** (ex. *Interview* avec un micro) affiche l'icône
 en évidence si c'est oui et rien sinon ; un champ *Oui / Non* existant peut être transformé en icône, les réponses sont gardées. L'affichage public ne montre que le numéro et le nom.

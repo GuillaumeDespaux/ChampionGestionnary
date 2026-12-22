@@ -52,7 +52,8 @@ export function ParticipantForm({
 
   const bibText = bib ?? String(nextBib);
   const bibNumber = /^\d+$/.test(bibText.trim()) ? Number(bibText) : 0;
-  const bibTaken = participants.some((p) => p.bib === bibNumber && p.id !== editing?.id);
+  // Averti sans bloquer : hors ligne, deux tablettes peuvent donner le même numéro, corrigé ensuite.
+  const sameBib = participants.filter((p) => p.bib === bibNumber && p.id !== editing?.id);
   const badNumber = fields.find((f) => f.kind === 'number' && text(f.id).trim() && !cleanNumber(text(f.id)));
   // Le texte d'une liste pas encore validé avec + compte aussi.
   const missing = missingRequired(fields, values).filter((f) => !pending[f.id]?.trim());
@@ -89,7 +90,11 @@ export function ParticipantForm({
         <IconButton icon="close" label="Fermer le formulaire" onPress={onClose} />
       </Row>
       <Field label="Numéro" value={bibText} onChangeText={setBib} keyboardType="number-pad" selectTextOnFocus />
-      {bibTaken && <T style={{ color: C.danger }}>Le numéro {bibNumber} est déjà pris.</T>}
+      {sameBib.length > 0 && (
+        <T style={{ color: C.danger }}>
+          Le numéro {bibNumber} est déjà pris par {sameBib.map((p) => p.name).join(', ')}.
+        </T>
+      )}
       {bibNumber === 0 && <T style={{ color: C.danger }}>Le numéro doit être un nombre supérieur à 0.</T>}
       <Field label="Nom *" value={lastName} onChangeText={setLastName} autoCapitalize="words" autoCorrect={false} />
       <Field label="Prénom" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoCorrect={false} />
@@ -175,10 +180,10 @@ export function ParticipantForm({
       )}
       <Button
         big
-        title={editing ? 'Enregistrer' : 'Ajouter'}
+        title={(editing ? 'Enregistrer' : 'Ajouter') + (sameBib.length > 0 ? ' quand même' : '')}
         loading={saving}
         onPress={submit}
-        disabled={!lastName.trim() || bibNumber === 0 || bibTaken || !!badNumber || missing.length > 0}
+        disabled={!lastName.trim() || bibNumber === 0 || !!badNumber || missing.length > 0}
       />
       {(!lastName.trim() || missing.length > 0) && (
         <Muted>À remplir : {[!lastName.trim() && 'Nom', ...missing.map((f) => f.name)].filter(Boolean).join(', ')}.</Muted>

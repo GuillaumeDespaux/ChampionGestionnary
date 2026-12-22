@@ -151,3 +151,10 @@ export function participantData(lastName: string, firstName: string, fields: Rec
     category: valueText(fields.category ?? ''),
   };
 }
+
+/** Numéros portés par plusieurs participants (ajouts simultanés ou hors ligne), dans l'ordre. */
+export function duplicateBibs(participants: Participant[]): number[] {
+  const count = new Map<number, number>();
+  for (const p of participants) count.set(p.bib, (count.get(p.bib) ?? 0) + 1);
+  return [...count].filter(([bib, n]) => bib > 0 && n > 1).map(([bib]) => bib).sort((a, b) => a - b);
+}
