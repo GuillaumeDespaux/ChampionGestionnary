@@ -7,6 +7,7 @@ import { Icon } from '@/components/Icon';
 import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
+import { PATH_SEP } from '@/lib/grid';
 import { findJudge, judgeName, seatKey, seatOf } from '@/lib/judges';
 import { pointsFor } from '@/lib/scoring';
 import { scoreId, type Criterion, type JuryTable } from '@/lib/types';
@@ -128,7 +129,14 @@ export default function Judge() {
     );
   }
 
-  const groups = [...new Set(role.criteria.map((c) => c.group))];
+  // Un bloc par catégorie du premier niveau, avec tous ses sous-critères. Une catégorie sans sous-critère a son propre bloc.
+  const blocks: { key: string; title: string; items: Criterion[] }[] = [];
+  for (const c of role.criteria) {
+    const title = c.group.split(PATH_SEP)[0];
+    const block = title ? blocks.find((b) => b.title === title) : undefined;
+    if (block) block.items.push(c);
+    else blocks.push({ key: c.id, title, items: [c] });
+  }
   const total = pointsFor(role, values);
   const filled = role.criteria.filter((c) => values[c.id] !== undefined).length;
   const missing = role.criteria.length - filled;
@@ -249,15 +257,17 @@ export default function Judge() {
               <Button title="Annuler la correction" icon="undo" variant="secondary" onPress={() => setDraft(current.id, null)} />
             </Card>
           )}
-          {groups.map((g) => (
-            <Card key={g}>
-              <H2>{g}</H2>
+          {blocks.map((b) => (
+            <Card key={b.key}>
+              {!!b.title && <H2>{b.title}</H2>}
               <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: wide ? 'wrap' : 'nowrap', gap: 20 }}>
-                {role.criteria
-                  .filter((c) => c.group === g)
-                  .map((c) => (
+                {b.items.map((c) => (
                     <View key={c.id} style={{ gap: 8, width: wide ? '48%' : '100%' }}>
-                      <T style={{ fontWeight: '600' }}>{c.name}</T>
+                      {b.title ? (
+                        <T style={{ fontWeight: '600' }}>{[...c.group.split(PATH_SEP).slice(1), c.name].join(PATH_SEP)}</T>
+                      ) : (
+                        <H2>{c.name}</H2>
+                      )}
                       {c.kind === 'bool' ? (
                         <Row>
                           <YesNo label="Oui" name={c.name} active={values[c.id] === 100} color={C.success} onPress={() => setPct(c, 100)} />

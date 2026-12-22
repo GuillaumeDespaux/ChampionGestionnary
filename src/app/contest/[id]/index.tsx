@@ -4,6 +4,7 @@ import { Alert, Pressable, useWindowDimensions, View } from 'react-native';
 import { Icon, type IconName } from '@/components/Icon';
 import { Badge, Button, Card, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, T } from '@/components/ui';
 import { useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { gridIssues, loadGrid } from '@/lib/grid';
 import { allSeats } from '@/lib/judges';
 import { ranking } from '@/lib/scoring';
 import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant } from '@/lib/types';
@@ -93,7 +94,15 @@ export default function ContestHub() {
     );
   };
 
-  const setStatus = (status: ContestStatus) => backend.updateContest(id, { status });
+  const setStatus = (status: ContestStatus) => {
+    const { blocking, weights } = gridIssues(loadGrid(contest));
+    const todo = [...blocking, ...weights];
+    if (status !== 'live' || contest.status === 'live' || !todo.length) return backend.updateContest(id, { status });
+    Alert.alert('Grille à corriger avant de lancer', todo.slice(0, 6).join('\n'), [
+      { text: 'Fermer', style: 'cancel' },
+      { text: 'Ouvrir la grille', onPress: () => router.push(`/contest/${id}/setup` as never) },
+    ]);
+  };
 
   return (
     <Screen>

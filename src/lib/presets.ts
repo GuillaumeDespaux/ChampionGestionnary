@@ -34,9 +34,9 @@ export const PIZZA_ROLES: JuryRole[] = [
   role('pizza', 'J Pizza', [
     ['Présentation', 'Rondeur', 30],
     ['Présentation', 'Harmonie', 30],
-    ['Cuisson', 'Cuisson · Tenue', 60],
-    ['Cuisson', 'Cuisson · Dessus', 60],
-    ['Cuisson', 'Cuisson · Dessous', 60],
+    ['Cuisson', 'Tenue', 60],
+    ['Cuisson', 'Dessus', 60],
+    ['Cuisson', 'Dessous', 60],
     ['Cuisson', 'Alvéolage / développement de la mie', 50],
     ['Technicité', "Technique et connaissance de l'empâtement", 60],
     ['Goût', 'Pâte · Acidité / Assaisonnement', 80],
