@@ -111,7 +111,14 @@ Chaque écriture (note d'un juge, arrivée, départ, fin de passage…) est **d'
 (AsyncStorage, qui est une base SQLite sur Android), puis envoyée à Firestore. Elle n'est **supprimée de la
 tablette qu'une fois confirmée par le serveur**. Si le réseau tombe ou si la tablette redémarre, rien n'est perdu :
 les écritures repartent toutes seules, dans l'ordre, au retour du réseau ou au prochain lancement.
-L'en-tête affiche `● Synchronisé` ou `⏳ N en attente d'envoi`. Code : `src/lib/firebase.ts` (outbox).
+L'en-tête affiche `● Synchronisé`, `N en attente` ou `Hors ligne` (Wi-Fi coupé, ou serveur qui ne répond plus).
+Code : `src/lib/firebase.ts` (outbox, état de la connexion).
+
+- **Redémarrage sans réseau** : la tablette garde la dernière version du concours, des participants et des notes qu'elle a le
+  droit de lire (`src/lib/offline.ts`). Le juge peut continuer. Cette copie est effacée quand l'accès est retiré.
+- **Note commencée** : gardée sur la tablette, candidat par candidat, jusqu'à la validation. Le départ du candidat suivant
+  ne change pas l'écran d'un juge qui n'a pas validé.
+- **Changement de table** : impossible dès qu'un juge de la table a noté le candidat, sinon la note sortirait du classement.
 
 Limite : pendant la coupure, chaque tablette ne voit que ses propres modifications (pas celles des autres).
 

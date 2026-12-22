@@ -1,6 +1,6 @@
 import { Text } from 'react-native';
 
-import { useBackendCtx, usePending } from '@/lib/BackendContext';
+import { useBackendCtx, useConnection, usePending } from '@/lib/BackendContext';
 
 import { C } from '@/theme/tokens';
 
@@ -8,13 +8,20 @@ import { C } from '@/theme/tokens';
 export function SyncStatus() {
   const { settings, connectionError } = useBackendCtx();
   const pending = usePending();
+  const connection = useConnection();
   if (settings.mode === 'local') return <Text style={{ color: C.warningText, fontSize: 14, fontWeight: '600' }}>Démo locale</Text>;
-  if (connectionError) return <Text style={{ color: C.danger, fontSize: 14, fontWeight: '700' }}>Hors ligne</Text>;
+  if (connectionError || connection === 'offline')
+    return (
+      <Text style={{ color: C.danger, fontSize: 14, fontWeight: '700' }}>
+        {pending > 0 ? `Hors ligne · ${pending} en attente` : 'Hors ligne'}
+      </Text>
+    );
   if (pending > 0)
     return (
       <Text style={{ color: C.warningText, fontSize: 14, fontWeight: '700' }}>
         {pending} en attente
       </Text>
     );
+  if (connection === 'connecting') return <Text style={{ color: C.muted, fontSize: 14, fontWeight: '600' }}>Connexion…</Text>;
   return <Text style={{ color: C.success, fontSize: 14, fontWeight: '600' }}>● Synchronisé</Text>;
 }

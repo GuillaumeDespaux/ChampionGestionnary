@@ -2,11 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 // @ts-expect-error getReactNativePersistence n'est typé que dans la version React Native de Firebase Auth, celle que Metro utilise.
 import { connectAuthEmulator, getReactNativePersistence, initializeAuth, signInAnonymously } from 'firebase/auth';
+import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
 import {
   collection,
   connectFirestoreEmulator,
   deleteDoc,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDoc,
   getDocFromServer,
   getDocs,
@@ -23,9 +26,10 @@ import {
   DocumentReference,
 } from 'firebase/firestore';
 
-import type { Backend, BackendEvents, ScoreFilter, Unsubscribe } from './backend';
+import type { Backend, BackendEvents, Connection, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants, strongest } from './backend';
 import { getDeviceName } from './device';
+import { DiskCache, withPending, type Docs } from './offline';
 import type {
   AccessCode,
   BlockedDevice,
@@ -61,6 +65,9 @@ interface PendingOp {
   ops: WriteOp[];
   at: number;
 }
+
+const HEARTBEAT = 120_000;
+const HEARTBEAT_LOST = 15_000;
 
 /** Erreurs définitives : inutile de réessayer, on retire l'écriture de la file. */
 const FATAL_CODES = new Set(['not-found', 'permission-denied', 'invalid-argument', 'failed-precondition']);
@@ -106,6 +113,18 @@ export class FirebaseBackend implements Backend {
   /** Écoute de ma propre fiche d'accès, par concours. */
   private memberWatch = new Map<string, Unsubscribe>();
 
+  /** Dernières données connues, pour un démarrage sans réseau. */
+  private cache: DiskCache;
+  private outboxListeners = new Set<() => void>();
+
+  /** La tablette a un réseau (null = pas encore su) / le serveur a répondu (null = pas encore). */
+  private hasNetwork: boolean | null = null;
+  private serverReached: boolean | null = null;
+  private lostTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectionListeners = new Set<(s: Connection) => void>();
+  private stopNetwork: () => void;
+  private heartbeat: ReturnType<typeof setTimeout> | null = null;
+
   constructor(settings: FirebaseSettings) {
     // Nom fixe : le compte anonyme est mémorisé sous ce nom et reste le même à chaque lancement.
     const appName = `championnat-${settings.projectId}`;
@@ -138,6 +157,15 @@ export class FirebaseBackend implements Backend {
       .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
     this.membersReady = new Promise((r) => (this.resolveMembers = r));
 
+    this.cache = new DiskCache(`championnat.cache.${settings.projectId}`);
+    const sub = addNetworkStateListener((s) => this.setNetwork(s.isConnected !== false));
+    this.stopNetwork = () => sub.remove();
+    getNetworkStateAsync()
+      .then((s) => this.setNetwork(s.isConnected !== false))
+      .catch(() => undefined);
+
+    this.beat();
+
     this.outboxKey = `championnat.outbox.v2.${settings.projectId}`;
     this.outboxReady = AsyncStorage.getItem(this.outboxKey)
       .then((raw) => {
@@ -149,6 +177,81 @@ export class FirebaseBackend implements Backend {
       this.emitPending();
       this.outbox.forEach((op) => this.send(op));
     });
+  }
+
+  // ---------- État de la connexion ----------
+
+  private connection(): Connection {
+    if (this.hasNetwork === false || this.serverReached === false) return 'offline';
+    return this.serverReached === null && this.memberWatch.size > 0 ? 'connecting' : 'online';
+  }
+
+  private emitConnection() {
+    const s = this.connection();
+    this.connectionListeners.forEach((l) => l(s));
+  }
+
+  /** Prévenir Firestore tout de suite : sinon il met jusqu'à une minute à voir la coupure ou le retour. */
+  private setNetwork(on: boolean) {
+    if (this.disposed || this.hasNetwork === on) return;
+    const first = this.hasNetwork === null;
+    this.hasNetwork = on;
+    if (!on) disableNetwork(this.db).catch(() => undefined);
+    else if (!first) enableNetwork(this.db).catch(() => undefined);
+    this.emitConnection();
+  }
+
+  private setServerReached(ok: boolean) {
+    if (this.lostTimer) clearTimeout(this.lostTimer);
+    this.lostTimer = null;
+    if (ok) {
+      this.serverReached = true;
+      this.emitConnection();
+      return;
+    }
+    // Une micro-coupure ne doit pas faire clignoter l'en-tête.
+    this.lostTimer = setTimeout(() => {
+      this.serverReached = false;
+      this.emitConnection();
+    }, 3000);
+  }
+
+  /**
+   * Wi-Fi allumé mais sans Internet : ni Android ni Firestore ne le signalent quand il ne se passe rien.
+   * Une petite lecture de contrôle toutes les 2 minutes (15 s pendant une coupure) : ~30 lectures par heure et par tablette.
+   */
+  private beat() {
+    const wait = this.serverReached === false ? HEARTBEAT_LOST : HEARTBEAT;
+    this.heartbeat = setTimeout(async () => {
+      const cid = [...this.memberWatch.keys()][0];
+      if (cid && this.uid && this.hasNetwork !== false) {
+        const timeout = new Promise<false>((r) => setTimeout(() => r(false), 8000));
+        const ok = await Promise.race([
+          getDocFromServer(this.memberRef(cid)).then(
+            () => true,
+            // Un refus est quand même une réponse du serveur.
+            (e: { code?: string }) => e.code === 'permission-denied',
+          ),
+          timeout,
+        ]);
+        if (this.disposed) return;
+        if (!ok && this.serverReached !== false) {
+          // Oblige Firestore à refaire sa connexion au lieu d'attendre sur l'ancienne.
+          await disableNetwork(this.db).catch(() => undefined);
+          if ((this.hasNetwork as boolean | null) !== false) await enableNetwork(this.db).catch(() => undefined);
+        }
+        this.setServerReached(ok);
+      }
+      if (!this.disposed) this.beat();
+    }, wait);
+  }
+
+  watchConnection(cb: (s: Connection) => void) {
+    this.connectionListeners.add(cb);
+    cb(this.connection());
+    return () => {
+      this.connectionListeners.delete(cb);
+    };
   }
 
   // ---------- Accès ----------
@@ -185,6 +288,9 @@ export class FirebaseBackend implements Backend {
     const err = await this.authReady;
     const before = this.memberships;
     this.memberships = list;
+    // Accès retiré ou changé : les données gardées pour l'ancien rôle ne doivent pas rester sur la tablette.
+    for (const cid of new Set(before.map((m) => m.contestId)))
+      if (strongest(before, cid)?.code !== strongest(list, cid)?.code) this.cache.clear(cid);
     if (err || !this.uid) {
       this.resolveMembers();
       return list;
@@ -199,6 +305,8 @@ export class FirebaseBackend implements Backend {
         if (!mine) {
           this.memberWatch.get(cid)?.();
           this.memberWatch.delete(cid);
+          if (!this.memberWatch.size) this.serverReached = null;
+          this.emitConnection();
           // Accès retiré sur l'appareil : on libère aussi sa place côté serveur.
           await deleteDoc(this.memberRef(cid)).catch(() => undefined);
           return;
@@ -246,7 +354,9 @@ export class FirebaseBackend implements Backend {
       contestId,
       onSnapshot(
         this.memberRef(contestId),
+        { includeMetadataChanges: true },
         (s) => {
+          this.setServerReached(!s.metadata.fromCache);
           if (!s.exists() && !s.metadata.fromCache) check();
         },
         () => undefined,
@@ -282,6 +392,7 @@ export class FirebaseBackend implements Backend {
 
   private emitPending() {
     this.pendingListeners.forEach((l) => l(this.outbox.length));
+    this.outboxListeners.forEach((l) => l());
   }
 
   private persistOutbox() {
@@ -296,6 +407,10 @@ export class FirebaseBackend implements Backend {
     await this.persistOutbox();
     this.emitPending();
     this.send(op);
+  }
+
+  private col(path: string[]) {
+    return collection(this.db, path[0], ...path.slice(1));
   }
 
   private ref(path: string[]): DocumentReference {
@@ -344,7 +459,12 @@ export class FirebaseBackend implements Backend {
   // ---------- Lectures en direct ----------
 
   /** Attend que les accès soient en place, puis écoute ; réessaie si les règles refusent encore. */
-  private listen<T>(target: DocumentReference | Query, map: (snap: any) => T, cb: (v: T) => void): Unsubscribe {
+  private listen<T>(
+    target: DocumentReference | Query,
+    map: (snap: any) => T,
+    cb: (v: T) => void,
+    includeMetadataChanges = false,
+  ): Unsubscribe {
     let unsub: Unsubscribe | null = null;
     let stopped = false;
     let tries = 0;
@@ -356,8 +476,8 @@ export class FirebaseBackend implements Backend {
       };
       unsub =
         target instanceof DocumentReference
-          ? onSnapshot(target, (s) => cb(map(s)), onError)
-          : onSnapshot(target, (s) => cb(map(s)), onError);
+          ? onSnapshot(target, { includeMetadataChanges }, (s) => cb(map(s)), onError)
+          : onSnapshot(target, { includeMetadataChanges }, (s) => cb(map(s)), onError);
     };
     this.membersReady.then(start);
     return () => {
@@ -366,26 +486,83 @@ export class FirebaseBackend implements Backend {
     };
   }
 
-  watchContest(id: string, cb: (c: Contest | null) => void) {
-    return this.listen(doc(this.db, 'contests', id), (s) => (s.exists() ? (s.data() as Contest) : null), cb);
+  /**
+   * Comme `listen`, mais montre d'abord la dernière version gardée sur la tablette (avec les écritures en attente)
+   * tant que le serveur n'a pas répondu. Sans réseau et sans copie, on ne sait rien : rien n'est affiché de faux.
+   */
+  private listenCached(
+    contestId: string,
+    name: string,
+    path: string[],
+    target: DocumentReference | Query,
+    keep: (d: DocumentData, id: string) => boolean,
+    cb: (docs: DocumentData[]) => void,
+  ): Unsubscribe {
+    let fromServer = false;
+    let stopped = false;
+    let known: Docs | null = null;
+    let saving: ReturnType<typeof setTimeout> | null = null;
+    const show = () => {
+      if (fromServer || stopped) return;
+      const docs = Object.entries(withPending(known ?? {}, path, this.outbox.flatMap((o) => o.ops)))
+        .filter(([id, d]) => keep(d, id))
+        .map(([, d]) => d);
+      if (known || docs.length) cb(docs);
+    };
+    Promise.all([this.cache.read(contestId, name), this.outboxReady]).then(([docs]) => {
+      known = docs;
+      show();
+    });
+    this.outboxListeners.add(show);
+    const stop = this.listen(
+      target,
+      (s) => s,
+      (s) => {
+        // Avant la première réponse du serveur, Firestore ne connaît que les écritures de cette tablette.
+        if (!fromServer && s.metadata.fromCache) return;
+        const unchanged = fromServer && s.docChanges && s.docChanges().length === 0;
+        fromServer = true;
+        if (unchanged) return;
+        const list: { id: string; data: () => DocumentData }[] = s.docs ?? (s.exists() ? [s] : []);
+        cb(list.map((d) => d.data()));
+        if (saving) clearTimeout(saving);
+        saving = setTimeout(() => {
+          if (this.memberships.some((m) => m.contestId === contestId))
+            this.cache.write(contestId, name, Object.fromEntries(list.map((d) => [d.id, d.data()])));
+        }, 500);
+      },
+      true,
+    );
+    return () => {
+      stopped = true;
+      this.outboxListeners.delete(show);
+      stop();
+    };
   }
 
-  watchParticipants(contestId: string, cb: (p: Participant[]) => void) {
-    return this.listen(
-      collection(this.db, 'contests', contestId, 'participants'),
-      (s) => sortParticipants(s.docs.map((d: { data: () => Participant }) => d.data())),
-      cb,
+  watchContest(id: string, cb: (c: Contest | null) => void) {
+    return this.listenCached(id, 'contest', ['contests'], doc(this.db, 'contests', id), (_, x) => x === id, (d) =>
+      cb((d[0] as Contest) ?? null),
     );
   }
 
+  watchParticipants(contestId: string, cb: (p: Participant[]) => void) {
+    const path = ['contests', contestId, 'participants'];
+    return this.listenCached(contestId, 'participants', path, this.col(path), () => true, (d) => cb(sortParticipants(d as Participant[])));
+  }
+
   watchScores(contestId: string, cb: (s: Score[]) => void, filter?: ScoreFilter) {
-    const col = collection(this.db, 'contests', contestId, 'scores');
+    const path = ['contests', contestId, 'scores'];
+    const col = this.col(path);
     const q = !filter
       ? col
       : 'judgeId' in filter
         ? query(col, where('judgeId', '==', filter.judgeId))
         : query(col, where('tableId', '==', filter.tableId), where('seatId', '==', filter.seatId));
-    return this.listen(q, (s) => s.docs.map((d: { data: () => Score }) => d.data()), cb);
+    const name = !filter ? 'scores' : 'judgeId' in filter ? `scores.${filter.judgeId}` : `scores.${filter.tableId}.${filter.seatId}`;
+    const mine = (d: DocumentData) =>
+      !filter || ('judgeId' in filter ? d.judgeId === filter.judgeId : d.tableId === filter.tableId && d.seatId === filter.seatId);
+    return this.listenCached(contestId, name, path, q, mine, (d) => cb(d as Score[]));
   }
 
   private watchList<T>(contestId: string, name: string, cb: (v: T[]) => void) {
@@ -397,7 +574,8 @@ export class FirebaseBackend implements Backend {
   }
 
   watchScored(contestId: string, cb: (m: ScoredMark[]) => void) {
-    return this.watchList<ScoredMark>(contestId, 'scored', cb);
+    const path = ['contests', contestId, 'scored'];
+    return this.listenCached(contestId, 'scored', path, this.col(path), () => true, (d) => cb(d as ScoredMark[]));
   }
 
   watchPlacementLog(contestId: string, cb: (l: PlacementChange[]) => void) {
@@ -541,6 +719,11 @@ export class FirebaseBackend implements Backend {
 
   dispose() {
     this.disposed = true;
+    this.stopNetwork();
+    if (this.lostTimer) clearTimeout(this.lostTimer);
+    if (this.heartbeat) clearTimeout(this.heartbeat);
+    this.connectionListeners.clear();
+    this.outboxListeners.clear();
     this.pendingListeners.clear();
     this.memberWatch.forEach((stop) => stop());
     this.memberWatch.clear();

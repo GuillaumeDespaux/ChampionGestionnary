@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
@@ -10,6 +10,7 @@ import { filledFields, iconFields } from '@/lib/fields';
 import { findJudge, judgeName, seatKey, seatOf } from '@/lib/judges';
 import { pointsFor } from '@/lib/scoring';
 import { scoreId, type Criterion, type JuryTable } from '@/lib/types';
+import { useDrafts } from '@/lib/useDrafts';
 import { C, font, radius } from '@/theme/tokens';
 
 interface MySeat {
@@ -43,8 +44,11 @@ export default function Judge() {
   const scores = useScores(id, judgeId ? { judgeId } : seat, !!judgeId || !!seat);
   // Candidats déjà notés pour ce siège par un autre juge (avant un remplacement) : je ne les renote pas.
   const marks = useScored(id);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [values, setValues] = useState<Record<string, number>>({});
+  // Candidat affiché. `manual` : choisi par le juge, sinon gardé automatiquement tant qu'il n'est pas noté.
+  const [selected, setSelected] = useState<{ id: string; manual: boolean } | null>(null);
+  const { drafts, ready, setDraft } = useDrafts(
+    seat ? `championnat.drafts.${id}.${seat.tableId}.${seat.seatId}.${judgeId ?? 'siege'}` : null,
+  );
   const [sending, setSending] = useState(false);
   const [sentFor, setSentFor] = useState<string | null>(null);
 
@@ -63,16 +67,23 @@ export default function Judge() {
     return [...mine.filter((p) => p.status === 'ongoing' && !other(p.id)), ...mine.filter((p) => p.status === 'done' && !done(p.id))];
   }, [participants, scores, seat, marks, judgeId]);
 
-  const current = queue.find((p) => p.id === selected) ?? queue[0] ?? null;
-  const myScore = current && seat ? scores.find((s) => s.id === scoreId(current.id, seat.tableId, seat.seatId)) : undefined;
-
-  useEffect(() => {
-    setValues(myScore?.values ?? {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.id, myScore?.submittedAt]);
+  const scoreOf = (pid: string) => (seat ? scores.find((s) => s.id === scoreId(pid, seat.tableId, seat.seatId)) : undefined);
+  // Le démarrage du candidat suivant ne change jamais l'écran d'un juge qui n'a pas validé sa note.
+  const held = queue.find((p) => p.id === selected?.id);
+  const current =
+    (held && (selected?.manual || drafts[held.id] || !scoreOf(held.id)) ? held : undefined) ??
+    queue.find((p) => drafts[p.id]) ??
+    queue.find((p) => !scoreOf(p.id)) ??
+    queue[0] ??
+    null;
+  if (ready && current && current.id !== selected?.id) setSelected({ id: current.id, manual: false });
+  const myScore = current ? scoreOf(current.id) : undefined;
+  const draft = current ? drafts[current.id] : undefined;
+  const values = draft ?? myScore?.values ?? {};
+  const waiting = queue.find((p) => p.status === 'ongoing' && p.id !== current?.id && !scoreOf(p.id));
 
   if (!isOrg && access?.role !== 'judge') return <NoAccess />;
-  if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!contest || (seat && !ready)) return <Screen><Muted>Chargement…</Muted></Screen>;
   if (judgeId && !contest.judges?.some((j) => j.id === judgeId))
     return <Screen><Muted>Tu n'es plus dans la liste des juges. Vois avec l'organisateur.</Muted></Screen>;
   if (judgeId && !placed)
@@ -123,9 +134,12 @@ export default function Judge() {
   const missing = role.criteria.length - filled;
   const currentInfo = current ? filledFields(contest, current, 'showToJudge') : [];
   const allFilled = role.criteria.every((c) => values[c.id] !== undefined);
+  const change = (f: (cur: Record<string, number>) => Record<string, number>) => {
+    if (current) setDraft(current.id, (cur) => f(cur ?? myScore?.values ?? {}));
+  };
   const setPct = (c: Criterion, v: number) => {
     setSentFor(null);
-    setValues((cur) => ({ ...cur, [c.id]: Math.min(100, Math.max(0, Math.round(v))) }));
+    change((cur) => ({ ...cur, [c.id]: Math.min(100, Math.max(0, Math.round(v))) }));
   };
 
   const submit = async () => {
@@ -145,6 +159,7 @@ export default function Judge() {
         points: total,
         submittedAt: Date.now(),
       });
+      setDraft(current.id, null);
       setSelected(null);
       setSentFor(current.name);
     } finally {
@@ -209,9 +224,14 @@ export default function Judge() {
       {queue.length > 1 && (
         <Row wrap>
           {queue.map((p) => (
-            <Chip key={p.id} label={`${p.bib}. ${p.name}`} active={current?.id === p.id} onPress={() => setSelected(p.id)} />
+            <Chip key={p.id} label={`${p.bib}. ${p.name}`} active={current?.id === p.id} onPress={() => setSelected({ id: p.id, manual: true })} />
           ))}
         </Row>
+      )}
+      {current && current.status === 'done' && waiting && (
+        <Muted>
+          {waiting.bib}. {waiting.name} est en piste. Valide d'abord cette note, ou touche son nom : ce que tu as commencé est gardé.
+        </Muted>
       )}
 
       {!current ? (
@@ -222,7 +242,13 @@ export default function Judge() {
         />
       ) : (
         <>
-          {myScore && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
+          {myScore && !draft && <Muted>Tu as déjà noté ce candidat. Tu peux encore corriger ta note.</Muted>}
+          {myScore && draft && (
+            <Card>
+              <Muted>Ta correction n'est pas encore envoyée.</Muted>
+              <Button title="Annuler la correction" icon="undo" variant="secondary" onPress={() => setDraft(current.id, null)} />
+            </Card>
+          )}
           {groups.map((g) => (
             <Card key={g}>
               <H2>{g}</H2>
@@ -246,7 +272,7 @@ export default function Judge() {
                               value={values[c.id] === undefined ? '' : String(values[c.id])}
                               onChangeText={(v) => {
                                 const n = Number(v.replace(',', '.'));
-                                if (v === '') setValues(({ [c.id]: _drop, ...rest }) => rest);
+                                if (v === '') change(({ [c.id]: _drop, ...rest }) => rest);
                                 else if (!Number.isNaN(n)) setPct(c, n);
                               }}
                               keyboardType="number-pad"

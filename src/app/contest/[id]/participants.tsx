@@ -6,10 +6,10 @@ import { FieldsEditor } from '@/components/FieldsEditor';
 import { FieldIcons } from '@/components/FieldIcons';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { Badge, Button, Card, Chip, Empty, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, STATUS_TONES, T } from '@/components/ui';
-import { useBackend, useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
+import { useBackend, useContest, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { contestFields, fieldNameError, filledFields, iconFields, listName, makeField, missingRequired, norm, parseCell, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
-import { computeResult, fmt } from '@/lib/scoring';
+import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
@@ -25,6 +25,8 @@ export default function Participants() {
   const participants = useParticipants(id);
   // L'accueil ne lit jamais les notes (bloqué aussi par les règles Firestore).
   const scores = useScores(id, undefined, isOrg);
+  // Sans les notes elles-mêmes : l'accueil peut le lire aussi.
+  const marks = useScored(id);
 
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
@@ -120,6 +122,13 @@ export default function Participants() {
   const update = (p: Participant, patch: Partial<Participant>) => backend.updateParticipant(id, p.id, patch);
 
   const cycleTable = (p: Participant) => {
+    if (hasMarks(p, marks)) {
+      Alert.alert(
+        'Changement de table impossible',
+        `${p.name} a déjà une note à ${tableName(p.tableId)}. En changeant de table, cette note ne compterait plus.`,
+      );
+      return;
+    }
     const i = contest.tables.findIndex((t) => t.id === p.tableId);
     update(p, { tableId: contest.tables[(i + 1) % contest.tables.length].id });
   };
@@ -215,6 +224,7 @@ export default function Participants() {
       {visible.map((p) => {
         const r = computeResult(contest, p, scores);
         const open = menu === p.id;
+        const stray = strayMarks(p, marks);
         const info = filledFields(contest, p).slice(0, 3);
         if (contest.tables.length > 1) info.push(tableName(p.tableId));
         if (editing === p.id)
@@ -240,6 +250,13 @@ export default function Participants() {
                 </T>
                 {info.length > 0 && <Muted>{info.join(' · ')}</Muted>}
                 <FieldIcons fields={iconFields(contest, p)} size={18} />
+                {stray.length > 0 && (
+                  <T style={{ color: C.danger }}>
+                    {stray.length} note{stray.length > 1 ? 's' : ''} hors classement, donnée{stray.length > 1 ? 's' : ''} à{' '}
+                    {[...new Set(stray.map((m) => tableName(m.tableId)))].join(', ')}. Remets ce candidat à cette table pour
+                    {stray.length > 1 ? ' les' : ' la'} compter.
+                  </T>
+                )}
                 {isOrg && r.received > 0 && (
                   <Muted>
                     {r.received} juge{r.received > 1 ? 's' : ''} sur {r.expected}

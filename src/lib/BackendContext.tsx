@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 
-import { strongest, type Backend, type ScoreFilter } from './backend';
+import { strongest, type Backend, type Connection, type ScoreFilter } from './backend';
 import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { FIREBASE_PROJECT } from './firebaseProject';
 import { LocalBackend } from './local';
@@ -212,6 +212,14 @@ export function usePending(): number {
   const [n, setN] = useState(0);
   useEffect(() => backend.watchPending(setN), [backend]);
   return n;
+}
+
+/** Le serveur répond-il ? Faux « tout va bien » impossible : vient du réseau et de Firestore, pas de la file d'attente. */
+export function useConnection(): Connection {
+  const backend = useBackend();
+  const [s, setS] = useState<Connection>('connecting');
+  useEffect(() => backend.watchConnection(setS), [backend]);
+  return s;
 }
 
 /** Valeur persistée sur l'appareil (ex. table/slot choisis par un juge). */

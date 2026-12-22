@@ -85,3 +85,15 @@ export function fmt(n: number | null | undefined, digits = 2): string {
   const txt = n.toFixed(digits);
   return digits > 0 ? txt.replace(/\.?0+$/, '') : txt;
 }
+
+type Mark = { participantId: string; tableId: string };
+
+/** Le candidat a déjà une note à sa table : le changer de table la retirerait du classement. */
+export function hasMarks(p: Participant, marks: Mark[]): boolean {
+  return marks.some((m) => m.participantId === p.id && m.tableId === p.tableId);
+}
+
+/** Notes données à une autre table que celle du candidat : elles ne comptent pas. */
+export function strayMarks<M extends Mark>(p: Participant, marks: M[]): M[] {
+  return marks.filter((m) => m.participantId === p.id && m.tableId !== p.tableId);
+}
