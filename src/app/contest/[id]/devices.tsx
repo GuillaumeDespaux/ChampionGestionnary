@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 
-import { Badge, Button, Card, Empty, H2, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
+import { Badge, Button, Card, Empty, Grid, H2, Loading, Muted, NoAccess, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
 import { compareVersions } from '@/lib/compareVersions';
 import { findJudge, judgeName } from '@/lib/judges';
@@ -29,7 +29,7 @@ export default function Devices() {
   }, [backend, id, isOrg]);
 
   if (!isOrg) return <NoAccess />;
-  if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!contest) return <Loading />;
   if (backend.kind === 'local')
     return (
       <Screen>
@@ -89,14 +89,16 @@ export default function Devices() {
         </Muted>
         {(!contest.minVersion || compareVersions(contest.minVersion, APP_VERSION) < 0) && (
           <Button
+            fit
             title={`Demander la version ${APP_VERSION} partout`}
             variant="secondary"
             onPress={() => backend.updateContest(id, { minVersion: APP_VERSION })}
           />
         )}
       </Card>
+      <Grid max={3}>
       {sorted.map((d) => (
-        <Card key={d.uid}>
+        <Card key={d.uid} style={{ justifyContent: 'space-between' }}>
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
               <T style={{ fontWeight: '700', fontSize: font.lg }}>{title(d)}</T>
@@ -112,9 +114,11 @@ export default function Devices() {
           {d.uid !== mine && <Button title="Déconnecter" variant="danger" onPress={() => disconnect(d)} />}
         </Card>
       ))}
-      {team.length > 0 && <Button title="Déconnecter toute l'équipe" variant="secondary" onPress={disconnectAll} />}
+      </Grid>
+      {team.length > 0 && <Button fit title="Déconnecter toute l'équipe" variant="secondary" onPress={disconnectAll} />}
 
       {blocked.length > 0 && <H2>Bloqués</H2>}
+      <Grid max={3}>
       {blocked.map((b) => (
         <Card key={b.uid}>
           <T style={{ fontWeight: '700' }}>{title(b)}</T>
@@ -124,6 +128,7 @@ export default function Devices() {
           <Button title="Débloquer" variant="secondary" onPress={() => backend.unblock(id, b.uid)} />
         </Card>
       ))}
+      </Grid>
     </Screen>
   );
 }

@@ -2,10 +2,12 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { NoAccess } from '@/components/ui';
+import { NoAccess, useLayout } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants } from '@/lib/BackendContext';
-import { D } from '@/theme/tokens';
+import { softName } from '@/lib/softName';
+import { D, radius, space } from '@/theme/tokens';
 
 const DEFAULT_SLOT_MIN = 15;
 
@@ -19,6 +21,8 @@ export default function PublicScreen() {
   const contest = useContest(id);
   const participants = useParticipants(id);
   const access = useMyAccess(id);
+  const { tablet, split } = useLayout();
+  const { bottom } = useSafeAreaInsets();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -40,40 +44,56 @@ export default function PublicScreen() {
   const time = (min: number) =>
     new Date(now + min * 60000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-  return (
-    <ScrollView style={st.root} contentContainerStyle={{ padding: 20, gap: 16 }}>
-      <Text style={st.title}>{contest.name}</Text>
-      <Text style={st.sub}>
-        Passages terminés : {participants.filter((p) => p.status === 'done').length} / {participants.length} · durée
-        moyenne d'un passage : {Math.round(slot)} min
-      </Text>
+  const big = split ? 40 : tablet ? 34 : 26;
+  const small = split ? 28 : tablet ? 25 : 20;
+  const table = (tid: string | null) => (contest.tables.length > 1 ? (contest.tables.find((t) => t.id === tid)?.name ?? '') : '');
+  const column = split ? { flex: 1, minWidth: 0 } : null;
 
-      <View style={st.panel}>
-        <Text style={st.label}>EN PISTE</Text>
-        {onStage.length === 0 && <Text style={st.sub}>Personne en piste pour le moment</Text>}
-        {onStage.map((p) => (
-          <Text key={p.id} style={st.big}>
-            #{p.bib} {p.name}
-            {contest.tables.length > 1 ? `  ·  ${contest.tables.find((t) => t.id === p.tableId)?.name ?? ''}` : ''}
-          </Text>
-        ))}
+  return (
+    <ScrollView style={st.root} contentContainerStyle={{ padding: tablet ? space.xl : space.lg, paddingBottom: bottom + space.xl, gap: space.xl }}>
+      <View style={{ gap: space.xs }}>
+        <Text accessibilityRole="header" style={[st.title, { fontSize: big }]}>{contest.name}</Text>
+        <Text style={[st.sub, { fontSize: tablet ? 20 : 17 }]}>
+          {participants.filter((p) => p.status === 'done').length} passages terminés sur {participants.length} · environ {Math.round(slot)} min par passage
+        </Text>
       </View>
 
-      <View style={st.panel}>
-        <Text style={st.label}>PROCHAINS PASSAGES (HORAIRE ESTIMÉ)</Text>
-        {queue.length === 0 && <Text style={st.sub}>Aucun passage prévu</Text>}
-        {queue.slice(0, 15).map((p, i) => {
-          const wait = Math.floor(i / tablesCount) * slot + (onStage.length ? slot / 2 : 0);
-          return (
-            <View key={p.id} style={st.row}>
-              <Text style={st.name}>
-                #{p.bib} {p.name}
-                {p.status === 'registered' ? <Text style={st.muted}>  (pas encore arrivé)</Text> : null}
-              </Text>
-              <Text style={st.time}>~ {time(wait)}</Text>
+      <View style={{ flexDirection: split ? 'row' : 'column', gap: space.xl }}>
+        <View style={[{ gap: space.md }, column]}>
+          <Text accessibilityRole="header" style={st.label}>En piste</Text>
+          {onStage.length === 0 && <Text style={st.sub}>Personne en piste pour le moment</Text>}
+          {onStage.map((p) => (
+            <View key={p.id} style={[st.row, st.live]}>
+              <View style={[st.box, { minWidth: big * 1.9, height: big * 1.9, backgroundColor: D.accent }]}>
+                <Text style={{ color: D.onAccent, fontSize: big, fontWeight: '900' }}>{p.bib}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[st.name, { fontSize: big, lineHeight: big * 1.2, fontWeight: '900' }]}>{softName(p.name)}</Text>
+                {!!table(p.tableId) && <Text style={[st.sub, { fontSize: small }]}>{table(p.tableId)}</Text>}
+              </View>
             </View>
-          );
-        })}
+          ))}
+        </View>
+
+        <View style={[{ gap: space.md }, column]}>
+          <Text accessibilityRole="header" style={st.label}>Prochains passages, heure estimée</Text>
+          {queue.length === 0 && <Text style={st.sub}>Aucun passage prévu</Text>}
+          {queue.slice(0, 15).map((p, i) => {
+            const wait = Math.floor(i / tablesCount) * slot + (onStage.length ? slot / 2 : 0);
+            return (
+              <View key={p.id} style={st.row}>
+                <View style={[st.box, { minWidth: small * 1.9, height: small * 1.9 }]}>
+                  <Text style={{ color: D.text, fontSize: small, fontWeight: '800' }}>{p.bib}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[st.name, { fontSize: small, lineHeight: small * 1.25 }]}>{softName(p.name)}</Text>
+                  {p.status === 'registered' && <Text style={st.muted}>Pas encore arrivé</Text>}
+                </View>
+                <Text style={[st.time, { fontSize: small }]}>{time(wait)}</Text>
+              </View>
+            );
+          })}
+        </View>
       </View>
     </ScrollView>
   );
@@ -81,13 +101,13 @@ export default function PublicScreen() {
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg },
-  title: { color: D.text, fontSize: 34, fontWeight: '900' },
-  sub: { color: D.sub, fontSize: 20 },
-  panel: { backgroundColor: D.card, borderRadius: 16, padding: 18, gap: 6, borderWidth: 1, borderColor: D.border },
-  label: { color: D.accent, fontSize: 18, fontWeight: '800', letterSpacing: 1 },
-  big: { color: D.text, fontSize: 36, fontWeight: '900' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, gap: 8 },
-  name: { color: D.text, fontSize: 24, flexShrink: 1 },
-  muted: { color: D.muted, fontSize: 18 },
-  time: { color: D.time, fontSize: 24, fontWeight: '800' },
+  title: { color: D.text, fontWeight: '900' },
+  sub: { color: D.sub, fontSize: 18 },
+  label: { color: D.accent, fontSize: 20, fontWeight: '800' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: D.card, borderRadius: radius.lg, borderWidth: 1, borderColor: D.border, padding: space.md },
+  live: { borderColor: D.accent, borderWidth: 2, backgroundColor: D.accentSoft },
+  box: { borderRadius: radius.md, backgroundColor: D.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
+  name: { color: D.text, fontWeight: '700' },
+  muted: { color: D.muted, fontSize: 16 },
+  time: { color: D.time, fontWeight: '800' },
 });

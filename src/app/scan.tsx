@@ -2,8 +2,9 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Muted, Screen, T } from '@/components/ui';
+import { Button, Empty, Loading, Screen, T } from '@/components/ui';
 import { codeFromScan, useJoin } from '@/lib/useJoin';
+import { radius, space } from '@/theme/tokens';
 
 /** Scan du QR code d'accès affiché par l'organisateur (écran « Codes d'accès »). */
 export default function Scan() {
@@ -11,12 +12,12 @@ export default function Scan() {
   const { join } = useJoin();
   const busy = useRef(false);
 
-  if (!permission) return <Screen><Muted>Chargement…</Muted></Screen>;
+  if (!permission) return <Loading />;
   if (!permission.granted) {
     return (
-      <Screen>
-        <T>La caméra est nécessaire pour scanner le QR code d'accès.</T>
-        <Button big title="Autoriser la caméra" onPress={requestPermission} />
+      <Screen form>
+        <Empty icon="camera" title="Autorise la caméra" text="Elle sert seulement à lire le QR code d'accès. Tu peux aussi taper le code sur l'accueil." />
+        <Button big icon="check" title="Autoriser la caméra" onPress={requestPermission} />
       </Screen>
     );
   }
@@ -35,8 +36,9 @@ export default function Scan() {
           if (!ok) setTimeout(() => (busy.current = false), 1500);
         }}
       />
-      <View style={{ position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center' }}>
-        <T style={{ color: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.75)', padding: 14, borderRadius: 12 }}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', gap: space.xl, padding: space.xl }]}>
+        <View style={{ width: 260, height: 260, borderRadius: radius.lg, borderWidth: 4, borderColor: '#FFFFFF' }} />
+        <T style={{ color: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.75)', padding: 14, borderRadius: radius.md, textAlign: 'center' }}>
           Vise le QR code donné par l'organisateur
         </T>
       </View>

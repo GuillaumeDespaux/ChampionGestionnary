@@ -3,6 +3,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fieldRows, iconFields } from '@/lib/fields';
+import { softName } from '@/lib/softName';
 import type { Contest, Participant } from '@/lib/types';
 import { D, radius, space, type SpeakerSizes } from '@/theme/tokens';
 
@@ -153,7 +154,7 @@ function Slide({
 }) {
   const table = contest.tables.find((t) => t.id === p.tableId)?.name;
   // Un nom long rétrécit au lieu d'être coupé au milieu d'un mot (une capitale grasse ≈ 0,72 × la taille).
-  const longest = Math.max(1, ...p.name.split(/\s+/).map((w) => w.length));
+  const longest = Math.max(1, ...p.name.split(/\s+|(?<=-)/).map((w) => w.length));
   const nameWidth = (wide ? width * 0.66 - space.xxl : width) - sizes.pad * 2;
   const nameSize = Math.min(sizes.name, Math.floor(nameWidth / (longest * 0.72)));
   const rows = fieldRows(contest, p, 'showToSpeaker');
@@ -173,7 +174,7 @@ function Slide({
       </View>
       <View style={[{ gap: space.lg }, wide && { flex: 1 }]}>
         <Text accessibilityRole="header" style={[st.name, { fontSize: nameSize, lineHeight: nameSize * 1.15 }]}>
-          {p.name}
+          {softName(p.name)}
         </Text>
         <FieldIcons dark labels fields={iconFields(contest, p, 'showToSpeaker')} size={sizes.icon} />
         {rows.map((r) => (

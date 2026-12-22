@@ -8,7 +8,7 @@ import { C, radius } from '@/theme/tokens';
 import { FieldIcons } from './FieldIcons';
 import { FIELD_ICONS, fieldIcon, Icon } from './Icon';
 import { TagInput } from './TagInput';
-import { Button, Card, Chip, Field, H2, IconButton, Muted, Row, Segmented, T } from './ui';
+import { Button, Card, Chip, Field, Grid, H2, IconButton, Label, Muted, Row, Segmented, T } from './ui';
 
 interface Draft extends FieldFlags {
   /** Absent pour un nouveau champ. */
@@ -127,8 +127,9 @@ export function FieldsEditor({
       </Row>
       <Muted>Numéro, nom et prénom sont toujours demandés. Ajoute ici les autres informations.</Muted>
 
+      <Grid min={280} max={2}>
       {fields.map((f, i) => (
-        <View key={f.id} style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 12, gap: 8 }}>
+        <View key={f.id} style={{ flexGrow: 1, justifyContent: 'space-between', borderTopWidth: 1, borderColor: C.border, paddingTop: 12, gap: 8 }}>
           <Row>
             {f.kind === 'icon' && <FieldIcons fields={[f]} />}
             <T style={{ fontWeight: '700', flexShrink: 1 }}>{f.name}</T>
@@ -169,6 +170,7 @@ export function FieldsEditor({
           </Row>
         </View>
       ))}
+      </Grid>
 
       <View style={{ gap: 12, borderTopWidth: 1, borderColor: C.border, paddingTop: 16 }}>
         <T style={{ fontWeight: '700' }}>{draft.id ? 'Modifier le champ' : 'Nouveau champ'}</T>
@@ -181,7 +183,7 @@ export function FieldsEditor({
         {error && <T style={{ color: C.danger }}>{error}</T>}
         {kinds.length > 0 && (
           <>
-            <T style={{ fontWeight: '600', fontSize: 15 }}>Type</T>
+            <Label>Type</Label>
             <Row wrap>
               {kinds.map((k) => (
                 <Chip key={k} label={LABELS[k]} active={draft.kind === k} onPress={() => pickKind(k)} />
@@ -201,7 +203,7 @@ export function FieldsEditor({
         )}
         {draft.kind === 'quantities' && (
           <>
-            <T style={{ fontWeight: '600', fontSize: 15 }}>Unité</T>
+            <Label>Unité</Label>
             <Row wrap>
               {UNITS.map((u) => (
                 <Chip key={u} label={u} active={draft.unit === u} onPress={() => setDraft({ ...draft, unit: u })} />
@@ -210,7 +212,7 @@ export function FieldsEditor({
             <Muted>Pour un seul élément dans une autre unité, écris-la avec la quantité : « 2 kg ».</Muted>
             {(['showToJudge', 'showToSpeaker'] as const).map((key) => (
               <View key={key} style={{ gap: 6 }}>
-                <T style={{ fontWeight: '600', fontSize: 15 }}>{key === 'showToJudge' ? 'Le juge voit' : 'Le speaker voit'}</T>
+                <Label>{key === 'showToJudge' ? 'Le juge voit' : 'Le speaker voit'}</Label>
                 <Segmented
                   options={[
                     { key: 'none', label: 'Rien' },
@@ -227,7 +229,7 @@ export function FieldsEditor({
         )}
         {draft.kind === 'icon' && (
           <>
-            <T style={{ fontWeight: '600', fontSize: 15 }}>Icône</T>
+            <Label>Icône</Label>
             <Row wrap>
               {FIELD_ICONS.map(({ name, label }) => {
                 const active = draft.icon === name;
@@ -255,7 +257,7 @@ export function FieldsEditor({
             </Row>
           </>
         )}
-        <T style={{ fontWeight: '600', fontSize: 15 }}>Options</T>
+        <Label>Options</Label>
         <Row wrap>
           {FLAGS.filter(({ key }) => (key === 'required' ? draft.kind !== 'icon' : draft.kind !== 'quantities')).map(({ key, label }) => (
             <Chip
