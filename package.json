@@ -11,7 +11,9 @@
     "expo-file-system": "~58.0.18",
     "expo-keep-awake": "~58.0.4",
     "expo-linking": "~58.0.17",
+    "expo-print": "~58.0.9",
     "expo-router": "~58.1.1",
+    "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.6",
     "firebase": "^13.5.1",
     "react": "19.3.0",
@@ -25,6 +27,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -33,6 +36,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/unit/*.test.ts",
     "test:rules": "cd tests && npm install --no-audit --no-fund && npm test"
   },
   "private": true
