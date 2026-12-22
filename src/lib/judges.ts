@@ -81,6 +81,35 @@ export function seatOf(contest: Contest, judgeId: string): SeatInfo | undefined 
   return allSeats(contest).find((s) => s.judge?.id === judgeId);
 }
 
+export const byName = (a: JudgePerson, b: JudgePerson) => a.lastName.localeCompare(b.lastName, 'fr') || a.firstName.localeCompare(b.firstName, 'fr');
+
+export interface JudgeGroup {
+  /** Vide : juges sans type. */
+  roleId: string;
+  name: string;
+  placed: { judge: JudgePerson; seat: SeatInfo }[];
+  reserve: JudgePerson[];
+  /** Juges en réserve rangés dans un autre type, mais qui peuvent aussi tenir celui-ci. */
+  also: JudgePerson[];
+}
+
+/** Juges par type de jury, chacun une seule fois : au type de son siège, sinon à sa première spécialité. */
+export function groupJudges(contest: Contest, judges: JudgePerson[]): JudgeGroup[] {
+  const seats = allSeats(contest);
+  const groups = [...contest.roles, { id: '', name: 'Sans type' }].map((r): JudgeGroup => ({ roleId: r.id, name: r.name, placed: [], reserve: [], also: [] }));
+  for (const judge of [...judges].sort(byName)) {
+    const seat = seats.find((s) => s.judge?.id === judge.id);
+    const mine = groups.filter((g) => judge.roleIds.includes(g.roleId));
+    const home = groups.find((g) => g.roleId === seat?.roleId) ?? mine[0] ?? groups[groups.length - 1];
+    if (seat) home.placed.push({ judge, seat });
+    else {
+      home.reserve.push(judge);
+      for (const g of mine) if (g !== home) g.also.push(judge);
+    }
+  }
+  return groups.filter((g) => g.roleId || g.placed.length || g.reserve.length);
+}
+
 export const canHold = (j: JudgePerson, seat: SeatInfo) => j.roleIds.includes(seat.roleId);
 
 /** Sièges au choix pour lancer le chrono ou donner une pénalité : ceux de la composition d'une table, puis les juges itinérants. */

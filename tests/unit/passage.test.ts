@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { allMarksIn, byPassage, clockOffset, clockText, elapsed, lastStopped, movePassage, nextUp, overSeconds, penaltiesOf, toAutoEnd, undoPatch, withdrawPatch } from '../../src/lib/passage';
+import { allMarksIn, byPassage, canUnarrive, clockOffset, clockText, elapsed, lastStopped, movePassage, nextUp, overSeconds, penaltiesOf, toAutoEnd, unarrivePatch, undoPatch, withdrawPatch } from '../../src/lib/passage';
 import { computeResult, ranking } from '../../src/lib/scoring';
 import type { Contest, Participant, Penalty, Score } from '../../src/lib/types';
 
@@ -111,9 +111,11 @@ test('horloge : écart avec le serveur, petite imprécision et réponse lente ig
 test('chrono : le juge voit les arrivés de ses tables, dans l’ordre de passage', () => {
   const at = (id: string, bib: number, extra = {}) => person(id, bib, { status: 'arrived', tableId: 't1', ...extra });
   const list = [at('a', 1), at('b', 2, { order: 1 }), at('c', 3, { tableId: 't2' }), at('d', 4, { status: 'registered' }), at('e', 5, { tableId: null })];
-  assert.deepEqual(nextUp(list, ['t1']).map((p) => p.id), ['b', 'a', 'e']);
-  // Itinérant : sans table, impossible de savoir laquelle.
-  assert.deepEqual(nextUp(list, ['t1', 't2']).map((p) => p.id), ['b', 'a', 'c']);
+  assert.deepEqual(nextUp({ tables: contest.tables }, list, ['t1']).map((p) => p.id), ['b', 'a', 'e']);
+  // Plusieurs tables : sans table, il attend qu'on lui en attribue une.
+  const two = { tables: [...contest.tables, { id: 't2', name: 'T2', judges: {} }] };
+  assert.deepEqual(nextUp(two, list, ['t1']).map((p) => p.id), ['b', 'a']);
+  assert.deepEqual(nextUp(two, list, ['t1', 't2']).map((p) => p.id), ['b', 'a', 'c']);
 });
 
 test('chrono : on reprend seulement le dernier arrêté, si la table est libre', () => {
@@ -121,4 +123,16 @@ test('chrono : on reprend seulement le dernier arrêté, si la table est libre',
   const list = [done('a', 10), done('b', 30), done('c', 40, 't2')];
   assert.equal(lastStopped(list, ['t1'])?.id, 'b');
   assert.equal(lastStopped([...list, person('d', 4, { status: 'ongoing', tableId: 't1', startedAt: 50, endedAt: null })], ['t1']), undefined);
+});
+
+test('arrivée annulée : seulement avant le passage et sans note, avec une trace', () => {
+  const p = person('a', 1, { status: 'arrived', arrivedAt: 3, startedAt: null, endedAt: null });
+  assert.equal(canUnarrive(p, []), true);
+  assert.equal(canUnarrive(p, [{ participantId: 'b' }]), true);
+  assert.equal(canUnarrive(p, [{ participantId: 'a' }]), false);
+  assert.equal(canUnarrive({ ...p, status: 'ongoing', startedAt: 4 }, []), false);
+  assert.equal(canUnarrive({ ...p, status: 'registered' }, []), false);
+  const once = { ...p, ...unarrivePatch(p, 10, '3') };
+  assert.deepEqual([once.status, once.arrivedAt, once.tableId], ['registered', null, 't1']);
+  assert.deepEqual(unarrivePatch(once, 20, '4').arrivalUndos, [{ at: 10, device: '3' }, { at: 20, device: '4' }]);
 });

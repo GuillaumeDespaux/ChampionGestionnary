@@ -9,14 +9,17 @@ import { OrderEditor } from '@/components/OrderEditor';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
 import { ResetLines, ResetMarks } from '@/components/ResetMarks';
+import { TablePanel } from '@/components/TablePanel';
 import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
 import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePenalties, useResets, useScored, useScores } from '@/lib/BackendContext';
 import { chronoNow } from '@/lib/clock';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
-import { byPassage, endPatch, isWaiting, requeuePatch, startPatch, undoPatch, withdrawPatch } from '@/lib/passage';
+import { byPassage, canUnarrive, endPatch, isWaiting, requeuePatch, startPatch, unarrivePatch, undoPatch, withdrawPatch } from '@/lib/passage';
+import { getDeviceName } from '@/lib/device';
 import { softName } from '@/lib/softName';
+import { tableSeats } from '@/lib/tables';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus, type Quantities } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
@@ -75,7 +78,9 @@ export default function Participants() {
   if (!contest) return <Loading />;
 
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
-  const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Aucune table';
+  const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Sans table';
+
+  const homeless = singleTable ? 0 : participants.filter((p) => isWaiting(p) && !p.tableId).length;
 
   const twins = duplicateBibs(participants);
   const fields = contestFields(contest);
@@ -113,12 +118,12 @@ export default function Participants() {
           if (f && hasQuantities(f)) quantities[f.id] = parseQuantities(cell, f.unit!).quantities;
         }
         if (missingRequired(use, values).length) incomplete++;
-        // Répartition automatique en tourniquet entre les tables.
-        const t = contest.tables[i % contest.tables.length];
+        // Répartition automatique en tourniquet, sauf si un juge attribue les tables.
+        const t = !singleTable && tableSeats(contest).length ? null : contest.tables[i % contest.tables.length];
         await backend.addParticipant(id, {
           ...participantData(r.lastName || r.firstName, r.lastName ? r.firstName : '', values, quantities),
           bib: b,
-          tableId: t.id,
+          tableId: t?.id ?? null,
         });
       }
       Alert.alert(
@@ -152,8 +157,18 @@ export default function Participants() {
     update(p, { tableId: contest.tables[(i + 1) % contest.tables.length].id });
   };
 
+  const unarrive = (p: Participant) =>
+    Alert.alert('Annuler son arrivée ?', `${p.bib}. ${p.name} redevient « Inscrit ». Tu pourras le marquer arrivé à nouveau.`, [
+      { text: 'Fermer', style: 'cancel' },
+      { text: "Annuler l'arrivée", onPress: async () => update(p, unarrivePatch(p, Date.now(), await getDeviceName())) },
+    ]);
+
   const start = (p: Participant) => {
-    const tid = p.tableId ?? singleTable ?? contest.tables[0].id;
+    const tid = p.tableId ?? singleTable;
+    if (!tid) {
+      Alert.alert('Sans table', `Attribue d'abord une table à ${p.name}.`);
+      return;
+    }
     const busy = participants.find((o) => o.status === 'ongoing' && o.tableId === tid && o.id !== p.id);
     const go = () => update(p, startPatch(tid, chronoNow()));
     if (busy) {
@@ -248,6 +263,8 @@ export default function Participants() {
               />
             ))}
 
+          {isOrg && homeless > 0 && <TablePanel contest={contest} participants={participants} marks={marks} />}
+
           {isOrg && <GapAlerts contest={contest} participants={participants} scores={scores} />}
 
           {isOrg && (showOrder ? (
@@ -330,6 +347,12 @@ export default function Participants() {
                 {(p.status === 'ongoing' || (p.status === 'done' && !!contest.timing?.limitMin)) && <StageClock contest={contest} p={p} />}
                 {isOrg && <PenaltyLines contest={contest} p={p} penalties={penalties} />}
                 {isOrg && <ResetLines contest={contest} p={p} resets={resets} />}
+                {p.arrivalUndos?.map((u) => (
+                  <Muted key={u.at}>
+                    Arrivée annulée à {new Date(u.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                    {u.device ? ` (tablette ${u.device})` : ''}
+                  </Muted>
+                ))}
                 {twins.includes(p.bib) && (
                   <T style={{ color: C.danger, fontWeight: '700' }}>
                     Numéro {p.bib} en double avec {participants.filter((x) => x.bib === p.bib && x.id !== p.id).map((x) => x.name).join(', ')}
@@ -381,7 +404,10 @@ export default function Participants() {
                     onPress={() => cancelEnd(p)}
                   />
                 )}
-                {isOrg || p.status === 'registered' ? (
+                {!isOrg && canUnarrive(p, marks) && (
+                  <Button style={{ flex: 1 }} icon="undo" title="Annuler l'arrivée" variant="secondary" onPress={() => unarrive(p)} />
+                )}
+                {isOrg || p.status === 'registered' || canUnarrive(p, marks) ? (
                   <IconButton icon="edit" tone="primary" label={`Modifier ${p.name}`} onPress={() => setEditing(p.id)} />
                 ) : (
                   <Button style={{ flex: 1 }} icon="edit" title="Corriger les infos" variant="secondary" onPress={() => setEditing(p.id)} />
@@ -423,6 +449,7 @@ export default function Participants() {
                   {p.status === 'done' && !contest.resultsPublished && !hasMarks(p, marks) && (
                     <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
                   )}
+                  {canUnarrive(p, marks) && <Button title="Annuler l'arrivée" icon="undo" variant="secondary" onPress={() => unarrive(p)} />}
                   {!singleTable && p.status !== 'withdrawn' && p.status !== 'done' && (
                     <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
                   )}

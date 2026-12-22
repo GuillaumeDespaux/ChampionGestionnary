@@ -33,9 +33,9 @@ export function StopClock({ contest, p, seat, size }: { contest: Contest; p: Par
 export function ClockPanel({ contest, participants, seat }: { contest: Contest; participants: Participant[]; seat: SeatInfo }) {
   const backend = useBackend();
   const [all, setAll] = useState(false);
-  const waiting = nextUp(participants, seat.tableIds);
+  const waiting = nextUp(contest, participants, seat.tableIds);
   const stopped = contest.resultsPublished ? undefined : lastStopped(participants, seat.tableIds);
-  const homeless = seat.tableIds.length > 1 ? participants.filter((p) => p.status === 'arrived' && !p.tableId).length : 0;
+  const homeless = contest.tables.length > 1 ? participants.filter((p) => p.status === 'arrived' && !p.tableId).length : 0;
   // Un chrono tourne déjà partout : le bouton du suivant se fait discret, pour ne pas le toucher par erreur.
   const running = seat.tableIds.every((id) => participants.some((p) => p.status === 'ongoing' && p.tableId === id));
   const tableName = (id: string | null) => contest.tables.find((t) => t.id === id)?.name ?? '';
@@ -70,7 +70,7 @@ export function ClockPanel({ contest, participants, seat }: { contest: Contest; 
       )}
       {homeless > 0 && (
         <Muted>
-          {homeless} candidat{homeless > 1 ? 's arrivés' : ' arrivé'} sans table : l&apos;organisateur doit en choisir une.
+          {homeless} candidat{homeless > 1 ? 's arrivés' : ' arrivé'} sans table : on doit d&apos;abord {homeless > 1 ? 'leur' : 'lui'} en attribuer une.
         </Muted>
       )}
       {stopped && (

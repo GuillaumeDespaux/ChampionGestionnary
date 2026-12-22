@@ -11,7 +11,7 @@ import { Button, Card, Chip, Field, H2, IconButton, Label, Muted, Row, Segmented
 type Patch = Partial<Pick<Contest, 'timing' | 'penaltyTypes' | 'autoEnd' | 'clockSeats' | 'penaltyRights'>>;
 
 /** Sièges de jury à choisir : une composition de table, plus les itinérants. */
-function SeatChips({ contest, value, onChange }: { contest: Contest; value: string[]; onChange: (seats: string[]) => void }) {
+export function SeatChips({ contest, value, onChange }: { contest: Contest; value: string[]; onChange: (seats: string[]) => void }) {
   return (
     <Row wrap>
       {seatChoices(contest).map((c) => (

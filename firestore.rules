@@ -2,8 +2,8 @@ rules_version = '2';
 // Accès par code : chaque appareil (compte anonyme Firebase) s'enregistre dans contests/{id}/members/{uid}
 // avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
 //   organizer : tout
-//   reception : participants (lecture, arrivée, correction des infos, ajout d'un retardataire), ni chrono, ni aucune note
-//   judge     : participants (lecture, fin automatique du passage quand tous ont noté, chrono si l'organisateur a choisi son siège), uniquement SES notes. Son siège vient de contests/{id}.placements,
+//   reception : participants (lecture, arrivée et son annulation avant le passage, correction des infos, ajout d'un retardataire), ni chrono, ni aucune note
+//   judge     : participants (lecture, fin automatique du passage quand tous ont noté, chrono ou attribution des tables si l'organisateur a choisi son siège), uniquement SES notes. Son siège vient de contests/{id}.placements,
 //               que seul l'organisateur modifie (anciens concours : siège écrit dans son code)
 //   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
 //   public    : concours + participants (lecture), aucune note
@@ -73,9 +73,30 @@ service cloud.firestore {
     function changes(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
-    function clockStarts() {
+    function oneTable(cid) { return contestData(cid).get('tables', []).size() == 1; }
+    // Table attribuée par un juge que l'organisateur a choisi, avant le passage. `tableBy` : son siège, « tableId|seatId ».
+    function givesTable(cid) {
+      let p = request.resource.data;
+      let by = p.get('tableBy', '').split('[|]');
+      return isJudge(cid) && resource.data.status in ['registered', 'arrived']
+        && changes(['tableId', 'tableBy']) && p.tableId is string && p.tableId.size() > 0
+        && by.size() == 2 && by[1] in contestData(cid).get('tableSeats', [])
+        && (myJudgeId(cid) != null
+          ? heldSeat(cid, by[0], by[1])
+          : !('judges' in contestData(cid)) && by[0] == me(cid).tableId && by[1] == me(cid).seatId);
+    }
+    function undoesArrival() {
+      let before = resource.data.get('arrivalUndos', []);
+      let after = request.resource.data.get('arrivalUndos', []);
+      return resource.data.status == 'arrived' && request.resource.data.status == 'registered'
+        && resource.data.startedAt == null && request.resource.data.arrivedAt == null
+        && changes(['status', 'arrivedAt', 'arrivalUndos'])
+        && after.size() == before.size() + 1 && (before.size() == 0 || after[0:before.size()] == before)
+        && after[before.size()].keys().hasOnly(['at', 'device']) && after[before.size()].at is number;
+    }
+    function clockStarts(cid) {
       return resource.data.status == 'arrived' && request.resource.data.status == 'ongoing'
-        && resource.data.tableId in [null, request.resource.data.tableId]
+        && (resource.data.tableId == request.resource.data.tableId || (resource.data.tableId == null && oneTable(cid)))
         && request.resource.data.startedAt is number && request.resource.data.endedAt == null
         && changes(['status', 'tableId', 'startedAt', 'endedAt', 'autoEnded', 'noAutoEnd', 'clockSeat']);
     }
@@ -198,15 +219,19 @@ service cloud.firestore {
           && changes(['bib', 'name', 'lastName', 'firstName', 'fields', 'quantities', 'club', 'category', 'status', 'arrivedAt'])
           && (request.resource.data.status == resource.data.status
             || (resource.data.status == 'registered' && request.resource.data.status == 'arrived'));
-        // Un retardataire : ajouté déjà arrivé, sans chrono.
+        // « Marquer arrivé » touché par erreur : annulable avant le passage, avec une ligne d'historique en plus.
+        allow update: if hasRole(cid, ['reception']) && undoesArrival();
+        // Un retardataire : ajouté déjà arrivé, sans chrono. L'accueil ne choisit pas la table.
         allow create: if hasRole(cid, ['reception'])
           && request.resource.data.id == pid
           && request.resource.data.name is string && request.resource.data.name.size() > 0
           && request.resource.data.bib is number
+          && (request.resource.data.tableId == null || oneTable(cid))
           && request.resource.data.status == 'arrived' && request.resource.data.arrivedAt is number
           && request.resource.data.startedAt == null && request.resource.data.endedAt == null
           && request.resource.data.keys().hasOnly(['id', 'bib', 'name', 'lastName', 'firstName', 'fields', 'quantities', 'club', 'category', 'tableId', 'status', 'arrivedAt', 'startedAt', 'endedAt']);
-        allow update: if (clockStarts() || clockStops() || clockResumes(cid)) && keepsClock(cid);
+        allow update: if (clockStarts(cid) || clockStops() || clockResumes(cid)) && keepsClock(cid);
+        allow update: if givesTable(cid);
         // La tablette du dernier juge termine le passage quand toutes les notes sont là, et rien d'autre.
         allow update: if isJudge(cid)
           && contestData(cid).get('autoEnd', true) == true

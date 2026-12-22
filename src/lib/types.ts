@@ -139,6 +139,8 @@ export interface Contest {
   autoEnd?: boolean;
   /** Sièges dont le juge lance et arrête le chrono, à sa table (id du siège, ou du juge itinérant). Vide : l'organisateur seulement. */
   clockSeats?: string[];
+  /** Sièges dont le juge attribue les tables aux candidats, toutes tables confondues. Vide : l'organisateur seulement. */
+  tableSeats?: string[];
   /** Version minimale de l'app demandée par l'organisateur : les tablettes plus anciennes sont prévenues. */
   minVersion?: string;
   /** Message libre poussé par la régie sur l'écran speaker. */
@@ -331,10 +333,14 @@ export interface Participant {
   autoEnded?: boolean;
   /** Siège du juge qui a touché le chrono en dernier. Les règles Firestore vérifient qu'il y est placé. */
   clockSeat?: string | null;
+  /** « tableId|seatId » du juge qui a attribué la table. Les règles Firestore vérifient qu'il y est placé. */
+  tableBy?: string;
   /** La fin a été annulée : ne pas terminer tout seul. */
   noAutoEnd?: boolean;
   /** Nombre de remises à zéro de ses notes. Une note d'un tour précédent, encore en attente sur une tablette, est refusée. */
   markRound?: number;
+  /** Arrivées annulées (touche par erreur) : heure et tablette. On ne fait qu'ajouter à la fin. */
+  arrivalUndos?: { at: number; device: string }[];
   /** État avant le forfait, pour pouvoir l'annuler. */
   previousStatus?: ParticipantStatus;
 }
