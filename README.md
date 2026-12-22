@@ -168,6 +168,19 @@ cd android && ./gradlew assembleRelease
 # APK : android/app/build/outputs/apk/release/app-release.apk
 ```
 
+### Clé de signature
+
+Android n'accepte une mise à jour que si elle est signée avec **la même clé**. La clé de release est gardée hors du dépôt,
+dans `~/.championnat/` sur le Mac de l'organisateur (`championnat-release.keystore` et `signing.properties`), et
+`plugins/withReleaseSigning.js` la branche dans le build local.
+
+- **Garder une copie des deux fichiers** (gestionnaire de mots de passe). Perdus = désinstaller l'app sur chaque tablette.
+- Sans ces fichiers, le build marche mais prévient : l'APK est signé avec la clé de test, ne pas le distribuer.
+- Vérifier un APK : `$ANDROID_HOME/build-tools/<version>/apksigner verify --print-certs app-release.apk` doit afficher `CN=Championnat Gestionship`.
+- Avec EAS (option A), envoyer d'abord cette même clé : `npx eas-cli@latest credentials`.
+- Premier passage de l'ancienne clé de test à celle-ci : **désinstaller l'ancienne app une fois** sur chaque tablette
+  (après avoir vérifié que l'en-tête affiche `● Synchronisé`), installer la nouvelle, rescanner les badges.
+
 ## Brancher un autre projet Firebase
 
 Inutile pour `championgestionnary`, déjà configuré dans l'app. Pour publier une nouvelle version des règles sur ce projet :

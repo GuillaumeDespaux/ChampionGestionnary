@@ -56,3 +56,7 @@ screenshots/
 
 # Journaux des émulateurs Firebase
 *-debug.log
+
+# Clé de signature Android : jamais dans le dépôt
+*.keystore
+signing.properties
