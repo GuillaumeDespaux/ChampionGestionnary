@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { allMarksIn, byPassage, clockOffset, clockText, elapsed, lastStopped, movePassage, nextUp, overSeconds, penaltiesOf, toAutoEnd, undoPatch, withdrawPatch } from '../../src/lib/passage';
+import { allMarksIn, byPassage, canUnarrive, clockOffset, clockText, elapsed, lastStopped, movePassage, nextUp, overSeconds, penaltiesOf, toAutoEnd, unarrivePatch, undoPatch, withdrawPatch } from '../../src/lib/passage';
 import { computeResult, ranking } from '../../src/lib/scoring';
 import type { Contest, Participant, Penalty, Score } from '../../src/lib/types';
 
@@ -123,4 +123,16 @@ test('chrono : on reprend seulement le dernier arrêté, si la table est libre',
   const list = [done('a', 10), done('b', 30), done('c', 40, 't2')];
   assert.equal(lastStopped(list, ['t1'])?.id, 'b');
   assert.equal(lastStopped([...list, person('d', 4, { status: 'ongoing', tableId: 't1', startedAt: 50, endedAt: null })], ['t1']), undefined);
+});
+
+test('arrivée annulée : seulement avant le passage et sans note, avec une trace', () => {
+  const p = person('a', 1, { status: 'arrived', arrivedAt: 3, startedAt: null, endedAt: null });
+  assert.equal(canUnarrive(p, []), true);
+  assert.equal(canUnarrive(p, [{ participantId: 'b' }]), true);
+  assert.equal(canUnarrive(p, [{ participantId: 'a' }]), false);
+  assert.equal(canUnarrive({ ...p, status: 'ongoing', startedAt: 4 }, []), false);
+  assert.equal(canUnarrive({ ...p, status: 'registered' }, []), false);
+  const once = { ...p, ...unarrivePatch(p, 10, '3') };
+  assert.deepEqual([once.status, once.arrivedAt, once.tableId], ['registered', null, 't1']);
+  assert.deepEqual(unarrivePatch(once, 20, '4').arrivalUndos, [{ at: 10, device: '3' }, { at: 20, device: '4' }]);
 });

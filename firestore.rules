@@ -2,7 +2,7 @@ rules_version = '2';
 // Accès par code : chaque appareil (compte anonyme Firebase) s'enregistre dans contests/{id}/members/{uid}
 // avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
 //   organizer : tout
-//   reception : participants (lecture, arrivée, correction des infos, ajout d'un retardataire), ni chrono, ni aucune note
+//   reception : participants (lecture, arrivée et son annulation avant le passage, correction des infos, ajout d'un retardataire), ni chrono, ni aucune note
 //   judge     : participants (lecture, fin automatique du passage quand tous ont noté, chrono ou attribution des tables si l'organisateur a choisi son siège), uniquement SES notes. Son siège vient de contests/{id}.placements,
 //               que seul l'organisateur modifie (anciens concours : siège écrit dans son code)
 //   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
@@ -84,6 +84,15 @@ service cloud.firestore {
         && (myJudgeId(cid) != null
           ? heldSeat(cid, by[0], by[1])
           : !('judges' in contestData(cid)) && by[0] == me(cid).tableId && by[1] == me(cid).seatId);
+    }
+    function undoesArrival() {
+      let before = resource.data.get('arrivalUndos', []);
+      let after = request.resource.data.get('arrivalUndos', []);
+      return resource.data.status == 'arrived' && request.resource.data.status == 'registered'
+        && resource.data.startedAt == null && request.resource.data.arrivedAt == null
+        && changes(['status', 'arrivedAt', 'arrivalUndos'])
+        && after.size() == before.size() + 1 && (before.size() == 0 || after[0:before.size()] == before)
+        && after[before.size()].keys().hasOnly(['at', 'device']) && after[before.size()].at is number;
     }
     function clockStarts(cid) {
       return resource.data.status == 'arrived' && request.resource.data.status == 'ongoing'
@@ -210,6 +219,8 @@ service cloud.firestore {
           && changes(['bib', 'name', 'lastName', 'firstName', 'fields', 'quantities', 'club', 'category', 'status', 'arrivedAt'])
           && (request.resource.data.status == resource.data.status
             || (resource.data.status == 'registered' && request.resource.data.status == 'arrived'));
+        // « Marquer arrivé » touché par erreur : annulable avant le passage, avec une ligne d'historique en plus.
+        allow update: if hasRole(cid, ['reception']) && undoesArrival();
         // Un retardataire : ajouté déjà arrivé, sans chrono. L'accueil ne choisit pas la table.
         allow create: if hasRole(cid, ['reception'])
           && request.resource.data.id == pid

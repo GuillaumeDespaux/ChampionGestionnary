@@ -45,7 +45,7 @@ et ne voit que les écrans de son rôle :
 | Rôle | Écrans | Notes |
 |---|---|---|
 | Organisateur | Tout (gestion, juges, codes, appareils, participants, notation, speaker, public, classement) | Lit toutes les notes |
-| Accueil | Participants : marquer l'arrivée, corriger les infos, ajouter un retardataire. Ni chrono, ni forfait, ni import | Aucune note |
+| Accueil | Participants : marquer l'arrivée (et l'annuler avant le passage), corriger les infos, ajouter un retardataire. Ni chrono, ni forfait, ni import | Aucune note |
 | Juge | Notation du siège où l'organisateur l'a placé (**un badge par juge**) | Ne lit que ses propres notes |
 | Speaker | Écran speaker | Aucune note ; voit le classement figé quand l'organisateur le publie |
 | Affichage public | Ordre de passage et horaires estimés | Aucune note |

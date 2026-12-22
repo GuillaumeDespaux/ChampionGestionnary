@@ -16,7 +16,8 @@ import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePe
 import { chronoNow } from '@/lib/clock';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
-import { byPassage, endPatch, isWaiting, requeuePatch, startPatch, undoPatch, withdrawPatch } from '@/lib/passage';
+import { byPassage, canUnarrive, endPatch, isWaiting, requeuePatch, startPatch, unarrivePatch, undoPatch, withdrawPatch } from '@/lib/passage';
+import { getDeviceName } from '@/lib/device';
 import { softName } from '@/lib/softName';
 import { tableSeats } from '@/lib/tables';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
@@ -155,6 +156,12 @@ export default function Participants() {
     const i = contest.tables.findIndex((t) => t.id === p.tableId);
     update(p, { tableId: contest.tables[(i + 1) % contest.tables.length].id });
   };
+
+  const unarrive = (p: Participant) =>
+    Alert.alert('Annuler son arrivée ?', `${p.bib}. ${p.name} redevient « Inscrit ». Tu pourras le marquer arrivé à nouveau.`, [
+      { text: 'Fermer', style: 'cancel' },
+      { text: "Annuler l'arrivée", onPress: async () => update(p, unarrivePatch(p, Date.now(), await getDeviceName())) },
+    ]);
 
   const start = (p: Participant) => {
     const tid = p.tableId ?? singleTable;
@@ -340,6 +347,12 @@ export default function Participants() {
                 {(p.status === 'ongoing' || (p.status === 'done' && !!contest.timing?.limitMin)) && <StageClock contest={contest} p={p} />}
                 {isOrg && <PenaltyLines contest={contest} p={p} penalties={penalties} />}
                 {isOrg && <ResetLines contest={contest} p={p} resets={resets} />}
+                {p.arrivalUndos?.map((u) => (
+                  <Muted key={u.at}>
+                    Arrivée annulée à {new Date(u.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                    {u.device ? ` (tablette ${u.device})` : ''}
+                  </Muted>
+                ))}
                 {twins.includes(p.bib) && (
                   <T style={{ color: C.danger, fontWeight: '700' }}>
                     Numéro {p.bib} en double avec {participants.filter((x) => x.bib === p.bib && x.id !== p.id).map((x) => x.name).join(', ')}
@@ -396,6 +409,7 @@ export default function Participants() {
                 ) : (
                   <Button style={{ flex: 1 }} icon="edit" title="Corriger les infos" variant="secondary" onPress={() => setEditing(p.id)} />
                 )}
+                {!isOrg && canUnarrive(p, marks) && <IconButton icon="undo" label={`Annuler l'arrivée de ${p.name}`} onPress={() => unarrive(p)} />}
                 {isOrg && (
                   <IconButton
                     icon={open ? 'close' : 'more'}
@@ -433,6 +447,7 @@ export default function Participants() {
                   {p.status === 'done' && !contest.resultsPublished && !hasMarks(p, marks) && (
                     <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
                   )}
+                  {canUnarrive(p, marks) && <Button title="Annuler l'arrivée" icon="undo" variant="secondary" onPress={() => unarrive(p)} />}
                   {!singleTable && p.status !== 'withdrawn' && p.status !== 'done' && (
                     <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
                   )}

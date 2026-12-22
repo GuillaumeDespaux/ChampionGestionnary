@@ -339,6 +339,8 @@ export interface Participant {
   noAutoEnd?: boolean;
   /** Nombre de remises à zéro de ses notes. Une note d'un tour précédent, encore en attente sur une tablette, est refusée. */
   markRound?: number;
+  /** Arrivées annulées (touche par erreur) : heure et tablette. On ne fait qu'ajouter à la fin. */
+  arrivalUndos?: { at: number; device: string }[];
   /** État avant le forfait, pour pouvoir l'annuler. */
   previousStatus?: ParticipantStatus;
 }

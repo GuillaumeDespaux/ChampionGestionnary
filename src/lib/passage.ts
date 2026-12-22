@@ -41,6 +41,15 @@ export function undoPatch(p: Participant): Partial<Participant> {
   // Sans noAutoEnd, un candidat déjà noté par tous serait terminé à nouveau tout de suite.
   return { status: 'ongoing', endedAt: null, autoEnded: false, noAutoEnd: true };
 }
+/** « Marquer arrivé » touché par erreur : possible tant que le passage n'a pas commencé et que personne ne l'a noté. */
+export const canUnarrive = (p: Participant, marks: { participantId: string }[]) =>
+  p.status === 'arrived' && !p.startedAt && !marks.some((m) => m.participantId === p.id);
+/** Le candidat redevient « Inscrit » et garde sa table. */
+export const unarrivePatch = (p: Participant, at: number, device: string): Partial<Participant> => ({
+  status: 'registered',
+  arrivedAt: null,
+  arrivalUndos: [...(p.arrivalUndos ?? []), { at, device }],
+});
 export const requeuePatch = (): Partial<Participant> => ({ status: 'arrived', startedAt: null, endedAt: null, autoEnded: false, noAutoEnd: false });
 
 // ---------- Qui lance le chrono ----------
