@@ -45,7 +45,7 @@ et ne voit que les écrans de son rôle :
 | Rôle | Écrans | Notes |
 |---|---|---|
 | Organisateur | Tout (gestion, juges, codes, appareils, participants, notation, speaker, public, classement) | Lit toutes les notes |
-| Accueil | Participants : marquer l'arrivée, corriger les infos. Ni chrono, ni forfait, ni ajout | Aucune note |
+| Accueil | Participants : marquer l'arrivée, corriger les infos, ajouter un retardataire. Ni chrono, ni forfait, ni import | Aucune note |
 | Juge | Notation du siège où l'organisateur l'a placé (**un badge par juge**) | Ne lit que ses propres notes |
 | Speaker | Écran speaker | Aucune note ; voit le classement figé quand l'organisateur le publie |
 | Affichage public | Ordre de passage et horaires estimés | Aucune note |
@@ -96,7 +96,7 @@ de les passer aux badges personnels.
 | Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille en arbre (catégories et sous-critères, en points ou en pourcentages), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
 | Juges | Régie | Liste, badges, placement aux tables, remplacements, historique |
 | Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
-| Participants | Régie (tout) / accueil (seulement *Marquer arrivé* et corriger une fiche) | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Démarrer → Terminer, forfait, annulation, **ordre de passage** modifiable, pénalités (organisateur), changement de table, message au speaker, suivi des juges ayant noté |
+| Participants | Régie (tout) / accueil (seulement *Marquer arrivé*, corriger une fiche et ajouter un retardataire) | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Démarrer → Terminer, forfait, annulation, **ordre de passage** modifiable, pénalités (organisateur), changement de table, message au speaker, suivi des juges ayant noté |
 | Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger. Chrono du candidat, son et vibration à l'arrivée du suivant, écran toujours allumé |
 | Speaker | Speaker | Deux vues : **Liste** (en piste, à suivre, derniers passages) et **En piste** (une grande fiche par candidat en piste, dans l'ordre des numéros, qu'on fait glisser ; les suivants n'y sont jamais). Message de la régie en haut. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
@@ -127,12 +127,16 @@ celle de la dernière note : si le temps limite est dépassé, rien n'est retir�
 L'organisateur peut rouvrir une note dans *Classement*. Chaque correction garde l'heure, l'auteur, l'ancienne et la nouvelle valeur.
 Changer la grille quand des notes existent demande deux confirmations.
 
+**Réinitialiser les notes** : dans *Participants* (menu « … ») ou *Classement*, l'organisateur efface toutes les notes d'un candidat pour le faire renoter,
+avec un motif et son numéro à retaper. Il peut aussi effacer ses pénalités, ou faire refaire le passage (chrono à zéro). Les notes effacées restent
+dans l'historique. Impossible quand le classement est publié, ou hors ligne. Une ancienne note restée sur une tablette ne revient pas.
+
 **Écart entre juges** : l'organisateur, et lui seul, est prévenu quand un juge est loin des autres du même type sur un candidat (25 sur 100 par défaut).
 
 **Juges itinérants** : un type de jury peut ne pas être assis à une table (ex. Hygiène). Dans *Gestion*, on choisit le nombre de juges,
 plus petit ou plus grand que le nombre de tables, et les tables que chacun suit. *Un seul juge* : ils se partagent les candidats.
 *Tous* : chaque candidat reçoit la note de tous les juges itinérants qui suivent sa table, puis on fait la moyenne.
-Il faut la version 1.4.1 sur toutes les tablettes (chrono lancé par un juge, accueil limité aux arrivées).
+Il faut la version 1.4.2 sur toutes les tablettes (après une remise à zéro, les notes d'une version plus ancienne sont refusées pour ce candidat).
 
 **Grille en arbre** : type de jury → catégories → sous-critères (jusqu'à 4 niveaux).
 Une catégorie qui a des sous-critères est un simple titre ; sans sous-critère, elle est notée elle-même (sur 100 ou Oui / Non).
@@ -190,6 +194,7 @@ contests/{contestId}/members/{uid}           appareils connectés : rôle, juge,
 contests/{contestId}/blocked/{uid}           appareils bloqués
 contests/{contestId}/penalties/{id}          pénalités et disqualifications (organisateur seulement)
 contests/{contestId}/scoreLog/{id}           historique des corrections de notes (organisateur seulement)
+contests/{contestId}/resets/{id}             remises à zéro, avec les notes effacées (organisateur seulement)
 contests/{contestId}/placementLog/{id}       historique des changements de juge
 ```
 

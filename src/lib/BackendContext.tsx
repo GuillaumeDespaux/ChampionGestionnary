@@ -8,7 +8,7 @@ import { FIREBASE_PROJECT } from './firebaseProject';
 import { chronoNow, loadClock, syncClock } from './clock';
 import { LocalBackend } from './local';
 import { endPatch, toAutoEnd } from './passage';
-import type { AccessCode, Contest, Membership, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
+import type { AccessCode, Contest, MarksReset, Membership, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
 
@@ -108,7 +108,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       scoreRejected: (score) =>
         Alert.alert(
           'Note refusée',
-          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le classement est déjà publié, le siège a déjà noté ce candidat, ou l'accès a changé. Préviens l'organisateur : il peut rouvrir la note.`,
+          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le classement est déjà publié, le siège a déjà noté ce candidat, ses notes ont été remises à zéro, ou l'accès a changé. Si ce candidat est encore à noter sur ton écran, note-le à nouveau. Sinon, préviens l'organisateur.`,
         ),
     });
     if (backend instanceof FirebaseBackend) {
@@ -224,6 +224,17 @@ export function useScoreLog(contestId: string, enabled = true): ScoreChange[] {
   useEffect(() => {
     if (!enabled) return;
     return backend.watchScoreLog(contestId, setV);
+  }, [backend, contestId, enabled]);
+  return v;
+}
+
+/** Remises à zéro des notes (organisateur seulement). */
+export function useResets(contestId: string, enabled = true): MarksReset[] {
+  const backend = useBackend();
+  const [v, setV] = useState<MarksReset[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.watchResets(contestId, setV);
   }, [backend, contestId, enabled]);
   return v;
 }

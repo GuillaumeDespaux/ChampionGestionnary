@@ -4,14 +4,15 @@ import { Alert, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
+import { ResetMarks } from '@/components/ResetMarks';
 import { Badge, Button, Card, Chip, Empty, Grid, Loading, Muted, NoAccess, NumberBox, Progress, Row, Screen, Split, T } from '@/components/ui';
-import { useContest, useMyAccess, useParticipants, usePenalties, useScoreLog, useScores, useBackend } from '@/lib/BackendContext';
+import { useContest, useMyAccess, useParticipants, usePenalties, useScored, useScoreLog, useScores, useBackend } from '@/lib/BackendContext';
 import { contestFields, fieldValue, filledFields, iconFields, valueText } from '@/lib/fields';
 import { computeResult, fmt, maxTotal, ranking, roleMax, scorePoints, toPoints, type Result } from '@/lib/scoring';
 import { changeLines, isLocked, isReopened, reopenPatch } from '@/lib/lock';
 import { shareResults } from '@/lib/shareResults';
 import { softName } from '@/lib/softName';
-import type { Contest, Criterion, Participant, Penalty, Score, ScoreChange } from '@/lib/types';
+import type { Contest, Criterion, Participant, Penalty, Score, ScoreChange, ScoredMark } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 const NONE: Penalty[] = [];
@@ -25,6 +26,7 @@ export default function Ranking() {
   const scores = useScores(id, undefined, isOrg);
   const penalties = usePenalties(id, isOrg) ?? NONE;
   const log = useScoreLog(id, isOrg);
+  const marks = useScored(id);
   const backend = useBackend();
   const [fieldId, setFieldId] = useState<string | null>(null);
   const [value, setValue] = useState<string | null>(null);
@@ -115,8 +117,9 @@ export default function Ranking() {
             max={max}
             penalties={penalties}
             log={log}
+            marks={marks}
             onReopen={(sid, on) => backend.updateContest(id, reopenPatch(contest, sid, on))}
-            scores={scores.filter((s) => s.participantId === r.participant.id && s.tableId === r.participant.tableId)}
+            scores={scores.filter((s) => s.participantId === r.participant.id)}
             open={open === r.participant.id}
             onToggle={() => setOpen(open === r.participant.id ? null : r.participant.id)}
           />
@@ -158,6 +161,7 @@ interface ResultCardProps {
   max: number;
   penalties: Penalty[];
   log: ScoreChange[];
+  marks: ScoredMark[];
   scores: Score[];
   open: boolean;
   onToggle: () => void;
@@ -166,8 +170,9 @@ interface ResultCardProps {
 
 const clock = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-function ResultCard({ contest, r, max, penalties, log, scores, open, onToggle, onReopen }: ResultCardProps) {
+function ResultCard({ contest, r, max, penalties, log, marks, scores, open, onToggle, onReopen }: ResultCardProps) {
   const [edit, setEdit] = useState(false);
+  const [reset, setReset] = useState(false);
   const p = r.participant;
   const title = (c: Criterion) => [c.group, c.name].filter(Boolean).join(' · ');
   const mark = (c: Criterion, v: number | undefined) => (c.kind === 'bool' ? (v === 100 ? 'Oui' : v === 0 ? 'Non' : '–') : `${v ?? '–'}/100`);
@@ -204,10 +209,12 @@ function ResultCard({ contest, r, max, penalties, log, scores, open, onToggle, o
       <Row wrap>
         <Button fit title={open ? 'Masquer le détail' : 'Voir le détail par juge'} icon={open ? 'up' : 'down'} variant="secondary" onPress={onToggle} />
         {!edit && <Button title="Pénalités" icon="flag" variant="ghost" onPress={() => setEdit(true)} />}
+        {!reset && <Button title="Réinitialiser les notes" icon="undo" variant="ghost" onPress={() => setReset(true)} />}
       </Row>
+      {reset && <ResetMarks contest={contest} p={p} scores={scores} marks={marks} penalties={penalties} onClose={() => setReset(false)} />}
       {open && (
         <Grid min={300} max={2}>
-          {scores.map((s) => (
+          {scores.filter((s) => s.tableId === p.tableId).map((s) => (
             <Card key={s.id} style={{ backgroundColor: C.cardAlt, gap: 6 }}>
               <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}>
@@ -226,7 +233,7 @@ function ResultCard({ contest, r, max, penalties, log, scores, open, onToggle, o
                   </Row>
                 ))}
               {log
-                .filter((x) => x.scoreId === s.id)
+                .filter((x) => x.scoreId === s.id && (x.round ?? 0) === (s.round ?? 0))
                 .sort((a, b) => a.at - b.at)
                 .map((x) => (
                   <Muted key={x.id} style={{ color: C.warningText }}>

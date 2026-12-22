@@ -200,6 +200,22 @@ export interface ScoreChange {
   at: number;
   before: Record<string, number>;
   values: Record<string, number>;
+  round?: number;
+}
+
+/** Remise à zéro des notes d'un candidat (contests/{id}/resets/{id}), avec tout ce qui a été effacé. Organisateur seulement, jamais modifiée. */
+export interface MarksReset {
+  id: string;
+  participantId: string;
+  /** Appareil de l'organisateur. */
+  uid: string | null;
+  device: string;
+  at: number;
+  reason: string;
+  marks: Score[];
+  penalties: Penalty[];
+  /** null : le chrono a été gardé. */
+  clock: Pick<Participant, 'startedAt' | 'endedAt'> | null;
 }
 
 /** Une ligne de l'historique des placements (visible par l'organisateur seulement). */
@@ -317,6 +333,8 @@ export interface Participant {
   clockSeat?: string | null;
   /** La fin a été annulée : ne pas terminer tout seul. */
   noAutoEnd?: boolean;
+  /** Nombre de remises à zéro de ses notes. Une note d'un tour précédent, encore en attente sur une tablette, est refusée. */
+  markRound?: number;
   /** État avant le forfait, pour pouvoir l'annuler. */
   previousStatus?: ParticipantStatus;
 }
@@ -336,6 +354,8 @@ export interface Score {
   /** Total en points (somme des note% × max / 100). */
   points: number;
   submittedAt: number;
+  /** Participant.markRound au moment de la note. Absent : 0. */
+  round?: number;
 }
 
 /** Marque « ce siège a déjà noté ce candidat », sans la note : le remplaçant sait quoi ne pas renoter. */

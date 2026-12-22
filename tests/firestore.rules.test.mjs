@@ -75,7 +75,16 @@ await t('reception starts clock denied', assertFails(updateDoc(pr, { status: 'on
 await t('reception withdraws denied', assertFails(updateDoc(pr, { status: 'withdrawn' })));
 await t('reception moves table denied', assertFails(updateDoc(pr, { tableId: 't2' })));
 await t('reception changes order denied', assertFails(updateDoc(pr, { order: 1 })));
-await t('reception adds participant denied', assertFails(setDoc(doc(r, 'contests', cid, 'participants', 'new'), { id: 'new', name: 'N', status: 'registered' })));
+const late = (extra = {}) => ({ id: 'late', bib: 90, name: 'N', lastName: 'N', firstName: '', fields: {}, quantities: {}, club: '', category: '', tableId: 't1', status: 'arrived', arrivedAt: 1, startedAt: null, endedAt: null, ...extra });
+const addLate = (d, x) => setDoc(doc(d, 'contests', cid, 'participants', 'late'), x);
+await t('reception adds a registered participant denied', assertFails(addLate(r, late({ status: 'registered', arrivedAt: null }))));
+await t('reception adds a started participant denied', assertFails(addLate(r, late({ status: 'ongoing', startedAt: 1 }))));
+await t('reception adds with another id denied', assertFails(addLate(r, late({ id: 'p1' }))));
+await t('reception adds without a name denied', assertFails(addLate(r, late({ name: '' }))));
+await t('reception adds with a running order denied', assertFails(addLate(r, late({ order: 1 }))));
+await t('judge adds a latecomer denied', assertFails(addLate(j, late())));
+await t('reception adds a latecomer', assertSucceeds(addLate(r, late())));
+await t('reception deletes the latecomer denied', assertFails(deleteDoc(doc(r, 'contests', cid, 'participants', 'late'))));
 await t('reception deletes participant denied', assertFails(deleteDoc(pr)));
 await t('reception reads scores denied', assertFails(getDocs(collection(r, 'contests', cid, 'scores'))));
 
@@ -323,6 +332,35 @@ await t('reopened: judge corrects', assertSucceeds(correct(j, { k: 90 }, entry({
 await t('reopened: other marks stay locked', assertFails(setDoc(sheet(o, 'p1_t1_s2'), sc('s2'))));
 await updateDoc(c1, { reopened: {} });
 await t('closed again: denied', assertFails(setDoc(sheet(j), sc('s1'))));
+
+// 11. notes remises à zéro par l'organisateur
+await updateDoc(c1, { status: 'live', resultsPublished: false });
+const rz = (d, id = 'z1') => doc(d, 'contests', cid, 'resets', id);
+const zero = (d, uid, round, extra = {}, id = 'z1') => {
+  const w = writeBatch(d);
+  w.set(rz(d, id), { id, participantId: 'p1', uid, device: '1', at: 1, reason: 'erreur', marks: [sc('s1')], penalties: [], clock: null, ...extra });
+  w.delete(sheet(d));
+  w.delete(doc(d, 'contests', cid, 'scored', 'p1_t1_s1'));
+  w.update(doc(d, 'contests', cid, 'participants', 'p1'), { markRound: round });
+  return w.commit();
+};
+await assertSucceeds(setDoc(sheet(j), sc('s1')));
+for (const [who, d, uid] of [['judge', j, 'judge'], ['reception', r, 'rec'], ['speaker', s, 'spk'], ['stranger', x, 'stranger']]) {
+  await t(`reset: ${who} denied`, assertFails(zero(d, uid, 1)));
+  await t(`reset: ${who} deletes a mark denied`, assertFails(deleteDoc(sheet(d))));
+  await t(`reset: ${who} deletes a scored flag denied`, assertFails(deleteDoc(doc(d, 'contests', cid, 'scored', 'p1_t1_s1'))));
+  await t(`reset: ${who} changes the round denied`, assertFails(updateDoc(doc(d, 'contests', cid, 'participants', 'p1'), { markRound: 1 })));
+}
+await t('reset: no reason denied', assertFails(zero(o, 'owner', 1, { reason: '' })));
+await t('reset: signed by another device denied', assertFails(zero(o, 'owner2', 1)));
+await t('reset: organizer resets', assertSucceeds(zero(o, 'owner', 1)));
+await t('reset: history cannot be rewritten', assertFails(updateDoc(rz(o), { reason: 'autre' })));
+for (const [who, d] of [['judge', j], ['reception', r], ['speaker', s]]) await t(`reset: ${who} reads history denied`, assertFails(getDoc(rz(d))));
+await t('reset: organizer reads history', assertSucceeds(getDocs(collection(o, 'contests', cid, 'resets'))));
+await t('reset: old mark waiting on a tablet denied', assertFails(setDoc(sheet(j), sc('s1'))));
+await t('reset: judge marks again', assertSucceeds(setDoc(sheet(j), { ...sc('s1'), round: 1 })));
+await t('reset: organizer resets again', assertSucceeds(zero(o, 'owner', 2, {}, 'z2')));
+await t('reset: mark of the previous round denied', assertFails(setDoc(sheet(j), { ...sc('s1'), round: 1 })));
 console.log(`\n${ok} pass, ${ko} fail`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);
