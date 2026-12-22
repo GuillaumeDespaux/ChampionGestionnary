@@ -53,11 +53,12 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
       `Total (sur ${round(maxTotal(contest))})`,
       'Notes reçues',
       'Notes attendues',
+      'Égalité départagée par',
     ],
-    ...ranked.map((r) => [r.rank, ...person(r.participant), ...r.perRole.map((x) => round(x.average)), round(r.gross), round(-r.penalties.points) || 0, reasons(r.penalties), round(r.total), r.received, r.expected]),
+    ...ranked.map((r) => [r.rank, ...person(r.participant), ...r.perRole.map((x) => round(x.average)), round(r.gross), round(-r.penalties.points) || 0, reasons(r.penalties), round(r.total), r.received, r.expected, r.tieBrokenBy ?? '']),
     ...others.map((p) => {
       const r = computeResult(contest, p, scores, penalties);
-      return [null, ...person(p), ...r.perRole.map((x) => round(x.average)), round(r.gross), round(-r.penalties.points) || 0, reasons(r.penalties), null, r.received, r.expected];
+      return [null, ...person(p), ...r.perRole.map((x) => round(x.average)), round(r.gross), round(-r.penalties.points) || 0, reasons(r.penalties), null, r.received, r.expected, ''];
     }),
   ];
 
@@ -131,7 +132,7 @@ export function resultHtml(contest: Contest, participants: Participant[], scores
   const rows = ranked
     .map(
       (r) =>
-        `<tr><td class="n"><b>${r.rank}</b></td><td class="n">${r.participant.bib}</td><td><b>${esc(r.participant.name)}</b><div class="muted">${esc(line(r.participant))}</div></td>${r.perRole
+        `<tr><td class="n"><b>${r.rank}</b></td><td class="n">${r.participant.bib}</td><td><b>${esc(r.participant.name)}</b><div class="muted">${esc(line(r.participant))}</div>${r.tieBrokenBy ? `<div class="muted">Égalité départagée par ${esc(r.tieBrokenBy)}</div>` : ''}</td>${r.perRole
           .map((x) => `<td class="n">${num(x.average)}</td>`)
           .join('')}<td class="n"><b>${num(r.total)}</b>${r.penalties.points ? `<div class="muted">dont −${num(r.penalties.points)}</div>` : ''}${r.complete ? '' : `<div class="muted">${r.received}/${r.expected} notes</div>`}</td></tr>`,
     )

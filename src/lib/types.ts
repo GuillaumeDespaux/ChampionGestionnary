@@ -123,6 +123,10 @@ export interface Contest {
   sharedRoleIds?: string[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];
+  /** Départage des égalités, dans l'ordre : « role:<id> » (type de jury) ou « crit:<id> » (critère). */
+  tieBreak?: string[];
+  /** Écart entre juges (sur 100) qui prévient l'organisateur. 0 : jamais. */
+  gapAlert?: number;
   /** Notes rouvertes par l'organisateur (clé : id de la note), modifiables même après la publication. */
   reopened?: Record<string, boolean>;
   /** Temps limite d'un passage et points retirés s'il est dépassé (une fois, ou par minute commencée). */

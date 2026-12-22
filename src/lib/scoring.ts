@@ -41,6 +41,8 @@ export interface Result {
   penalties: PenaltyResult;
   /** Total après pénalités, jamais sous zéro. */
   total: number | null;
+  /** À égalité de total avec un voisin du classement : ce qui les a départagés. */
+  tieBrokenBy?: string;
   perRole: RoleResult[];
   received: number;
   expected: number;
@@ -79,7 +81,31 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[],
   };
 }
 
-/** Classement par total décroissant ; ex-aequo = même rang. Un candidat disqualifié n'a pas de rang et n'est pas dans la liste. */
+/** Nom d'une règle de départage ; null si le type ou le critère n'existe plus. */
+export function tieLabel(contest: Contest, key: string): string | null {
+  const [kind, id] = [key.slice(0, 5), key.slice(5)];
+  if (kind === 'role:') return contest.roles.find((r) => r.id === id)?.name ?? null;
+  for (const r of contest.roles) {
+    const c = r.criteria.find((x) => x.id === id);
+    if (c) return `${c.name} (${r.name})`;
+  }
+  return null;
+}
+
+/** Points qui départagent : moyenne du type de jury, ou moyenne des juges sur un critère. Sans note : perd l'égalité. */
+function tieValue(contest: Contest, r: Omit<Result, 'rank'>, scores: Score[], key: string): number {
+  const id = key.slice(5);
+  const p = r.participant;
+  if (key.startsWith('role:')) return round6(r.perRole.find((x) => x.role.id === id)?.average ?? -1);
+  const role = contest.roles.find((x) => x.criteria.some((c) => c.id === id));
+  const c = role?.criteria.find((x) => x.id === id);
+  if (!role || !c) return 0;
+  const marks = scores.filter((s) => s.participantId === p.id && s.tableId === p.tableId && s.roleId === role.id && s.values[id] !== undefined);
+  return marks.length ? round6(marks.reduce((a, s) => a + toPoints(c, s.values[id]), 0) / marks.length) : -1;
+}
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** Classement par total décroissant ; égalité départagée par contest.tieBreak, sinon ex-aequo = même rang. Un candidat disqualifié n'a pas de rang et n'est pas dans la liste. */
 export function ranking(
   contest: Contest,
   participants: Participant[],
@@ -87,18 +113,25 @@ export function ranking(
   keep?: (p: Participant) => boolean,
   penalties: Penalty[] = [],
 ): Result[] {
+  const keys = (contest.tieBreak ?? []).filter((k) => tieLabel(contest, k));
   const rows = participants
     .filter((p) => p.status !== 'withdrawn' && (!keep || keep(p)))
     .map((p) => computeResult(contest, p, scores, penalties))
     .filter((r) => r.total !== null && !r.penalties.disqualified)
-    .sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
-  let last: number | null = null;
+    .map((r) => ({ r, ties: keys.map((k) => tieValue(contest, r, scores, k)) }));
+  /** Premier départage qui sépare deux candidats au même total ; -1 si vraiment ex-aequo. */
+  const split = (a: (typeof rows)[number], b: (typeof rows)[number]) => a.ties.findIndex((v, i) => v !== b.ties[i]);
+  rows.sort((a, b) => {
+    if (a.r.total !== b.r.total) return (b.r.total ?? 0) - (a.r.total ?? 0);
+    const i = split(a, b);
+    return i < 0 ? 0 : b.ties[i] - a.ties[i];
+  });
   let lastRank = 0;
-  return rows.map((r, i) => {
-    const rank = r.total === last ? lastRank : i + 1;
-    last = r.total;
-    lastRank = rank;
-    return { ...r, rank };
+  return rows.map((x, i) => {
+    const near = [rows[i - 1], rows[i + 1]].filter((y) => y && y.r.total === x.r.total);
+    const by = Math.max(-1, ...near.map((y) => split(x, y)));
+    if (!(i > 0 && rows[i - 1].r.total === x.r.total && split(rows[i - 1], x) < 0)) lastRank = i + 1;
+    return { ...x.r, rank: lastRank, ...(by >= 0 && { tieBrokenBy: tieLabel(contest, keys[by]) ?? undefined }) };
   });
 }
 

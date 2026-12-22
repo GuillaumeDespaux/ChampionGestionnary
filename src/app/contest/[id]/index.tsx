@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 
+import { GapAlerts } from '@/components/GapAlerts';
 import type { IconName } from '@/components/Icon';
 import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, Split, T } from '@/components/ui';
@@ -142,6 +143,8 @@ export default function ContestHub() {
                 : `${done} passage${done > 1 ? 's' : ''} terminé${done > 1 ? 's' : ''} sur ${active} · ${scores.length} note${scores.length > 1 ? 's' : ''} reçue${scores.length > 1 ? 's' : ''}`}
             </Muted>
           </Card>
+
+          <GapAlerts contest={contest} participants={participants} scores={scores} />
 
           {count('ongoing') > 0 && (
             <Card>

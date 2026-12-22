@@ -178,6 +178,7 @@ function ResultCard({ contest, r, max, penalties, log, scores, open, onToggle, o
         <View style={{ flex: 1, gap: 2 }}>
           <T style={{ fontSize: font.lg, lineHeight: 26, fontWeight: '800' }}>{softName(p.name)}</T>
           <Muted>Numéro {p.bib}</Muted>
+          {r.tieBrokenBy && <Muted>Égalité départagée par {r.tieBrokenBy}</Muted>}
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           <T style={{ fontSize: font.xl, lineHeight: 30, fontWeight: '800', color: C.success }}>{fmt(r.total)}</T>

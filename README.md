@@ -96,22 +96,39 @@ de les passer aux badges personnels.
 | Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille en arbre (catégories et sous-critères, en points ou en pourcentages), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
 | Juges | Régie | Liste, badges, placement aux tables, remplacements, historique |
 | Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
-| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, changement de table, message au speaker, suivi des juges ayant noté |
-| Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
+| Participants | Régie / accueil | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Arrivé → Démarrer → Terminer, forfait, annulation, **ordre de passage** modifiable, pénalités (organisateur), changement de table, message au speaker, suivi des juges ayant noté |
+| Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger. Chrono du candidat, son et vibration à l'arrivée du suivant, écran toujours allumé |
 | Speaker | Speaker | Deux vues : **Liste** (en piste, à suivre, derniers passages) et **En piste** (une grande fiche par candidat en piste, dans l'ordre des numéros, qu'on fait glisser ; les suivants n'y sont jamais). Message de la régie en haut. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
-| Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge, **export Excel et PDF** (classement + chaque note de chaque juge) |
+| Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge, **export Excel et PDF** (classement, pénalités et motifs + chaque note de chaque juge) |
 
 **Calcul** (d'après la grille « Résultats Bdx ») : le juge saisit une note sur 100 par critère, ou Oui / Non
 (Oui = 100, Non = 0, ex. les 5 éléments de Tenue à 6 pts), convertie en points
 (`points = % × points max / 100`, ex. 80 % de Rondeur sur 30 = 24). Total d'un juge = somme de ses critères.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
-(Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
+(Fab 250 + Pizza 450 + Cuisine 300 = 1000), moins les pénalités. À égalité, l'organisateur choisit l'ordre des types de jury ou des critères
+qui départagent (*Gestion → Égalités et écarts*) ; sinon, ex-aequo = même rang.
+
+**Temps et pénalités** (*Gestion → Temps et pénalités*) : le chrono part avec *Démarrer* et s'arrête avec *Terminer*. Il est calculé sur
+chaque tablette à partir de l'heure de départ, donc il continue sans réseau (les tablettes doivent être à l'heure automatique).
+Temps limite dépassé : points retirés du total, une fois ou par minute commencée. Autres pénalités (retard, règle non respectée…) et
+disqualification : dans *Participants* ou *Classement*, toujours avec un motif. La régie, l'accueil, les juges et le speaker voient le temps ;
+**les points retirés ne sont lisibles que par l'organisateur**. Le jury de table voit aussi le chrono du candidat suivant, pendant qu'il note le précédent.
+
+**Fin d'un passage** : *Terminer*, ou toute seule quand tous les juges attendus ont noté (réglable). Dans ce deuxième cas, l'heure de fin est
+celle de la dernière note : si le temps limite est dépassé, rien n'est retiré tant que l'organisateur n'a pas décidé.
+*Annuler la fin* et *Annuler le forfait* marchent tant que le classement n'est pas publié ; le chrono reprend depuis le vrai départ.
+
+**Notes verrouillées** : concours *Terminé* **et** classement publié, plus aucune note ne change, ni dans l'app ni sur le serveur.
+L'organisateur peut rouvrir une note dans *Classement*. Chaque correction garde l'heure, l'auteur, l'ancienne et la nouvelle valeur.
+Changer la grille quand des notes existent demande deux confirmations.
+
+**Écart entre juges** : l'organisateur, et lui seul, est prévenu quand un juge est loin des autres du même type sur un candidat (25 sur 100 par défaut).
 
 **Juges itinérants** : un type de jury peut ne pas être assis à une table (ex. Hygiène). Dans *Gestion*, on choisit le nombre de juges,
 plus petit ou plus grand que le nombre de tables, et les tables que chacun suit. *Un seul juge* : ils se partagent les candidats.
 *Tous* : chaque candidat reçoit la note de tous les juges itinérants qui suivent sa table, puis on fait la moyenne.
-Il faut la version 1.3.0 sur toutes les tablettes.
+Il faut la version 1.4.0 sur toutes les tablettes (chrono, pénalités, verrou).
 
 **Grille en arbre** : type de jury → catégories → sous-critères (jusqu'à 4 niveaux).
 Une catégorie qui a des sous-critères est un simple titre ; sans sous-critère, elle est notée elle-même (sur 100 ou Oui / Non).
@@ -167,6 +184,8 @@ contests/{contestId}/scores/{pid_table_seat} une note par juge et par participan
 contests/{contestId}/scored/{pid_table_seat} « ce siège a déjà noté », sans la note
 contests/{contestId}/members/{uid}           appareils connectés : rôle, juge, numéro de tablette, dernière activité
 contests/{contestId}/blocked/{uid}           appareils bloqués
+contests/{contestId}/penalties/{id}          pénalités et disqualifications (organisateur seulement)
+contests/{contestId}/scoreLog/{id}           historique des corrections de notes (organisateur seulement)
 contests/{contestId}/placementLog/{id}       historique des changements de juge
 ```
 

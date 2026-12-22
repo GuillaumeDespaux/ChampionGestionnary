@@ -4,6 +4,7 @@ import { Alert, ScrollView, View } from 'react-native';
 
 import { FieldsEditor } from '@/components/FieldsEditor';
 import { FieldIcons } from '@/components/FieldIcons';
+import { GapAlerts } from '@/components/GapAlerts';
 import { OrderEditor } from '@/components/OrderEditor';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
@@ -234,6 +235,8 @@ export default function Participants() {
                 onPress={() => setShowFields(true)}
               />
             ))}
+
+          {isOrg && <GapAlerts contest={contest} participants={participants} scores={scores} />}
 
           {showOrder ? (
             <OrderEditor contest={contest} participants={participants} onClose={() => setShowOrder(false)} />
