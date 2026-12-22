@@ -68,6 +68,8 @@ const FATAL_CODES = new Set(['not-found', 'permission-denied', 'invalid-argument
 /**
  * Firestore :
  *   joinCodes/{code}                         code d'accès (lisible un par un, jamais listable)
+ *   creatorCodes/{code}                      codes créateur, écrits dans la console Firebase, illisibles par l'app
+ *   creators/{uid}                           appareils qui ont donné un code créateur
  *   contests/{contestId}
  *   contests/{contestId}/members/{uid}       rôle de chaque appareil connecté (vérifié par les règles)
  *   contests/{contestId}/codes/{code}        copie des codes, visible par l'organisateur
@@ -429,9 +431,34 @@ export class FirebaseBackend implements Backend {
     ]);
   }
 
+  /** Les règles ne laissent lire cette fiche que si son code créateur est toujours valable. */
+  async isCreator() {
+    const err = await this.authReady;
+    if (err) throw new Error(`Connexion Firebase impossible : ${err}`);
+    try {
+      return (await getDocFromServer(doc(this.db, 'creators', this.uid!))).exists();
+    } catch (e) {
+      if ((e as { code?: string }).code === 'permission-denied') return false;
+      throw new Error('Il faut Internet pour créer un concours. Vérifie la connexion de la tablette.');
+    }
+  }
+
+  async becomeCreator(code: string) {
+    const err = await this.authReady;
+    if (err) throw new Error(`Connexion Firebase impossible : ${err}`);
+    try {
+      await setDoc(doc(this.db, 'creators', this.uid!), { code, at: Date.now() });
+      return true;
+    } catch (e) {
+      if ((e as { code?: string }).code === 'permission-denied') return false;
+      throw e;
+    }
+  }
+
   async createContest(data: NewContest, makeCodes: (contestId: string) => AccessCode[]) {
     const err = await this.authReady;
     if (err) throw new Error(`Connexion Firebase impossible : ${err}`);
+    if (!(await this.isCreator())) throw new Error("Le code créateur de cette tablette n'est plus valable.");
     const id = newId();
     const codes = makeCodes(id);
     const m = membershipFromCode(codes.find((c) => c.role === 'organizer')!);
