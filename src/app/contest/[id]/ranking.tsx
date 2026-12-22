@@ -1,12 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { Badge, Button, Card, Chip, Empty, Muted, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants, useScores } from '@/lib/BackendContext';
 import { contestFields, fieldValue, filledFields, iconFields, valueText } from '@/lib/fields';
 import { fmt, maxTotal, ranking, roleMax, toPoints } from '@/lib/scoring';
+import { shareResults } from '@/lib/shareResults';
 import { C, font } from '@/theme/tokens';
 
 export default function Ranking() {
@@ -19,6 +20,7 @@ export default function Ranking() {
   const [fieldId, setFieldId] = useState<string | null>(null);
   const [value, setValue] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
 
   // Champs qui peuvent servir de filtre, avec les valeurs présentes.
   const filters = useMemo(
@@ -49,6 +51,17 @@ export default function Ranking() {
   if (!contest) return <Screen><Muted>Chargement…</Muted></Screen>;
   const max = maxTotal(contest);
 
+  const share = async (kind: 'xlsx' | 'pdf') => {
+    setExporting(kind);
+    try {
+      await shareResults(kind, contest, participants, scores);
+    } catch (e) {
+      Alert.alert('Export impossible', e instanceof Error ? e.message : String(e));
+    } finally {
+      setExporting(null);
+    }
+  };
+
   return (
     <Screen>
       {filters.length > 0 && (
@@ -71,6 +84,16 @@ export default function Ranking() {
       </Muted>
       {rows.length === 0 && (
         <Empty icon="trophy" title="Aucune note pour l'instant" text="Le classement se remplit dès qu'un juge valide." />
+      )}
+      {scores.length > 0 && (
+        <Card>
+          <T style={{ fontWeight: '700' }}>Garder ou envoyer les résultats</T>
+          <Muted>Tout le classement et le détail par juge et par critère, sans tenir compte du filtre. Garde une copie avant de supprimer un concours.</Muted>
+          <Row wrap>
+            <Button title="Excel" icon="file" variant="secondary" loading={exporting === 'xlsx'} disabled={!!exporting} onPress={() => share('xlsx')} />
+            <Button title="PDF" icon="file" variant="secondary" loading={exporting === 'pdf'} disabled={!!exporting} onPress={() => share('pdf')} />
+          </Row>
+        </Card>
       )}
       {rows.map((r) => {
         const detail = scores.filter((s) => s.participantId === r.participant.id && s.tableId === r.participant.tableId);

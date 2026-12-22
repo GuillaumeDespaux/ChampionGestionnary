@@ -97,7 +97,7 @@ de les passer aux badges personnels.
 | Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger |
 | Speaker | Speaker | Deux vues : **Liste** (en piste, à suivre, derniers passages) et **En piste** (une grande fiche par candidat en piste, dans l'ordre des numéros, qu'on fait glisser ; les suivants n'y sont jamais). Message de la régie en haut. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
-| Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge |
+| Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge, **export Excel et PDF** (classement + chaque note de chaque juge) |
 
 **Calcul** (d'après la grille « Résultats Bdx ») : le juge saisit une note sur 100 par critère, ou Oui / Non
 (Oui = 100, Non = 0, ex. les 5 éléments de Tenue à 6 pts), convertie en points
@@ -207,4 +207,3 @@ Inutile pour `championgestionnary`, déjà configuré dans l'app. Pour publier u
 ## Limites du prototype
 
 - Les accès se font par code, pas par compte e-mail.
-- Pas d'export PDF/CSV des résultats.
