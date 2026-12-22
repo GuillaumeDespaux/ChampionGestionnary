@@ -4,13 +4,14 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
 import { StageSlides, useMinutesSince } from '@/components/StageSlides';
 import { NoAccess } from '@/components/ui';
 import { useContest, useDevicePref, useMyAccess, useParticipants } from '@/lib/BackendContext';
-import { filledFields } from '@/lib/fields';
+import { filledFields, iconFields } from '@/lib/fields';
 import { fmt, maxTotal } from '@/lib/scoring';
-import type { Contest, Participant } from '@/lib/types';
+import type { Contest, Participant, ParticipantField } from '@/lib/types';
 import { D, radius, space, speaker, type SpeakerSizes } from '@/theme/tokens';
 
 type Mode = 'rows' | 'slides';
@@ -110,6 +111,7 @@ function Rows({
   const max = maxTotal(contest);
   const table = (p: Participant) => contest.tables.find((t) => t.id === p.tableId)?.name ?? '';
   const line = (p: Participant) => filledFields(contest, p, 'showToSpeaker').join(' · ');
+  const icons = (p: Participant) => iconFields(contest, p, 'showToSpeaker');
   const col = wide ? { flex: 1, gap: space.xl } : { gap: space.xl };
 
   return (
@@ -124,6 +126,7 @@ function Rows({
               bib={p.bib}
               name={p.name}
               info={line(p)}
+              icons={icons(p)}
               side={[table(p), since(p.startedAt)].filter(Boolean).join(' · ')}
               onPress={() => onOpen(p)}
             />
@@ -131,7 +134,7 @@ function Rows({
         </Section>
         <Section title="À suivre" count={waiting.length} empty="Personne en attente">
           {waiting.map((p) => (
-            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} side={table(p)} />
+            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} />
           ))}
         </Section>
       </View>
@@ -153,7 +156,7 @@ function Rows({
         )}
         <Section title={`Terminés sur ${participants.length}`} count={done.length} empty="Aucun passage terminé">
           {done.slice(0, 5).map((p) => (
-            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} side={table(p)} />
+            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} />
           ))}
           {done.length > 5 && <Text style={st.more}>Les 5 derniers sont affichés.</Text>}
         </Section>
@@ -179,6 +182,7 @@ function PersonRow({
   bib,
   name,
   info,
+  icons = [],
   side,
   sideColor = D.muted,
   sizes,
@@ -188,6 +192,7 @@ function PersonRow({
   bib: string | number;
   name: string;
   info: string;
+  icons?: ParticipantField[];
   side: string;
   sideColor?: string;
   sizes: SpeakerSizes;
@@ -204,9 +209,10 @@ function PersonRow({
       <View style={[st.bibBox, { minWidth: sizes.rowNumberBox, height: sizes.rowNumberBox }, live && { backgroundColor: D.accent }]}>
         <Text style={[st.bib, { fontSize: sizes.rowNumber }, live && { color: D.onAccent }]}>{bib || '–'}</Text>
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, gap: space.xs }}>
         <Text style={[st.rowName, { fontSize: sizes.row }]}>{name}</Text>
         {!!info && <Text style={[st.rowInfo, { fontSize: sizes.rowInfo, lineHeight: sizes.rowInfo * 1.4 }]}>{info}</Text>}
+        <FieldIcons dark labels fields={icons} size={sizes.rowInfo} />
         {!!side && <Text style={[st.rowSide, { color: sideColor, fontSize: sizes.rowInfo }]}>{side}</Text>}
       </View>
       {onPress && <Icon name="right" size={24} color={D.accent} />}

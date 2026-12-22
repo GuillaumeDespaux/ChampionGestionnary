@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fieldRows } from '@/lib/fields';
+import { fieldRows, iconFields } from '@/lib/fields';
 import type { Contest, Participant } from '@/lib/types';
 import { D, radius, space, type SpeakerSizes } from '@/theme/tokens';
 
+import { FieldIcons } from './FieldIcons';
 import { Icon } from './Icon';
 
 /** « depuis 12 min », mis à jour tout seul. */
@@ -174,6 +175,7 @@ function Slide({
         <Text accessibilityRole="header" style={[st.name, { fontSize: nameSize, lineHeight: nameSize * 1.15 }]}>
           {p.name}
         </Text>
+        <FieldIcons dark labels fields={iconFields(contest, p, 'showToSpeaker')} size={sizes.icon} />
         {rows.map((r) => (
           <View key={r.id} style={st.info}>
             <Text style={[st.label, { fontSize: sizes.label }]}>{r.label}</Text>

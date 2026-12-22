@@ -48,7 +48,7 @@ export interface JuryTable {
   judges: Record<string, string>;
 }
 
-export type FieldKind = 'text' | 'number' | 'list' | 'choice' | 'bool';
+export type FieldKind = 'text' | 'number' | 'list' | 'choice' | 'bool' | 'icon';
 
 /** Information demandée pour chaque participant, nommée par l'organisateur (ex. Ville, Ingrédients). */
 export interface ParticipantField {
@@ -57,6 +57,8 @@ export interface ParticipantField {
   kind: FieldKind;
   /** Valeurs proposées, pour le type 'choice'. */
   options?: string[];
+  /** Icône affichée quand c'est oui, pour le type 'icon' (voir FIELD_ICONS). */
+  icon?: string;
   required?: boolean;
   /** Affiché sur l'écran du speaker / du juge (non par défaut). */
   showToSpeaker?: boolean;

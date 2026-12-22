@@ -6,6 +6,7 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   list: 'Liste',
   choice: 'Choix',
   bool: 'Oui / Non',
+  icon: 'Icône',
 };
 
 export const FIELD_KIND_HELP: Record<FieldKind, string> = {
@@ -14,6 +15,7 @@ export const FIELD_KIND_HELP: Record<FieldKind, string> = {
   list: 'Plusieurs valeurs libres. Ex. Ingrédients : tomate, basilic, mozzarella.',
   choice: "Une seule valeur parmi celles que tu proposes. Ex. Niveau : amateur ou pro.",
   bool: 'Une question fermée. Ex. Végétarien : Oui.',
+  icon: "Une icône en évidence si c'est oui, rien du tout sinon. Ex. Interview, avec un micro.",
 };
 
 /** Compare les noms sans tenir compte des accents, des majuscules ni des espaces autour. */
@@ -49,11 +51,11 @@ export type FieldFlags = Required<Pick<ParticipantField, 'required' | 'showToSpe
 export const NO_FLAGS: FieldFlags = { required: false, showToSpeaker: false, showToJudge: false };
 
 /** « Club » et « Catégorie » gardent un identifiant fixe, celui des participants déjà enregistrés. */
-export function makeField(name: string, kind: FieldKind, options: string[] = [], flags = NO_FLAGS): ParticipantField {
+export function makeField(name: string, kind: FieldKind, options: string[] = [], flags = NO_FLAGS, icon?: string): ParticipantField {
   const n = norm(name);
   const single = kind === 'text' || kind === 'choice';
   const id = single && n === 'categorie' ? 'category' : single && n === 'club' ? 'club' : newId();
-  return { id, name: name.trim(), kind, ...flags, ...(kind === 'choice' ? { options } : {}) };
+  return { id, name: name.trim(), kind, ...flags, ...(kind === 'choice' ? { options } : {}), ...(kind === 'icon' && icon ? { icon } : {}) };
 }
 
 export function fieldValue(p: Participant, f: ParticipantField): FieldValue {
@@ -68,10 +70,15 @@ export function valueText(v: FieldValue): string {
   return Array.isArray(v) ? v.join(', ') : v;
 }
 
-/** Champs remplis d'un participant : nom du champ et valeur. `screen` : seulement ceux visibles sur cet écran. */
+/** Champs « Icône » à oui pour ce participant. */
+export function iconFields(contest: Contest, p: Participant, screen?: 'showToSpeaker' | 'showToJudge'): ParticipantField[] {
+  return contestFields(contest).filter((f) => f.kind === 'icon' && (!screen || f[screen]) && fieldValue(p, f) === 'Oui');
+}
+
+/** Champs remplis d'un participant, sans les icônes : nom du champ et valeur. `screen` : seulement ceux visibles sur cet écran. */
 export function fieldRows(contest: Contest, p: Participant, screen?: 'showToSpeaker' | 'showToJudge'): { id: string; label: string; value: string }[] {
   return contestFields(contest).flatMap((f) => {
-    const value = screen && !f[screen] ? '' : valueText(fieldValue(p, f));
+    const value = f.kind === 'icon' || (screen && !f[screen]) ? '' : valueText(fieldValue(p, f));
     return value ? [{ id: f.id, label: f.name, value }] : [];
   });
 }
@@ -94,7 +101,7 @@ export function splitName(p: Participant): { lastName: string; firstName: string
 }
 
 export function missingRequired(fields: ParticipantField[], values: Record<string, FieldValue>): ParticipantField[] {
-  return fields.filter((f) => f.required && !valueText(values[f.id] ?? '').trim());
+  return fields.filter((f) => f.required && f.kind !== 'icon' && !valueText(values[f.id] ?? '').trim());
 }
 
 export function splitList(text: string): string[] {
@@ -115,9 +122,10 @@ export function mergeList(items: string[], text: string): string[] {
 export function parseCell(f: ParticipantField, cell: string): FieldValue {
   if (f.kind === 'list') return mergeList([], cell);
   if (f.kind === 'number') return cleanNumber(cell);
-  if (f.kind === 'bool') {
+  if (f.kind === 'bool' || f.kind === 'icon') {
     const n = norm(cell);
     if (['oui', 'o', 'x', '1', 'vrai', 'true', 'yes'].includes(n)) return 'Oui';
+    if (f.kind === 'icon') return '';
     return ['non', 'n', '0', 'faux', 'false', 'no'].includes(n) ? 'Non' : '';
   }
   if (f.kind === 'choice') return f.options?.find((o) => norm(o) === norm(cell)) ?? cell;
