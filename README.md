@@ -108,6 +108,11 @@ de les passer aux badges personnels.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000). Ex-aequo = même rang.
 
+**Juges itinérants** : un type de jury peut ne pas être assis à une table (ex. Hygiène). Dans *Gestion*, on choisit le nombre de juges,
+plus petit ou plus grand que le nombre de tables, et les tables que chacun suit. *Un seul juge* : ils se partagent les candidats.
+*Tous* : chaque candidat reçoit la note de tous les juges itinérants qui suivent sa table, puis on fait la moyenne.
+Il faut la version 1.3.0 sur toutes les tablettes.
+
 **Grille en arbre** : type de jury → catégories → sous-critères (jusqu'à 4 niveaux).
 Une catégorie qui a des sous-critères est un simple titre ; sans sous-critère, elle est notée elle-même (sur 100 ou Oui / Non).
 Deux façons de répartir, au choix dans *Gestion* :

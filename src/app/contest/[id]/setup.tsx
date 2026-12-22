@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { GridEditor } from '@/components/GridEditor';
+import { RoamingEditor } from '@/components/RoamingEditor';
 import { Button, Card, Chip, Field, H2, IconButton, Muted, NavCard, NoAccess, Row, Screen, T } from '@/components/ui';
 import { useBackend, useContest, useMyAccess } from '@/lib/BackendContext';
 import { contestFields } from '@/lib/fields';
 import { buildRoles, gridIssues, loadGrid } from '@/lib/grid';
-import { cleanPlacements } from '@/lib/judges';
+import { isRoaming, replan } from '@/lib/judges';
 import { newId, type Contest, type JuryTable } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
@@ -38,9 +39,11 @@ export default function Setup() {
     !draft.name.trim() && 'Donne un nom au concours.',
     ...issues.blocking,
     ...(preparing ? [] : issues.weights),
-    !draft.seats.length && 'Ajoute au moins un siège de juge.',
+    !draft.seats.length && !draft.roaming?.length && 'Ajoute au moins un siège de juge.',
   ].filter((x): x is string => !!x);
   const valid = !missing.length;
+  const seatedRoles = draft.roles.filter((r) => !isRoaming(draft, r.id));
+  const unused = seatedRoles.filter((r) => !draft.seats.some((s) => s.roleId === r.id));
 
   const save = async () => {
     const current = contest ?? draft;
@@ -52,10 +55,12 @@ export default function Setup() {
       totalPoints: draft.totalPoints ?? 100,
       seats: draft.seats,
       tables: draft.tables,
+      roaming: draft.roaming ?? [],
+      sharedRoleIds: draft.sharedRoleIds ?? [],
       // Un siège, une table ou un type supprimé libère les juges concernés.
       ...(current.judges && {
         judges: current.judges.map((j) => ({ ...j, roleIds: j.roleIds.filter((r) => draft.roles.some((x) => x.id === r)) })),
-        placements: cleanPlacements({ ...current, seats: draft.seats, tables: draft.tables }),
+        ...replan(current, { ...current, seats: draft.seats, tables: draft.tables, roaming: draft.roaming }),
       }),
     });
     router.back();
@@ -92,12 +97,13 @@ export default function Setup() {
         grid={draft}
         onChange={(patch) => setDraft((d) => d && { ...d, ...patch })}
         onRemoveRole={(rid) =>
-          setDraft({ ...draft, roles: draft.roles.filter((r) => r.id !== rid), seats: draft.seats.filter((s) => s.roleId !== rid) })
+          setDraft({ ...draft, roles: draft.roles.filter((r) => r.id !== rid), seats: draft.seats.filter((s) => s.roleId !== rid),
+            roaming: draft.roaming?.filter((s) => s.roleId !== rid) })
         }
       />
 
       <Card>
-        <H2>Composition d'une table ({draft.seats.length} juges)</H2>
+        <H2>Composition d'une table ({draft.seats.length} juge{draft.seats.length > 1 ? 's' : ''})</H2>
         <Muted>
           Toutes les tables ont la même composition. Choisis le type de chaque siège.{' '}
           {draft.judges
@@ -108,7 +114,7 @@ export default function Setup() {
           <View key={seat.id} style={{ gap: 8 }}>
             <Row style={{ justifyContent: 'space-between', minHeight: 48 }}>
               <T style={{ fontWeight: '700' }}>Siège {i + 1}</T>
-              {draft.seats.length > 1 && (
+              {(draft.seats.length > 1 || !!draft.roaming?.length) && (
                 <IconButton
                   icon="close"
                   label={`Retirer le siège ${i + 1}`}
@@ -117,7 +123,7 @@ export default function Setup() {
               )}
             </Row>
             <Row wrap>
-              {draft.roles.map((r) => (
+              {seatedRoles.map((r) => (
                 <Chip
                   key={r.id}
                   label={r.name}
@@ -130,13 +136,20 @@ export default function Setup() {
             </Row>
           </View>
         ))}
+        {unused.length > 0 && (
+          <T style={{ color: C.danger }}>
+            Aucun juge pour {unused.map((r) => r.name).join(', ')} : ajoute un siège{draft.judges ? ' ou des juges itinérants' : ''}.
+          </T>
+        )}
         <Button
           icon="plus" title="Ajouter un siège"
           variant="secondary"
-          disabled={!draft.roles.length}
-          onPress={() => setDraft({ ...draft, seats: [...draft.seats, { id: newId(), roleId: draft.roles[0].id }] })}
+          disabled={!seatedRoles.length}
+          onPress={() => setDraft({ ...draft, seats: [...draft.seats, { id: newId(), roleId: seatedRoles[0].id }] })}
         />
       </Card>
+
+      {draft.judges && <RoamingEditor contest={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />}
 
       <Card>
         <H2>Tables : {draft.tables.length === 1 ? 'une seule' : draft.tables.length}</H2>

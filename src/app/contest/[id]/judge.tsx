@@ -4,16 +4,17 @@ import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
-import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, Empty, H1, H2, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, T } from '@/components/ui';
 import { useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
 import { PATH_SEP } from '@/lib/grid';
-import { findJudge, judgeName, seatKey, seatOf } from '@/lib/judges';
+import { allSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
 import { pointsFor } from '@/lib/scoring';
-import { scoreId, type Criterion, type JuryTable } from '@/lib/types';
+import { scoreId, type Criterion, type Participant } from '@/lib/types';
 import { useDrafts } from '@/lib/useDrafts';
 import { C, font, radius } from '@/theme/tokens';
 
+/** tableId vide : juge itinérant, la table est celle du candidat. */
 interface MySeat {
   tableId: string;
   seatId: string;
@@ -51,37 +52,42 @@ export default function Judge() {
     seat ? `championnat.drafts.${id}.${seat.tableId}.${seat.seatId}.${judgeId ?? 'siege'}` : null,
   );
   const [sending, setSending] = useState(false);
+  const [filter, setFilter] = useState<'todo' | 'all'>('todo');
   const [sentFor, setSentFor] = useState<string | null>(null);
 
-  const table = contest?.tables.find((t) => t.id === seat?.tableId);
-  const seatDef = contest?.seats.find((s) => s.id === seat?.seatId);
-  const role = contest?.roles.find((r) => r.id === seatDef?.roleId);
+  const info = contest && seat ? allSeats(contest).find((s) => s.tableId === seat.tableId && s.seatId === seat.seatId) : undefined;
+  const role = contest?.roles.find((r) => r.id === info?.roleId);
+  const roaming = !!info?.roaming;
 
   // Le juge ne voit que des notes sur 100 : la conversion en points (pointsFor) reste interne.
+  const sid = (p: Participant) => (seat ? scoreId(p.id, p.tableId ?? '', seat.seatId) : '');
+  const scoreOf = (p: Participant) => scores.find((s) => s.id === sid(p));
+  // Noté par le juge que je remplace : sa note reste, je ne peux pas la refaire.
+  const byOther = (p: Participant) => !!judgeId && !scoreOf(p) && marks.some((m) => m.id === sid(p) && m.judgeId !== judgeId);
+  const mine = participants.filter((p) => !!p.tableId && !!info?.tableIds.includes(p.tableId) && (p.status === 'ongoing' || p.status === 'done'));
   // À noter : en piste sur ma table, puis terminés que je n'ai pas encore notés.
-  const queue = useMemo(() => {
-    if (!seat) return [];
-    const mine = participants.filter((p) => p.tableId === seat.tableId);
-    const sid = (pid: string) => scoreId(pid, seat.tableId, seat.seatId);
-    const other = (pid: string) => !!judgeId && marks.some((m) => m.id === sid(pid) && m.judgeId !== judgeId);
-    const done = (pid: string) => other(pid) || scores.some((s) => s.id === sid(pid));
-    return [...mine.filter((p) => p.status === 'ongoing' && !other(p.id)), ...mine.filter((p) => p.status === 'done' && !done(p.id))];
-  }, [participants, scores, seat, marks, judgeId]);
+  const queue = roaming
+    ? []
+    : [...mine.filter((p) => p.status === 'ongoing' && !byOther(p)), ...mine.filter((p) => p.status === 'done' && !byOther(p) && !scoreOf(p))];
+  // Juge itinérant : il choisit dans la liste de toutes ses tables, par numéro.
+  const roster = roaming ? [...mine].sort((a, b) => a.bib - b.bib) : [];
+  const todo = (p: Participant) =>
+    !!contest && !!info && !scoreOf(p) && !byOther(p) && (!!drafts[p.id] || !seatDone(contest, marks, info, p));
 
-  const scoreOf = (pid: string) => (seat ? scores.find((s) => s.id === scoreId(pid, seat.tableId, seat.seatId)) : undefined);
   // Le démarrage du candidat suivant ne change jamais l'écran d'un juge qui n'a pas validé sa note.
   const held = queue.find((p) => p.id === selected?.id);
-  const current =
-    (held && (selected?.manual || drafts[held.id] || !scoreOf(held.id)) ? held : undefined) ??
-    queue.find((p) => drafts[p.id]) ??
-    queue.find((p) => !scoreOf(p.id)) ??
-    queue[0] ??
-    null;
+  const current = roaming
+    ? (roster.find((p) => p.id === selected?.id && !byOther(p)) ?? null)
+    : ((held && (selected?.manual || drafts[held.id] || !scoreOf(held)) ? held : undefined) ??
+      queue.find((p) => drafts[p.id]) ??
+      queue.find((p) => !scoreOf(p)) ??
+      queue[0] ??
+      null);
   if (ready && current && current.id !== selected?.id) setSelected({ id: current.id, manual: false });
-  const myScore = current ? scoreOf(current.id) : undefined;
+  const myScore = current ? scoreOf(current) : undefined;
   const draft = current ? drafts[current.id] : undefined;
   const values = draft ?? myScore?.values ?? {};
-  const waiting = queue.find((p) => p.status === 'ongoing' && p.id !== current?.id && !scoreOf(p.id));
+  const waiting = queue.find((p) => p.status === 'ongoing' && p.id !== current?.id && !scoreOf(p));
 
   if (!isOrg && access?.role !== 'judge') return <NoAccess />;
   if (!contest || (seat && !ready)) return <Screen><Muted>Chargement…</Muted></Screen>;
@@ -98,33 +104,36 @@ export default function Judge() {
         />
       </Screen>
     );
-  if (!isOrg && (!table || !seatDef || !role))
+  if (!isOrg && (!info || !role))
     return <Screen><Muted>Ce siège n'existe plus. Demande un nouveau code à l'organisateur.</Muted></Screen>;
 
-  const nameAt = (t: JuryTable, sid: string) => {
-    const j = findJudge(contest, contest.placements?.[seatKey(t.id, sid)]);
-    return j ? judgeName(j) : (t.judges[sid] ?? '');
-  };
+  const nameOf = (x: SeatInfo) =>
+    x.judge ? judgeName(x.judge) : (contest.tables.find((t) => t.id === x.tableId)?.judges[x.seatId] ?? '');
 
-  if (!seat || !table || !seatDef || !role) {
+  if (!seat || !info || !role) {
     return (
       <Screen>
         <H1>Choisis un siège</H1>
         <Muted>Pour noter à la place d'un juge. Le choix est mémorisé sur cet appareil.</Muted>
-        {contest.tables.map((t) => (
-          <View key={t.id} style={{ gap: 12 }}>
-            <H2>{t.name}</H2>
-            {contest.seats.map((s, i) => (
-              <NavCard
-                key={s.id}
-                icon="star"
-                title={nameAt(t, s.id) || `Siège ${i + 1}`}
-                sub={contest.roles.find((r) => r.id === s.roleId)?.name}
-                onPress={() => setSeat({ tableId: t.id, seatId: s.id })}
-              />
-            ))}
-          </View>
-        ))}
+        {[...contest.tables.map((t) => ({ id: t.id, name: t.name })), { id: '', name: 'Juges itinérants' }].map((t) => {
+          const seats = allSeats(contest).filter((x) => x.tableId === t.id);
+          return (
+            seats.length > 0 && (
+              <View key={t.id} style={{ gap: 12 }}>
+                <H2>{t.name}</H2>
+                {seats.map((x, i) => (
+                  <NavCard
+                    key={x.key}
+                    icon="star"
+                    title={nameOf(x) || (x.roaming ? x.label : `Siège ${i + 1}`)}
+                    sub={contest.roles.find((r) => r.id === x.roleId)?.name}
+                    onPress={() => setSeat({ tableId: x.tableId, seatId: x.seatId })}
+                  />
+                ))}
+              </View>
+            )
+          );
+        })}
       </Screen>
     );
   }
@@ -151,18 +160,18 @@ export default function Judge() {
   };
 
   const submit = async () => {
-    if (!current) return;
+    if (!current?.tableId) return;
     setSending(true);
     try {
       await backend.submitScore(id, {
-        id: scoreId(current.id, seat.tableId, seat.seatId),
+        id: sid(current),
         participantId: current.id,
-        tableId: seat.tableId,
+        tableId: current.tableId,
         seatId: seat.seatId,
         roleId: role.id,
         // L'organisateur qui corrige une note la laisse au nom de son auteur.
-        judgeId: myScore?.judgeId ?? judgeId ?? contest.placements?.[seatKey(seat.tableId, seat.seatId)] ?? null,
-        judgeName: myScore?.judgeName || nameAt(table, seat.seatId),
+        judgeId: myScore?.judgeId ?? judgeId ?? info.judge?.id ?? null,
+        judgeName: myScore?.judgeName || nameOf(info),
         values,
         points: total,
         submittedAt: Date.now(),
@@ -176,6 +185,8 @@ export default function Judge() {
   };
 
   const wide = width > 800;
+  const place = tablesText(contest, info.tableIds);
+  const tableOf = (p: Participant) => contest.tables.find((t) => t.id === p.tableId)?.name ?? '';
 
   return (
     <Screen
@@ -183,7 +194,7 @@ export default function Judge() {
         <>
           <Row style={{ justifyContent: 'space-between' }}>
             <Muted style={{ flexShrink: 1 }}>
-              {[table.name, role.name, nameAt(table, seat.seatId)].filter(Boolean).join(' · ')}
+              {[place, role.name, nameOf(info)].filter(Boolean).join(' · ')}
             </Muted>
             {isOrg && <Button title="Changer" icon="swap" variant="ghost" onPress={() => setSeat(null)} />}
           </Row>
@@ -194,6 +205,7 @@ export default function Judge() {
                   <H1>
                     {current.bib}. {current.name}
                   </H1>
+                  {roaming && <Muted style={{ fontWeight: '700' }}>{tableOf(current)}</Muted>}
                   {currentInfo.length > 0 && <Muted>{currentInfo.join(' · ')}</Muted>}
                   <FieldIcons fields={iconFields(contest, current, 'showToJudge')} size={18} labels />
                 </View>
@@ -229,6 +241,7 @@ export default function Judge() {
           </>
         )
       }>
+      {roaming && current && <Button title="Retour à la liste" icon="left" variant="secondary" onPress={() => setSelected(null)} />}
       {queue.length > 1 && (
         <Row wrap>
           {queue.map((p) => (
@@ -242,11 +255,56 @@ export default function Judge() {
         </Muted>
       )}
 
-      {!current ? (
+      {!current && roster.length > 0 ? (
+        <>
+          <Segmented
+            options={[
+              { key: 'todo', label: `À noter (${roster.filter(todo).length})` },
+              { key: 'all', label: `Tous (${roster.length})` },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
+          {!!sentFor && <Muted>Note envoyée pour {sentFor}</Muted>}
+          {filter === 'todo' && !roster.some(todo) && (
+            <Empty icon="check" title="Tout est noté" text={`La liste se remplit toute seule dès qu'un passage démarre : ${place}.`} />
+          )}
+          {roster
+            .filter((p) => filter === 'all' || todo(p))
+            .map((p) => {
+              const state = drafts[p.id]
+                ? 'Commencé, pas envoyé'
+                : scoreOf(p)
+                  ? 'Noté par toi'
+                  : todo(p)
+                    ? 'À noter'
+                    : 'Noté par un autre juge';
+              const title = `${p.bib}. ${p.name}`;
+              const sub = [tableOf(p), p.status === 'ongoing' ? 'En piste' : 'Terminé', state].join(' · ');
+              return byOther(p) ? (
+                <Card key={p.id}>
+                  <T style={{ fontWeight: '700' }}>{title}</T>
+                  <Muted>{sub}</Muted>
+                </Card>
+              ) : (
+                <NavCard
+                  key={p.id}
+                  icon={scoreOf(p) ? 'check' : 'star'}
+                  title={title}
+                  sub={sub}
+                  onPress={() => {
+                    setSentFor(null);
+                    setSelected({ id: p.id, manual: true });
+                  }}
+                />
+              );
+            })}
+        </>
+      ) : !current ? (
         <Empty
           icon="star"
           title="En attente du prochain candidat"
-          text={`L'écran se met à jour tout seul dès qu'un passage démarre sur ${table.name}.`}
+          text={`L'écran se met à jour tout seul dès qu'un passage démarre : ${place}.`}
         />
       ) : (
         <>

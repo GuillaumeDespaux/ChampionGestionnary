@@ -1,5 +1,5 @@
 import { contestFields, fieldText, iconFields, splitName } from './fields';
-import { maxTotal, ranking, roleMax, scorePoints, strayMarks, toPoints, type Result } from './scoring';
+import { computeResult, maxTotal, ranking, roleMax, scorePoints, strayMarks, toPoints, type Result } from './scoring';
 import { STATUS_LABELS, type Contest, type Criterion, type Participant, type Score } from './types';
 
 export type Cell = string | number | null;
@@ -46,7 +46,7 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
       'Notes attendues',
     ],
     ...ranked.map((r) => [r.rank, ...person(r.participant), ...r.perRole.map((x) => round(x.average)), round(r.total), r.received, r.expected]),
-    ...others.map((p) => [null, ...person(p), ...contest.roles.map(() => null), null, 0, contest.seats.length]),
+    ...others.map((p) => [null, ...person(p), ...contest.roles.map(() => null), null, 0, computeResult(contest, p, []).expected]),
   ];
 
   const detail: Cell[][] = [
