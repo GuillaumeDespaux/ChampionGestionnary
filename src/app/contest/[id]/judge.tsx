@@ -8,6 +8,7 @@ import { PrepPanel } from '@/components/PrepPanel';
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
 import { JudgePenalties } from '@/components/JudgePenalties';
+import { RecentMarks } from '@/components/RecentMarks';
 import { StepPanel } from '@/components/StepPanel';
 import { TablePanel } from '@/components/TablePanel';
 import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
@@ -19,6 +20,7 @@ import { chronoNow } from '@/lib/clock';
 import { canScore, isReopened, scoreChange } from '@/lib/lock';
 import { endPatch, isExpected, stageLabel, stageOf } from '@/lib/passage';
 import { allPlaces, canMark, clockIndex, follows, hasTasting, markTable, stepsOf } from '@/lib/phases';
+import { recentLine, recentScores } from '@/lib/recent';
 import { pointsFor } from '@/lib/scoring';
 import { givesTables, tableSeats } from '@/lib/tables';
 import { softName } from '@/lib/softName';
@@ -193,6 +195,8 @@ export default function Judge() {
     if (block) block.items.push(c);
     else blocks.push({ key: c.id, title, items: [c] });
   }
+  // Ses propres notes, pour garder le même niveau d'exigence d'un candidat à l'autre.
+  const recent = recentScores(contest, scores, role.id, current?.id);
   const total = pointsFor(role, values);
   const filled = role.criteria.filter((c) => values[c.id] !== undefined).length;
   const missing = role.criteria.length - filled;
@@ -429,6 +433,7 @@ export default function Judge() {
                       ) : (
                         <H2>{c.name}</H2>
                       )}
+                      {recentLine(c, recent) && <Muted>{recentLine(c, recent)}</Muted>}
                       {c.kind === 'bool' ? (
                         <Row>
                           <YesNo label="Oui" name={c.name} active={values[c.id] === 100} color={C.success} onPress={() => setPct(c, 100)} />
@@ -496,6 +501,7 @@ export default function Judge() {
           ))}
         </>
       )}
+      <RecentMarks role={role} recent={recent} participants={participants} />
       {/* Avant le chrono : faire entrer, noter, puis donner les tables. */}
       {tableSeat && phase === 'prep' && !current && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
     </Screen>

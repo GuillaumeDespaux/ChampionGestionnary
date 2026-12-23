@@ -16,6 +16,7 @@ import { DEFAULT_GAP } from '@/lib/gaps';
 import { isLocked } from '@/lib/lock';
 import { DEFAULT_PENALTIES, penaltyRights } from '@/lib/passage';
 import { allSteps, flowOf, hasApart, momentOf, settle, tastingTables } from '@/lib/phases';
+import { DEFAULT_RECENT } from '@/lib/recent';
 import { tieLabel } from '@/lib/scoring';
 import { givesTables, picksTaste, tableSeats } from '@/lib/tables';
 import { newId, type Contest, type JuryTable } from '@/lib/types';
@@ -130,6 +131,7 @@ export default function Setup() {
       penaltyRights: penaltyRights(draft),
       tieBreak: (draft.tieBreak ?? []).filter((k) => tieLabel(draft, k)),
       gapAlert: draft.gapAlert ?? DEFAULT_GAP,
+      recentMarks: draft.recentMarks ?? DEFAULT_RECENT,
       // Un siège, une table ou un type supprimé libère les juges concernés.
       ...(current.judges && {
         judges: current.judges.map((j) => ({ ...j, roleIds: j.roleIds.filter((r) => draft.roles.some((x) => x.id === r)) })),

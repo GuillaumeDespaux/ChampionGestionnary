@@ -151,6 +151,8 @@ export interface Contest {
   tieBreak?: string[];
   /** Écart entre juges (sur 100) qui prévient l'organisateur. 0 : jamais. */
   gapAlert?: number;
+  /** Nombre de ses dernières notes qu'un juge revoit en notant (5 par défaut). 0 : aucune. */
+  recentMarks?: number;
   /** Notes rouvertes par l'organisateur (clé : id de la note), modifiables même après la publication. */
   reopened?: Record<string, boolean>;
   /** Temps limite d'un passage et points retirés s'il est dépassé (une fois, ou par minute commencée). */
