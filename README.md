@@ -107,7 +107,10 @@ de les passer aux badges personnels.
 (`points = % × points max / 100`, ex. 80 % de Rondeur sur 30 = 24). Total d'un juge = somme de ses critères.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000), moins les pénalités. À égalité, l'organisateur choisit l'ordre des types de jury ou des critères
-qui départagent (*Gestion → Notation → Égalités et écarts*) ; sinon, ex-aequo = même rang.
+qui départagent (*Gestion → Notation → Égalités, écarts et repères*) ; sinon, ex-aequo = même rang.
+
+**Repères du juge** : en notant, chaque juge revoit ses propres dernières notes (5 par défaut, nombre réglable au même endroit, 0 = aucune) : leur moyenne
+sous chaque critère, et le détail par candidat dans *Mes dernières notes*. Tout est sur 100 ou Oui / Non, jamais en points, et il ne voit jamais les notes des autres.
 
 **Gestion** est rangée en quatre onglets : *Concours* (nom, champs des participants), *Notation* (grille, égalités, écarts), *Parcours* (étapes, chrono,
 pénalités) et *Tables* (composition, tables, juges itinérants). On passe de l'un à l'autre sans rien perdre, et *Enregistrer* enregistre les quatre à la fois.

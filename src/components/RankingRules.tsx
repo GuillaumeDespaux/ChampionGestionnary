@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { DEFAULT_GAP } from '@/lib/gaps';
+import { DEFAULT_RECENT } from '@/lib/recent';
 import { tieLabel } from '@/lib/scoring';
 import type { Contest } from '@/lib/types';
 import { C } from '@/theme/tokens';
@@ -8,7 +9,7 @@ import { C } from '@/theme/tokens';
 import { NumberField } from './GridEditor';
 import { Button, Card, Chip, H2, IconButton, Label, Muted, Row, T } from './ui';
 
-type Patch = Partial<Pick<Contest, 'tieBreak' | 'gapAlert'>>;
+type Patch = Partial<Pick<Contest, 'tieBreak' | 'gapAlert' | 'recentMarks'>>;
 
 /** Départage des égalités et alerte d'écart entre juges. */
 export function RankingRules({ contest, onChange }: { contest: Contest; onChange: (patch: Patch) => void }) {
@@ -21,7 +22,7 @@ export function RankingRules({ contest, onChange }: { contest: Contest; onChange
   const add = (k: string) => <Chip key={k} active={false} label={`+ ${tieLabel(contest, k)}`} onPress={() => set([...keys, k])} />;
   return (
     <Card>
-      <H2>Égalités et écarts</H2>
+      <H2>Égalités, écarts et repères</H2>
       <Label>En cas d'égalité, départager dans cet ordre</Label>
       {keys.length === 0 && <Muted>Rien pour l'instant : deux candidats au même total ont le même rang.</Muted>}
       {keys.map((k, i) => (
@@ -43,6 +44,8 @@ export function RankingRules({ contest, onChange }: { contest: Contest; onChange
       )}
       <NumberField label="Me prévenir si un juge est loin des autres, écart sur 100 (0 = jamais)" value={contest.gapAlert ?? DEFAULT_GAP} onChange={(gapAlert) => onChange({ gapAlert })} />
       <Muted>L'alerte n'apparaît que chez l'organisateur, quand au moins deux juges du même type ont noté le candidat.</Muted>
+      <NumberField label="Dernières notes qu'un juge revoit en notant (0 = aucune)" value={contest.recentMarks ?? DEFAULT_RECENT} onChange={(recentMarks) => onChange({ recentMarks: Math.floor(recentMarks) })} />
+      <Muted>Le juge voit seulement ses propres notes et leur moyenne par critère, sur 100. Jamais celles des autres juges, ni les points.</Muted>
     </Card>
   );
 }
