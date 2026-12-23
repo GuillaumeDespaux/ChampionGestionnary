@@ -227,7 +227,7 @@ export default function Judge() {
       setSentFor(current.name);
       // Il note puis arrête le chrono : sans l'arrêt, la dégustation ne s'ouvre pas.
       if (clockSeat && !myScore && current.status === 'ongoing' && hasTasting(contest))
-        Alert.alert('Note envoyée', `Le chrono de ${current.name} tourne encore. L'arrêter ? La dégustation commence à l'arrêt.`, [
+        Alert.alert('Note enregistrée', `Le chrono tourne encore pour ${current.name}. L'arrêter ? La dégustation commence à l'arrêt.`, [
           { text: 'Pas encore', style: 'cancel' },
           { text: 'Arrêter le chrono', onPress: () => backend.updateParticipant(id, current.id, { ...endPatch(chronoNow()), clockSeat: clockSeat.seatId }) },
         ]);
@@ -301,7 +301,7 @@ export default function Judge() {
               {locked
                 ? 'Classement publié : les notes sont verrouillées'
                 : sentFor
-                ? `Note envoyée pour ${sentFor}`
+                ? `Note enregistrée pour ${sentFor}`
                 : allFilled
                   ? 'Tous les critères sont notés'
                   : `${filled} / ${role.criteria.length} critères notés, encore ${missing}`}
@@ -347,7 +347,7 @@ export default function Judge() {
             value={filter}
             onChange={setFilter}
           />
-          {!!sentFor && <Muted>Note envoyée pour {sentFor}</Muted>}
+          {!!sentFor && <Muted>Note enregistrée pour {sentFor}</Muted>}
           {filter === 'todo' && !roster.some(todo) && (
             <Empty icon="check" title="Tout est noté" text={WAITING[phase].list} />
           )}

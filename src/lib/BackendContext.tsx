@@ -108,7 +108,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       scoreRejected: (score) =>
         Alert.alert(
           'Note refusée',
-          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le classement est déjà publié, le siège a déjà noté ce candidat, ses notes ont été remises à zéro, ou l'accès a changé. Si ce candidat est encore à noter sur ton écran, note-le à nouveau. Sinon, préviens l'organisateur.`,
+          `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le classement est déjà publié, le siège a déjà noté ce candidat, ses notes ont été remises à zéro, il a été supprimé, ou l'accès a changé. Si ce candidat est encore à noter sur ton écran, note-le à nouveau. Sinon, préviens l'organisateur.`,
         ),
     });
     if (backend instanceof FirebaseBackend) {
