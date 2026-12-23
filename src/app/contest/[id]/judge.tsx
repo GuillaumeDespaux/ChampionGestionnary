@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, TextInput, View } from 'react-native';
 
+import { CallButton } from '@/components/CallButton';
 import { ClockPanel, runsClocks, StopClock } from '@/components/ClockPanel';
 import { RunningClock } from '@/components/StageClock';
 import { PrepPanel } from '@/components/PrepPanel';
@@ -145,7 +146,10 @@ export default function Judge() {
   if (judgeId && !placed)
     return (
       <Screen>
-        <H1>{access?.label ?? 'Juge'}</H1>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <H1>{access?.label ?? 'Juge'}</H1>
+          <CallButton contestId={id} />
+        </Row>
         <Empty
           icon="star"
           title="En attente d'une table"
@@ -263,6 +267,7 @@ export default function Judge() {
               {[place, role.name, nameOf(info)].filter(Boolean).join(' · ')}
             </Muted>
             <Row>
+              <CallButton contestId={id} />
               <IconButton
                 icon={sound ? 'bell' : 'bellOff'}
                 label={sound ? 'Couper le son à l\'arrivée d\'un candidat' : 'Remettre le son à l\'arrivée d\'un candidat'}

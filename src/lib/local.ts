@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Backend, Connection, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants } from './backend';
-import type { AccessCode, Contest, MarksReset, Membership, NewContest, NewParticipant, Participant, Penalty, PlacementChange, Score, ScoreChange, ScoredMark } from './types';
+import type { AccessCode, Contest, MarksReset, Membership, NewContest, NewParticipant, OrgCall, Participant, Penalty, PlacementChange, Score, ScoreChange, ScoredMark } from './types';
 import { newId } from './types';
 
 const KEY = 'championnat.localdb.v2';
@@ -16,6 +16,9 @@ interface Db {
   scoreLog?: Record<string, ScoreChange[]>;
   resets?: Record<string, MarksReset[]>;
   penalties?: Record<string, Record<string, Penalty>>;
+  /** Un seul appareil en démo : un seul appel par concours. */
+  calls?: Record<string, OrgCall>;
+  callLog?: Record<string, OrgCall[]>;
 }
 
 /** Stockage local à l'appareil (AsyncStorage). Utile pour tester sans Firebase. Aucun contrôle d'accès serveur. */
@@ -139,6 +142,8 @@ export class LocalBackend implements Backend {
       delete db.penalties?.[id];
       delete db.scoreLog?.[id];
       delete db.resets?.[id];
+      delete db.calls?.[id];
+      delete db.callLog?.[id];
       Object.values(db.codes)
         .filter((c) => c.contestId === id)
         .forEach((c) => delete db.codes[c.code]);
@@ -267,6 +272,37 @@ export class LocalBackend implements Backend {
 
   watchScoreLog(contestId: string, cb: (c: ScoreChange[]) => void) {
     return this.watch(() => cb(this.db.scoreLog?.[contestId] ?? []));
+  }
+
+  watchMyCall(contestId: string, cb: (call: OrgCall | null, pending: boolean) => void) {
+    return this.watch(() => cb(this.db.calls?.[contestId] ?? null, false));
+  }
+
+  async sendCall(contestId: string, call: Omit<OrgCall, 'uid'>) {
+    await this.commit((db) => (db.calls = { ...db.calls, [contestId]: { ...call, uid: 'local' } }));
+  }
+
+  async cancelCall(contestId: string) {
+    await this.commit((db) => delete db.calls?.[contestId]);
+  }
+
+  watchCalls(contestId: string, cb: (c: OrgCall[]) => void) {
+    return this.watch(() => cb([this.db.calls?.[contestId]].filter((c) => !!c && !c.closedAt) as OrgCall[]));
+  }
+
+  watchCallLog(contestId: string, cb: (c: OrgCall[]) => void) {
+    return this.watch(() => cb(this.db.callLog?.[contestId] ?? []));
+  }
+
+  async takeCall(contestId: string, call: OrgCall, at: number, by: string) {
+    await this.commit((db) => (db.calls = { ...db.calls, [contestId]: { ...call, takenAt: at, takenBy: by } }));
+  }
+
+  async closeCall(contestId: string, call: OrgCall, at: number) {
+    await this.commit((db) => {
+      delete db.calls?.[contestId];
+      db.callLog = { ...db.callLog, [contestId]: [...(db.callLog?.[contestId] ?? []), { ...call, closedAt: at }] };
+    });
   }
 
   watchConnection(cb: (s: Connection) => void) {

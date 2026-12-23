@@ -569,6 +569,42 @@ await t('timers: reception cancels the arrival after a timer denied', assertFail
 await setDoc(doc(o, 'contests', cid, 'participants', 'p7'), { ...fresh, timerBy: '' });
 await t('timers: reception cancels it once cleared', assertSucceeds(updateDoc(doc(r, 'contests', cid, 'participants', 'p7'), { status: 'registered', arrivedAt: null, arrivalUndos: [{ at: 1, device: '1' }] })));
 
+// Appels à l'organisation
+const call = (uid, role, extra = {}) => ({ uid, at: 100, role, who: 'X', place: '', device: '3', message: '', takenAt: null, takenBy: '', closedAt: null, ...extra });
+const cd = (d, uid) => doc(d, 'contests', cid, 'calls', uid);
+const pub = db('pub');
+await setDoc(doc(pub, 'contests', cid, 'members', 'pub'), mem(codes[3]));
+await t('calls: reception, no message', assertSucceeds(setDoc(cd(r, 'rec'), call('rec', 'reception'))));
+await t('calls: judge, with a message', assertSucceeds(setDoc(cd(j, 'judge'), call('judge', 'judge', { message: 'Fiche' }))));
+await t('calls: speaker', assertSucceeds(setDoc(cd(s, 'spk'), call('spk', 'speaker'))));
+await t('calls: public screen denied', assertFails(setDoc(cd(pub, 'pub'), call('pub', 'public'))));
+await t('calls: stranger denied', assertFails(setDoc(cd(x, 'stranger'), call('stranger', 'judge'))));
+await t('calls: as someone else denied', assertFails(setDoc(cd(pub, 'rec2'), call('rec2', 'reception'))));
+await t('calls: a second open call denied', assertFails(setDoc(cd(r, 'rec'), call('rec', 'reception', { at: 101 }))));
+await t('calls: reads own', assertSucceeds(getDoc(cd(r, 'rec'))));
+await t('calls: reads another denied', assertFails(getDoc(cd(r, 'judge'))));
+await t('calls: lists all denied', assertFails(getDocs(collection(r, 'contests', cid, 'calls'))));
+await t('calls: takes own call denied', assertFails(updateDoc(cd(r, 'rec'), { takenAt: 5, takenBy: 'x' })));
+await t('calls: closes own call denied', assertFails(updateDoc(cd(r, 'rec'), { closedAt: 5 })));
+await t('calls: cancels another denied', assertFails(deleteDoc(cd(r, 'judge'))));
+await t('calls: cancels own', assertSucceeds(deleteDoc(cd(r, 'rec'))));
+await t('calls: already taken at creation denied', assertFails(setDoc(cd(r, 'rec'), call('rec', 'reception', { takenAt: 5 }))));
+await t('calls: false role denied', assertFails(setDoc(cd(r, 'rec'), call('rec', 'judge'))));
+await t('calls: message too long denied', assertFails(setDoc(cd(r, 'rec'), call('rec', 'reception', { message: 'a'.repeat(201) }))));
+await t('calls: extra field denied', assertFails(setDoc(cd(r, 'rec'), call('rec', 'reception', { x: 1 }))));
+await t('calls: organizer lists open ones', assertSucceeds(getDocs(query(collection(o, 'contests', cid, 'calls'), where('closedAt', '==', null)))));
+await t('calls: organizer takes it', assertSucceeds(updateDoc(cd(o, 'judge'), { at: 100, takenAt: 5, takenBy: '1' })));
+await t('calls: late answer to an older call denied', assertFails(updateDoc(cd(o, 'judge'), { at: 99, closedAt: 6 })));
+await t('calls: organizer rewrites the message denied', assertFails(updateDoc(cd(o, 'judge'), { message: 'Z' })));
+const closing = writeBatch(o);
+closing.update(cd(o, 'judge'), { at: 100, closedAt: 6 });
+closing.set(doc(o, 'contests', cid, 'callLog', 'judge_100'), call('judge', 'judge', { closedAt: 6 }));
+await t('calls: organizer closes it, with history', assertSucceeds(closing.commit()));
+await t('calls: history closed to the caller', assertFails(getDoc(doc(j, 'contests', cid, 'callLog', 'judge_100'))));
+await t('calls: history not written by the caller', assertFails(setDoc(doc(j, 'contests', cid, 'callLog', 'judge_1'), call('judge', 'judge'))));
+await t('calls: history read by the organizer', assertSucceeds(getDocs(collection(o, 'contests', cid, 'callLog'))));
+await t('calls: calls again once closed', assertSucceeds(setDoc(cd(j, 'judge'), call('judge', 'judge', { at: 200 }))));
+
 console.log(`\n${ok} pass, ${ko} fail`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

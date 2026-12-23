@@ -7,6 +7,7 @@ import type {
   NewContest,
   NewParticipant,
   Participant,
+  OrgCall,
   Penalty,
   PlacementChange,
   Score,
@@ -30,6 +31,8 @@ export interface BackendEvents {
   accessLost: (contestId: string) => void;
   /** Le serveur a refusé une note : elle n'est pas enregistrée. */
   scoreRejected: (score: Score) => void;
+  /** Le serveur a refusé un appel à l'organisation. */
+  callRejected(): void;
 }
 
 /**
@@ -108,6 +111,17 @@ export interface Backend {
   resetMarks(contestId: string, reset: MarksReset, scoredIds: string[], patch: Partial<Participant>): Promise<void>;
   /** Organisateur seulement. */
   watchResets(contestId: string, cb: (resets: MarksReset[]) => void): Unsubscribe;
+
+  /** Mon appel à l'organisation (null : aucun). `pending` : pas encore confirmé par le serveur. */
+  watchMyCall(contestId: string, cb: (call: OrgCall | null, pending: boolean) => void): Unsubscribe;
+  sendCall(contestId: string, call: Omit<OrgCall, 'uid'>): Promise<void>;
+  cancelCall(contestId: string): Promise<void>;
+  /** Appels ouverts, puis historique : organisateur seulement. */
+  watchCalls(contestId: string, cb: (calls: OrgCall[]) => void): Unsubscribe;
+  watchCallLog(contestId: string, cb: (calls: OrgCall[]) => void): Unsubscribe;
+  takeCall(contestId: string, call: OrgCall, at: number, by: string): Promise<void>;
+  /** Termine l'appel et le garde dans l'historique. */
+  closeCall(contestId: string, call: OrgCall, at: number): Promise<void>;
 
   /** Nombre d'écritures gardées sur l'appareil et pas encore confirmées par le serveur. */
   watchPending(cb: (count: number) => void): Unsubscribe;

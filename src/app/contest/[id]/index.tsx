@@ -5,7 +5,7 @@ import { GapAlerts } from '@/components/GapAlerts';
 import type { IconName } from '@/components/Icon';
 import { RunningClock, StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, Split, T } from '@/components/ui';
-import { useAutoEnd, useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
+import { useAutoEnd, useBackend, useBackendCtx, useCalls, useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
 import { allSeats, clockSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
 import { isLocked } from '@/lib/lock';
@@ -26,6 +26,7 @@ export default function ContestHub() {
   const participants = useParticipants(id);
   const scores = useScores(id, undefined, isOrg);
   const penalties = usePenalties(id, isOrg);
+  const calls = useCalls(id, isOrg)?.length ?? 0;
   useAutoEnd(contest, participants, scores as ScoredMark[], isOrg);
   const { removeMembership } = useBackendCtx();
 
@@ -61,6 +62,7 @@ export default function ContestHub() {
         { icon: 'star', title: 'Noter', sub: 'À la place d\'un juge', href: 'judge' },
         { icon: 'mic', title: 'Speaker', sub: 'Infos en direct', href: 'speaker' },
         { icon: 'monitor', title: 'Affichage public', sub: 'Ordre et horaires', href: 'public' },
+        { icon: 'hand', title: 'Appels', sub: calls ? `${calls} à traiter` : "Aucun appel de l'équipe", href: 'calls', tone: calls ? 'danger' : undefined },
       ],
     },
   ];
@@ -314,7 +316,7 @@ interface Tile {
   title: string;
   sub: string;
   href: string;
-  tone?: 'warning';
+  tone?: 'warning' | 'danger';
 }
 
 function TileCard({ tile, onPress }: { tile: Tile; onPress: () => void }) {

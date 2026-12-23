@@ -8,7 +8,7 @@ import { FIREBASE_PROJECT } from './firebaseProject';
 import { chronoNow, loadClock, syncClock } from './clock';
 import { LocalBackend } from './local';
 import { endPatch, stepPatch, toAdvance, toAutoEnd } from './passage';
-import type { AccessCode, Contest, MarksReset, Membership, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
+import type { AccessCode, Contest, MarksReset, Membership, OrgCall, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
 
@@ -110,6 +110,8 @@ export function BackendProvider({ children }: { children: ReactNode }) {
           'Note refusée',
           `Une note de ${score.judgeName || 'ce juge'} n'a pas été acceptée : le classement est déjà publié, le siège a déjà noté ce candidat, ses notes ont été remises à zéro, il a été supprimé, ou l'accès a changé. Si ce candidat est encore à noter sur ton écran, note-le à nouveau. Sinon, préviens l'organisateur.`,
         ),
+      callRejected: () =>
+        Alert.alert('Appel refusé', "L'organisation n'a pas reçu ton appel. Réessaie, ou va la voir directement."),
     });
     if (backend instanceof FirebaseBackend) {
       backend.authReady.then(setConnectionError);
@@ -261,6 +263,25 @@ export function useAutoEnd(contest: Contest | null | undefined, participants: Pa
   }, [backend, contest, participants, marks, enabled]);
 }
 
+/** Mon appel à l'organisation, et s'il attend encore le réseau. */
+export function useMyCall(contestId: string): { call: OrgCall | null; pending: boolean } {
+  const backend = useBackend();
+  const [v, setV] = useState<{ call: OrgCall | null; pending: boolean }>({ call: null, pending: false });
+  useEffect(() => backend.watchMyCall(contestId, (call, pending) => setV({ call, pending })), [backend, contestId]);
+  return v;
+}
+
+/** Appels ouverts (organisateur seulement). undefined : pas encore chargés. */
+export function useCalls(contestId: string, enabled = true): OrgCall[] | undefined {
+  const backend = useBackend();
+  const [v, setV] = useState<OrgCall[]>();
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.watchCalls(contestId, setV);
+  }, [backend, contestId, enabled]);
+  return v;
+}
+
 export function useCodes(contestId: string, enabled = true): AccessCode[] {
   const backend = useBackend();
   const [v, setV] = useState<AccessCode[]>([]);
@@ -293,16 +314,23 @@ export function useConnection(): Connection {
   return s;
 }
 
-/** Valeur persistée sur l'appareil (ex. table/slot choisis par un juge). */
+const prefListeners = new Map<string, Set<(v: never) => void>>();
+
+/** Valeur persistée sur l'appareil (ex. table/slot choisis par un juge), la même partout où elle est affichée. */
 export function useDevicePref<T>(key: string, initial: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(initial);
   useEffect(() => {
     AsyncStorage.getItem(`championnat.pref.${key}`).then((raw) => {
       if (raw) setV(JSON.parse(raw));
     });
+    const all = prefListeners.get(key) ?? new Set();
+    prefListeners.set(key, all.add(setV));
+    return () => {
+      all.delete(setV);
+    };
   }, [key]);
   const set = (nv: T) => {
-    setV(nv);
+    prefListeners.get(key)?.forEach((l) => (l as (v: T) => void)(nv));
     AsyncStorage.setItem(`championnat.pref.${key}`, JSON.stringify(nv));
   };
   return [v, set];
