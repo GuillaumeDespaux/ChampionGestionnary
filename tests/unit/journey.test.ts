@@ -222,7 +222,7 @@ test('ordre choisi : table à part pas encore donnée, ou étape à la main, rie
   assert.deepEqual(toAdvance(manual, [...all, mark('d1', 'p', 'pizza')], [placed]), []);
   assert.equal(nextStep(manual, placed)!.name, 'Cuisine');
   assert.deepEqual(stepPatch(manual, placed, allSeats(manual).find((s) => s.key === 't1|f')), { step: 4, stepBy: 't1|f' });
-  assert.deepEqual(flowOf(manual), { clock: 2, last: 4, roles: { hyg: 0, prepa: 1, fab: 2, pizza: 3, cuisine: 4 }, manual: { 3: ['f'] } });
+  assert.deepEqual(flowOf(manual), { clock: 2, last: 4, roles: { hyg: 0, prepa: 1, fab: 2, pizza: 3, cuisine: 4 }, manual: { 3: ['f'] }, timers: {} });
 });
 
 test('ordre choisi : un jury placé avant le chrono quitte les tables, et les retrouve si on revient en arrière', () => {
@@ -239,5 +239,5 @@ test('chrono déplacé sur une autre étape : un seul chrono, les jurys restent 
   const steps: Step[] = [{ id: 'a', name: 'Préparation', clock: true, roleIds: ['prepa'] }, { id: 'b', name: 'Fabrication', roleIds: ['fab'] }, STEPS[2]];
   const moved = withClock(steps, 'b');
   assert.deepEqual(moved.map((s) => [s.name, !!s.clock, s.roleIds.length]), [['Préparation', false, 1], ['Fabrication', true, 1], ['Dégustation', false, 2]]);
-  assert.deepEqual(flowOf(make({ steps: moved })), { clock: 1, last: 2, roles: { prepa: 0, fab: 1, pizza: 2, cuisine: 2 }, manual: {} });
+  assert.deepEqual(flowOf(make({ steps: moved })), { clock: 1, last: 2, roles: { prepa: 0, fab: 1, pizza: 2, cuisine: 2 }, manual: {}, timers: {} });
 });

@@ -9,6 +9,7 @@ import { useContest, useMyAccess, useParticipants, useScored } from '@/lib/Backe
 import { atStep, stageLabel, stageOf } from '@/lib/passage';
 import { allPlaces, clockIndex, placeNow, stepsOf } from '@/lib/phases';
 import { softName } from '@/lib/softName';
+import { runningTimer } from '@/lib/timers';
 import { D, radius, space } from '@/theme/tokens';
 
 const DEFAULT_SLOT_MIN = 15;
@@ -93,6 +94,7 @@ export default function PublicScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={[st.name, { fontSize: small, lineHeight: small * 1.25 }]}>{softName(p.name)}</Text>
                           {!!at && <Text style={st.muted}>{at}</Text>}
+                          {!!runningTimer(contest, p) && <Text style={st.muted}>{runningTimer(contest, p)!.name}</Text>}
                         </View>
                       </View>
                     );
@@ -115,6 +117,7 @@ export default function PublicScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={[st.name, { fontSize: small, lineHeight: small * 1.25 }]}>{softName(p.name)}</Text>
                   {p.status === 'registered' && <Text style={st.muted}>Pas encore arrivé</Text>}
+                  {!!runningTimer(contest, p) && <Text style={st.muted}>{runningTimer(contest, p)!.name}</Text>}
                   {stageOf(contest, marks, p) === 'prep' && <Text style={st.muted}>{stageLabel(contest, marks, p)}{table(p.tableId) ? `, ${table(p.tableId)}` : ''}</Text>}
                 </View>
                 <Text style={[st.time, { fontSize: small }]}>{time(wait)}</Text>

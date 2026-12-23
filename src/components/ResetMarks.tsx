@@ -8,6 +8,7 @@ import { makeDeletion, makeReset } from '@/lib/reset';
 import { fmt, scorePoints } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
 import type { Contest, MarksReset, Participant, Penalty, Score, ScoredMark } from '@/lib/types';
+import { allTimers, runKeys } from '@/lib/timers';
 import { C } from '@/theme/tokens';
 
 import { Button, Card, Chip, Field, H2, IconButton, Muted, Row, T } from './ui';
@@ -81,7 +82,7 @@ export function ResetMarks({
             {given.length > 0 && (
               <Chip label={`Effacer aussi ${many(given.length, 'pénalité')}`} active={withPenalties} onPress={() => setWithPenalties(!withPenalties)} />
             )}
-            {!!p.startedAt && p.status !== 'withdrawn' && (
+            {(!!p.startedAt || runKeys(p).length > 0) && p.status !== 'withdrawn' && (
               <Chip label="Refaire le passage, chrono à zéro" active={redo} onPress={() => setRedo(!redo)} />
             )}
           </Row>
@@ -153,6 +154,12 @@ function Erased({ contest, x }: { contest: Contest; x: MarksReset }) {
               {x.clock.endedAt ? `, fin à ${clock(x.clock.endedAt)}` : ''}
             </Muted>
           )}
+          {Object.entries(x.timers ?? {}).map(([id, run]) => (
+            <Muted key={id}>
+              Chrono effacé, « {allTimers(contest).find((t) => t.id === id)?.name ?? 'supprimé'} » : départ à {clock(run.startedAt)}
+              {run.endedAt ? `, fin à ${clock(run.endedAt)}` : ''}
+            </Muted>
+          ))}
     </>
   );
 }
@@ -166,7 +173,7 @@ export function DeleteParticipant({ contest, p, scores, marks, penalties, onClos
   const [saving, setSaving] = useState(false);
   const mine = marks.filter((m) => m.participantId === p.id);
   const given = penalties.filter((x) => x.participantId === p.id);
-  const lost = [mine.length > 0 && many(mine.length, 'note'), given.length > 0 && many(given.length, 'pénalité'), !!p.startedAt && 'son chrono'].filter(Boolean);
+  const lost = [mine.length > 0 && many(mine.length, 'note'), given.length > 0 && many(given.length, 'pénalité'), (!!p.startedAt || runKeys(p).length > 0) && 'son chrono'].filter(Boolean);
 
   const apply = async () => {
     setSaving(true);

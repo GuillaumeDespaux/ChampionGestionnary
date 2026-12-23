@@ -38,7 +38,7 @@ export function PenaltyEditor({ contest, p, penalties, onClose }: { contest: Con
   const [typeId, setTypeId] = useState<string | null>(null);
   const [points, setPoints] = useState(0);
   const [reason, setReason] = useState('');
-  const { lines, disqualified, undecided, waived } = penaltiesOf(contest, p, penalties);
+  const { lines, disqualified, undecided, waived, waivedTimers } = penaltiesOf(contest, p, penalties);
   const out = typeId === 'dq';
   const type = types.find((x) => x.id === typeId);
   const put = (x: Partial<Penalty> & Pick<Penalty, 'id' | 'kind'>) =>
@@ -80,6 +80,12 @@ export function PenaltyEditor({ contest, p, penalties, onClose }: { contest: Con
           <Button title="Le compter" variant="secondary" onPress={() => put({ id: time, kind: 'timeCounted' })} />
         </Row>
       )}
+      {waivedTimers.map((t) => (
+        <Row key={t.id}>
+          <Muted style={{ flex: 1 }}>{t.name} : dépassement non compté.</Muted>
+          <Button title="Le compter" variant="secondary" onPress={() => put({ id: t.id, kind: 'timeCounted' })} />
+        </Row>
+      ))}
       {lines.map((l) => (
         <Row key={l.id}>
           <View style={{ flex: 1 }}>
@@ -92,7 +98,7 @@ export function PenaltyEditor({ contest, p, penalties, onClose }: { contest: Con
             icon="trash"
             tone="danger"
             label={`Annuler la pénalité ${l.name}`}
-            onPress={() => (l.auto ? put({ id: time, kind: 'timeWaived' }) : backend.deletePenalty(contest.id, l.id))}
+            onPress={() => (l.auto ? put({ id: l.id, kind: 'timeWaived' }) : backend.deletePenalty(contest.id, l.id))}
           />
         </Row>
       ))}

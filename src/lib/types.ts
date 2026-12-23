@@ -66,7 +66,7 @@ export interface RoamingSeat {
 export interface Step {
   id: string;
   name: string;
-  /** L'étape du chrono : il y en a une, et une seule. */
+  /** L'étape du chrono principal : il y en a une, et une seule. */
   clock?: boolean;
   /** Types de jury qui notent à cette étape, en même temps. Un type n'est que dans une étape. */
   roleIds: string[];
@@ -75,6 +75,23 @@ export interface Step {
   /** L'étape suivante s'ouvre quand un juge de `nextSeats` (ou l'organisateur) le décide, et non dès la dernière note. */
   manual?: boolean;
   nextSeats?: string[];
+  /** Chronos en plus du chrono principal, l'un après l'autre. À l'étape du chrono principal, ils passent avant lui. */
+  timers?: StepTimer[];
+}
+
+/** Un chrono en plus (ex. « Installation », 3 min) : son nom, son temps limite (0 : aucun), les points retirés, et les sièges qui le lancent et l'arrêtent. */
+export interface StepTimer {
+  id: string;
+  name: string;
+  limitMin: number;
+  points: number;
+  perMinute: boolean;
+  seats: string[];
+}
+export type TimerKey = `timer_${string}`;
+export interface TimerRun {
+  startedAt: number;
+  endedAt: number | null;
 }
 
 /** Moment d'une étape : avant le chrono, pendant, ou après l'arrêt. */
@@ -142,7 +159,7 @@ export interface Contest {
   /** Parcours du candidat, dans l'ordre. Absent : une seule étape, le passage. */
   steps?: Step[];
   /** Résumé des étapes pour les règles Firestore (voir flowOf) : rang de l'étape de chaque type de jury, et sièges qui ouvrent la suite à la main. */
-  flow?: { clock: number; last: number; roles: Record<string, number>; manual: Record<string, string[]> };
+  flow?: { clock: number; last: number; roles: Record<string, number>; manual: Record<string, string[]>; timers?: Record<string, { step: number; seats: string[] }> };
   /** Tables à part de celles où l'on cuisine, pour les étapes `apart`. */
   tastingTables?: JuryTable[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
@@ -244,6 +261,8 @@ export interface MarksReset {
   penalties: Penalty[];
   /** null : le chrono a été gardé. */
   clock: Pick<Participant, 'startedAt' | 'endedAt'> | null;
+  /** Chronos en plus effacés avec lui : id → départ et arrêt. */
+  timers?: Record<string, TimerRun>;
   /** Le participant a été supprimé, pas seulement ses notes. */
   deleted?: { bib: number; name: string };
 }
@@ -369,6 +388,9 @@ export interface Participant {
   autoEnded?: boolean;
   /** Siège du juge qui a touché le chrono en dernier. Les règles Firestore vérifient qu'il y est placé. */
   clockSeat?: string | null;
+  /** Chronos en plus (voir timers.ts), un champ par chrono, et « id du chrono|siège » du dernier qui en a touché un (siège vide : l'organisateur). */
+  [timer: TimerKey]: TimerRun | null | undefined;
+  timerBy?: string;
   /** « tableId|seatId » du juge qui a attribué la table. Les règles Firestore vérifient qu'il y est placé. */
   tableBy?: string;
   /** La fin a été annulée : ne pas terminer tout seul. */

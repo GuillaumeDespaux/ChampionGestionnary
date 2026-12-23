@@ -3,7 +3,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, TextInput, View } from 'react-native';
 
-import { ClockPanel, StopClock } from '@/components/ClockPanel';
+import { ClockPanel, runsClocks, StopClock } from '@/components/ClockPanel';
+import { RunningClock } from '@/components/StageClock';
 import { PrepPanel } from '@/components/PrepPanel';
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
@@ -24,6 +25,7 @@ import { recentLine, recentScores } from '@/lib/recent';
 import { pointsFor } from '@/lib/scoring';
 import { givesTables, tableSeats } from '@/lib/tables';
 import { softName } from '@/lib/softName';
+import { canRun, runningTimer } from '@/lib/timers';
 import { scoreId, type Contest, type Criterion, type Participant, type Score } from '@/lib/types';
 import { useArrivalSignal } from '@/lib/useArrivalSignal';
 import { useDrafts } from '@/lib/useDrafts';
@@ -279,6 +281,20 @@ export default function Judge() {
                 <StopClock contest={contest} p={p} seat={clockSeat} size={15} />
               </Row>
             ))}
+          {followed
+            // Celui qui le lance l'a déjà, avec ses boutons.
+            .filter((p) => {
+              const t = runningTimer(contest, p);
+              return t && !canRun(contest, t, info, p);
+            })
+            .map((p) => (
+              <Row key={p.id} wrap style={{ gap: 8 }}>
+                <Muted style={{ fontWeight: '700', flexShrink: 1 }}>
+                  {p.bib}. {softName(p.name)}
+                </Muted>
+                <RunningClock contest={contest} p={p} size={15} />
+              </Row>
+            ))}
           {current && (
             <>
               <Row style={{ justifyContent: 'space-between' }}>
@@ -328,7 +344,7 @@ export default function Judge() {
       }>
       {!isOrg && phase === 'prep' && info.step === 0 && !current && <PrepPanel contest={contest} participants={participants} marks={marks} seat={info} />}
       {!isOrg && <StepPanel contest={contest} participants={participants} marks={marks} seat={info} />}
-      {clockSeat && <ClockPanel contest={contest} participants={participants} marks={marks} seat={clockSeat} />}
+      {runsClocks(contest, info) && <ClockPanel contest={contest} participants={participants} marks={marks} seat={info} />}
       {tableSeat && phase !== 'prep' && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
       {!isOrg && info && <JudgePenalties contest={contest} participants={participants} seat={info} current={current} />}
       {roaming && current && <Button fit title="Retour à la liste" icon="left" variant="secondary" onPress={() => setSelected(null)} />}

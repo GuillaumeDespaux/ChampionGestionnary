@@ -3,7 +3,7 @@ import { Alert, Pressable, View } from 'react-native';
 
 import { GapAlerts } from '@/components/GapAlerts';
 import type { IconName } from '@/components/Icon';
-import { StageClock } from '@/components/StageClock';
+import { RunningClock, StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Grid, H1, H2, IconBox, Loading, Muted, NavCard, NoAccess, Progress, Row, Screen, Segmented, Split, T } from '@/components/ui';
 import { useAutoEnd, useBackend, useBackendCtx, useContest, useMyAccess, useParticipants, usePenalties, useScores } from '@/lib/BackendContext';
 import { gridIssues, loadGrid } from '@/lib/grid';
@@ -13,6 +13,7 @@ import { atStep, stageOf } from '@/lib/passage';
 import { clockIndex, placeNow, stepsOf, tastingTables } from '@/lib/phases';
 import { ranking } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
+import { runningTimer } from '@/lib/timers';
 import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant, type PublishedResult, type ScoredMark, type Stage } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
@@ -175,6 +176,25 @@ export default function ContestHub() {
             </Card>
           )}
 
+          {participants.some((p) => p.status === 'arrived' && runningTimer(contest, p)) && (
+            <Card>
+              <H2>Avant le passage</H2>
+              {participants
+                .filter((p) => p.status === 'arrived' && runningTimer(contest, p))
+                .map((p) => (
+                  <View key={p.id} style={{ gap: 4 }}>
+                    <T style={{ fontWeight: '700' }}>
+                      {p.bib}. {softName(p.name)}
+                    </T>
+                    <Row wrap>
+                      <RunningClock contest={contest} p={p} />
+                      {contest.tables.length > 1 && <Muted>{contest.tables.find((t) => t.id === p.tableId)?.name}</Muted>}
+                    </Row>
+                  </View>
+                ))}
+            </Card>
+          )}
+
           {steps.map((s, i) => {
             const here = i > clockIndex(contest) ? atStep(contest, scores, participants, i) : [];
             return (
@@ -186,6 +206,7 @@ export default function ContestHub() {
                       <T style={{ fontWeight: '700' }}>
                         {p.bib}. {softName(p.name)}
                       </T>
+                      <RunningClock contest={contest} p={p} />
                       {!!s.apart && tastingTables(contest).length > 1 && <Muted>{tastingTables(contest).find((t) => t.id === placeNow(contest, p))?.name ?? 'Table à part à choisir'}</Muted>}
                     </View>
                   ))}

@@ -1,5 +1,6 @@
 import { requeuePatch } from './passage';
-import { newId, type MarksReset, type Participant, type Penalty, type Score } from './types';
+import { runKeys } from './timers';
+import { newId, type MarksReset, type Participant, type Penalty, type Score, type TimerRun } from './types';
 
 export interface ResetChoice {
   /** Efface aussi les pénalités et la disqualification. */
@@ -25,6 +26,7 @@ export function makeReset(
   choice: ResetChoice,
   who: { uid: string | null; device: string; reason: string; at: number },
 ): { reset: MarksReset; patch: Partial<Participant> } {
+  const timers = Object.fromEntries(runKeys(p).map((k) => [k.slice('timer_'.length), p[k] as TimerRun]));
   return {
     reset: {
       id: newId(),
@@ -34,8 +36,9 @@ export function makeReset(
       marks: scores.filter((s) => s.participantId === p.id),
       penalties: penalties.filter((x) => x.participantId === p.id && (aboutTime(x) ? choice.redo : choice.penalties)),
       clock: choice.redo ? { startedAt: p.startedAt, endedAt: p.endedAt } : null,
+      ...(choice.redo && Object.keys(timers).length && { timers }),
     },
     // Il recommence à la première étape d'avant ou d'après le chrono.
-    patch: { markRound: (p.markRound ?? 0) + 1, step: 0, ...(choice.redo && requeuePatch()) },
+    patch: { markRound: (p.markRound ?? 0) + 1, step: 0, ...(choice.redo && requeuePatch(p)) },
   };
 }
