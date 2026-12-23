@@ -19,8 +19,8 @@ export function allSteps(contest: Flow): Step[] {
 /** Déplace le chrono sur une autre étape. Il y en a toujours un, et un seul. */
 export const withClock = (steps: Step[], id: string): Step[] => steps.map(({ clock: _old, ...s }) => (s.id === id ? { ...s, clock: true } : s));
 
-/** Étapes par lesquelles passe un candidat : une étape sans jury est sautée. */
-export const stepsOf = (contest: Flow): Step[] => allSteps(contest).filter((s) => s.clock || s.roleIds.length > 0);
+/** Étapes par lesquelles passe un candidat : une étape sans jury ni chrono est sautée. */
+export const stepsOf = (contest: Flow): Step[] => allSteps(contest).filter((s) => s.clock || s.roleIds.length > 0 || !!s.timers?.length);
 export const clockIndex = (contest: Flow) => stepsOf(contest).findIndex((s) => s.clock);
 const stepIndex = (contest: Flow, roleId: string) => {
   const i = stepsOf(contest).findIndex((s) => s.roleIds.includes(roleId));
@@ -74,6 +74,7 @@ export function flowOf(contest: Flow): NonNullable<Contest['flow']> {
     last: steps.length - 1,
     roles: Object.fromEntries(contest.roles.map((r) => [r.id, stepIndex(contest, r.id)])),
     manual: Object.fromEntries(steps.flatMap((s, i) => (s.manual ? [[String(i), s.nextSeats ?? []]] : []))),
+    timers: Object.fromEntries(steps.flatMap((s, step) => (s.timers ?? []).map((t) => [t.id, { step, seats: t.seats }]))),
   };
 }
 
@@ -82,7 +83,7 @@ export const pizzaSteps = (roles: JuryRole[]): Step[] => {
   const after = ['pizza', 'cuisine'];
   return [
     { id: 'preparation', name: 'Préparation', roleIds: [] },
-    { id: 'fabrication', name: 'Fabrication', clock: true, roleIds: roles.map((r) => r.id).filter((id) => !after.includes(id)) },
+    { id: 'fabrication', name: 'Fabrication', clock: true, timers: [{ id: 'installation', name: 'Installation', limitMin: 3, points: 0, perMinute: false, seats: [] }], roleIds: roles.map((r) => r.id).filter((id) => !after.includes(id)) },
     { id: 'degustation', name: 'Dégustation', apart: true, roleIds: after },
   ];
 };

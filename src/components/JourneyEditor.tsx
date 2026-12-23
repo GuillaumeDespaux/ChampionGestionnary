@@ -6,6 +6,7 @@ import { newId, type Contest, type Step } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
 import { SeatChips } from './PassageRules';
+import { TimerEditor } from './TimerEditor';
 import { Badge, Button, Card, Chip, Field, H2, IconButton, Label, Muted, Row, Segmented, T } from './ui';
 
 type Patch = Partial<Pick<Contest, 'steps' | 'tastingTables'>>;
@@ -49,13 +50,13 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
       <H2>Parcours du candidat</H2>
       <Muted>
         Range les étapes dans l&apos;ordre que tu veux. L&apos;écran d&apos;un jury s&apos;ouvre quand le candidat arrive à son étape, pas avant. Dans une même étape, les jurys notent en même
-        temps. Pour déplacer un jury, touche-le dans sa nouvelle étape.
+        temps. Pour déplacer un jury, touche-le dans sa nouvelle étape. Chaque étape peut avoir ses propres chronos.
       </Muted>
-      {marked && <Muted style={{ color: C.warningText }}>Des notes existent déjà : l&apos;ordre, les jurys et les lieux ne changent plus.</Muted>}
+      {marked && <Muted style={{ color: C.warningText }}>Des notes existent déjà : l&apos;ordre, les jurys, les lieux et le nombre de chronos ne changent plus.</Muted>}
       {steps.map((s, i) => {
-        // Une étape sans jury est sautée : la suite est la prochaine étape qui en a un.
-        const next = steps.slice(i + 1).find((x) => x.clock || x.roleIds.length);
-        const skipped = !s.clock && !s.roleIds.length;
+        // Une étape sans jury ni chrono est sautée : la suite est la prochaine étape qui en a un.
+        const next = steps.slice(i + 1).find((x) => x.clock || x.roleIds.length || x.timers?.length);
+        const skipped = !s.clock && !s.roleIds.length && !s.timers?.length;
         const chooses = !s.clock && !skipped && !!next && !next.clock;
         const keepers = keepSeats(contest, s.nextSeats);
         const names = seatChoices(contest).filter((c) => keepers.includes(c.id)).flatMap((c) => c.judges);
@@ -64,7 +65,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
             <Row style={{ justifyContent: 'space-between' }}>
               <Row style={{ flexShrink: 1 }}>
                 <T style={{ fontWeight: '700' }}>Étape {i + 1}</T>
-                {s.clock && <Badge label="Chrono" tone="warning" />}
+                {s.clock && <Badge label="Chrono principal" tone="warning" />}
               </Row>
               <Row style={{ gap: 4 }}>
                 {i > 0 && <IconButton icon="up" label={`Monter l'étape ${s.name}`} onPress={() => move(i, i - 1)} />}
@@ -74,7 +75,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
                 )}
               </Row>
             </Row>
-            {!s.clock && !marked && <Button fit icon="clock" title="Mettre le chrono ici" variant="secondary" onPress={() => giveClock(s.id)} />}
+            {!s.clock && !marked && <Button fit icon="clock" title="Mettre le chrono principal ici" variant="secondary" onPress={() => giveClock(s.id)} />}
             <Field label="Nom de l'étape" value={s.name} onChangeText={(name) => set(s.id, { name })} />
             <Label>Qui note</Label>
             <Row wrap>
@@ -82,8 +83,11 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
                 <Chip key={r.id} label={r.name || 'Sans nom'} active={s.roleIds.includes(r.id)} onPress={() => toggle(s, r.id)} />
               ))}
             </Row>
-            {skipped && <Muted style={{ color: C.warningText }}>Aucun jury : cette étape est sautée.</Muted>}
-            {i < clock && !skipped && <Muted>Avant le chrono, le candidat n&apos;a pas encore de table : ces juges notent sans être assis à une table.</Muted>}
+            {skipped && <Muted style={{ color: C.warningText }}>Aucun jury ni chrono : cette étape est sautée.</Muted>}
+            {i === steps.findIndex((x) => x.clock || x.roleIds.length || x.timers?.length) && i < clock && !s.roleIds.length && (
+              <Muted style={{ color: C.warningText }}>Aucun jury ne note ici : toi seul y fais entrer les candidats, dans « Participants ».</Muted>
+            )}
+            {i < clock && s.roleIds.length > 0 && <Muted>Avant le chrono, le candidat n&apos;a pas encore de table : ces juges notent sans être assis à une table.</Muted>}
             {i > clock && !skipped && (
               <>
                 <Label>Où</Label>
@@ -102,7 +106,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
                 <Label>Passer à « {next.name} »</Label>
                 <Segmented
                   options={[
-                    { key: 'auto', label: 'Dès la dernière note' },
+                    { key: 'auto', label: s.timers?.length ? 'Dès que tout est fini' : 'Dès la dernière note' },
                     { key: 'manual', label: 'Un juge le décide' },
                   ]}
                   value={s.manual ? 'manual' : 'auto'}
@@ -120,6 +124,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
                 )}
               </>
             )}
+            <TimerEditor contest={contest} step={s} guarded={guarded} onChange={(timers) => set(s.id, { timers })} />
             {!skipped && !chooses && (
               <Muted>
                 {s.clock
@@ -128,7 +133,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
                     : "Dernière étape : le candidat est terminé à l'arrêt du chrono."
                   : next
                     ? `« ${next.name} » commence au départ du chrono.`
-                    : 'Dernière étape : le candidat est terminé quand toutes ses notes sont arrivées.'}
+                    : `Dernière étape : le candidat est terminé quand toutes ses notes sont arrivées${s.timers?.length ? ' et ses chronos arrêtés' : ''}.`}
               </Muted>
             )}
           </Card>

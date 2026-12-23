@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
-import { StageClock } from '@/components/StageClock';
+import { RunningClock, StageClock } from '@/components/StageClock';
 import { StageSlides } from '@/components/StageSlides';
 import { NoAccess } from '@/components/ui';
 import { useContest, useDevicePref, useMyAccess, useParticipants, useScored } from '@/lib/BackendContext';
@@ -14,6 +14,7 @@ import { filledFields, iconFields } from '@/lib/fields';
 import { atStep, stageOf } from '@/lib/passage';
 import { allPlaces, clockIndex, placeNow, stepsOf } from '@/lib/phases';
 import { softName } from '@/lib/softName';
+import { runningTimer } from '@/lib/timers';
 import { fmt, maxTotal } from '@/lib/scoring';
 import type { Contest, Participant, ParticipantField, Stage } from '@/lib/types';
 import { breakpoint, D, radius, space, speaker, type SpeakerSizes } from '@/theme/tokens';
@@ -110,7 +111,8 @@ function Rows({
   const { bottom } = useSafeAreaInsets();
   const marks = useScored(contest.id);
   const at = (s: Stage) => participants.filter((p) => stageOf(contest, marks, p) === s);
-  const waiting = at('arrived');
+  // Celui qui s'installe déjà passe en tête.
+  const waiting = at('arrived').sort((a, b) => Number(!!runningTimer(contest, b)) - Number(!!runningTimer(contest, a)));
   const done = at('done').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
   const results = contest.resultsPublished ? (contest.publishedResults ?? []) : null;
   const max = maxTotal(contest);
@@ -147,14 +149,14 @@ function Rows({
           return (
             <Section key={step.id} title={step.name} count={here.length} empty="Personne à cette étape">
               {here.map((p) => (
-                <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={placeName(p)} />
+                <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={placeName(p)} clock={<RunningClock dark contest={contest} p={p} size={sizes.rowInfo} />} />
               ))}
             </Section>
           );
         })}
         <Section title="À suivre" count={waiting.length} empty="Personne en attente">
           {waiting.map((p) => (
-            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} />
+            <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} clock={<RunningClock dark contest={contest} p={p} size={sizes.rowInfo} />} />
           ))}
         </Section>
       </View>

@@ -11,7 +11,8 @@ import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
 import { DeletedList, DeleteParticipant, ResetLines, ResetMarks } from '@/components/ResetMarks';
 import { StepButton } from '@/components/StepPanel';
 import { TablePanel } from '@/components/TablePanel';
-import { StageClock } from '@/components/StageClock';
+import { TimerControls } from '@/components/TimerControls';
+import { RunningClock, StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
 import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePenalties, useResets, useScored, useScores } from '@/lib/BackendContext';
 import { chronoNow } from '@/lib/clock';
@@ -22,6 +23,7 @@ import { judgeName } from '@/lib/judges';
 import { allPlaces, groupLabel, hasPrep, hasTasting, nextStep, placeNow, stepsOf, tastingTables } from '@/lib/phases';
 import { getDeviceName } from '@/lib/device';
 import { softName } from '@/lib/softName';
+import { allTimers, busyAt, mainName, nextTimer, runningTimer, timersLeft } from '@/lib/timers';
 import { picksTaste, tableSeats, tasteFixed, toSeat } from '@/lib/tables';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
 import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type Quantities, type Stage } from '@/lib/types';
@@ -185,7 +187,7 @@ export default function Participants() {
       Alert.alert('Sans table', `Attribue d'abord une table à ${p.name}.`);
       return;
     }
-    const busy = participants.find((o) => o.status === 'ongoing' && o.tableId === tid && o.id !== p.id);
+    const busy = busyAt(contest, participants, tid, p.id);
     const go = () => update(p, startPatch(tid, chronoNow()));
     if (busy) {
       Alert.alert('Table occupée', `${busy.name} est déjà en cours sur ${tableName(tid)}. Démarrer quand même ?`, [
@@ -214,6 +216,8 @@ export default function Participants() {
   const waitingFor = (p: Participant) => {
     const who = missingHere(contest, marks, p).map((s) => (s.judge ? judgeName(s.judge) : s.label));
     const next = nextStep(contest, p);
+    const clocks = timersLeft(contest, p).map((t) => t.name);
+    if (clocks.length) return [who.length > 0 && `On attend : ${who.join(', ')}`, `Chrono à finir : ${clocks.join(', ')}`].filter(Boolean).join('. ');
     return who.length ? `On attend : ${who.join(', ')}` : next ? `Toutes les notes sont là. Prochaine étape : ${next.name}` : 'Toutes les notes de cette étape sont là';
   };
   const filterLabel = (s: Stage) => (s === 'prep' || s === 'tasting' ? groupLabel(contest, s) : STATUS_LABELS[s]);
@@ -404,6 +408,8 @@ export default function Participants() {
                   </Muted>
                 )}
               </View>
+              {!isOrg && <RunningClock contest={contest} p={p} />}
+              {isOrg && <TimerControls contest={contest} participants={participants} p={p} />}
               <Row>
                 {p.status === 'registered' && (
                   <Button
@@ -413,8 +419,8 @@ export default function Participants() {
                     onPress={() => update(p, { status: 'arrived', arrivedAt: Date.now() })}
                   />
                 )}
-                {isOrg && p.status === 'arrived' && (
-                  <Button style={{ flex: 1 }} icon="play" title="Démarrer" variant="warning" onPress={() => start(p)} />
+                {isOrg && p.status === 'arrived' && !runningTimer(contest, p) && (
+                  <Button style={{ flex: 1 }} icon="play" title={allTimers(contest).length ? `Démarrer « ${mainName(contest)} »` : 'Démarrer'} variant={nextTimer(contest, p) ? 'secondary' : 'warning'} onPress={() => start(p)} />
                 )}
                 {isOrg && p.status === 'ongoing' && (
                   <Button
@@ -480,7 +486,7 @@ export default function Participants() {
                     />
                   )}
                   {p.status === 'done' && !contest.resultsPublished && !hasMarks(p, marks) && (
-                    <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
+                    <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch(p))} />
                   )}
                   {hasPrep(contest) && p.status === 'arrived' && (
                     <Button title={p.prepAt ? `Sortir de « ${stepsOf(contest)[0].name} »` : `Faire entrer : « ${stepsOf(contest)[0].name} »`} variant="secondary" onPress={() => update(p, prepPatch(!p.prepAt, chronoNow()))} />

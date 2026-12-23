@@ -2,13 +2,14 @@ import { View } from 'react-native';
 
 import { clockSeats, keepSeats, seatChoices } from '@/lib/judges';
 import { DEFAULT_PENALTIES, DISQUALIFY, TIME } from '@/lib/passage';
+import { mainName } from '@/lib/timers';
 import { newId, type Contest, type PenaltyType } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
 import { NumberField } from './GridEditor';
 import { Button, Card, Chip, Field, H2, IconButton, Label, Muted, Row, Segmented } from './ui';
 
-type Patch = Partial<Pick<Contest, 'timing' | 'penaltyTypes' | 'autoEnd' | 'clockSeats' | 'penaltyRights'>>;
+type Patch = Partial<Pick<Contest, 'timing' | 'penaltyTypes' | 'autoEnd' | 'clockSeats' | 'penaltyRights' | 'steps'>>;
 
 /** Sièges de jury à choisir : une composition de table, plus les itinérants. */
 export function SeatChips({ contest, value, onChange }: { contest: Contest; value: string[]; onChange: (seats: string[]) => void }) {
@@ -29,6 +30,13 @@ export function PassageRules({ contest, onChange }: { contest: Contest; onChange
   const setType = (id: string, patch: Partial<PenaltyType>) => onChange({ penaltyTypes: types.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
   const keepers = clockSeats(contest);
   const judges = seatChoices(contest).filter((c) => keepers.includes(c.id)).flatMap((c) => c.judges);
+  // Les chronos d'avant le chrono principal restent aux mêmes juges que lui, tant qu'on ne les a pas confiés à d'autres.
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const setKeepers = (seats: string[]) =>
+    onChange({
+      clockSeats: seats,
+      ...(contest.steps && { steps: contest.steps.map((s) => (s.clock && s.timers ? { ...s, timers: s.timers.map((t) => (same(keepSeats(contest, t.seats), keepers) ? { ...t, seats } : t)) } : s)) }),
+    });
   const rights = (id: string, name: string) =>
     !!contest.judges && (
       <>
@@ -46,15 +54,15 @@ export function PassageRules({ contest, onChange }: { contest: Contest; onChange
       <Muted>
         Les points sont retirés du total du candidat. Les juges et le speaker voient le temps, jamais les points retirés.
       </Muted>
-      <Label>Qui lance et arrête le chrono</Label>
-      <SeatChips contest={contest} value={keepers} onChange={(seats) => onChange({ clockSeats: seats })} />
+      <Label>Chrono principal{contest.judges ? ` : ${mainName(contest)}` : ''}. Qui le lance et l&apos;arrête</Label>
+      <SeatChips contest={contest} value={keepers} onChange={setKeepers} />
       {keepers.length ? (
         <Muted>
           {judges.length ? `Aujourd'hui : ${judges.join(', ')}. ` : ''}Chacun le fait pour ses tables. Si tu remplaces un juge, le remplaçant prend le relais. Tu peux
           toujours le faire aussi, dans « Participants ».
         </Muted>
       ) : (
-        <Muted style={{ color: C.warningText }}>Aucun juge choisi : toi seul peux lancer et arrêter le chrono, dans « Participants ».</Muted>
+        <Muted style={{ color: C.warningText }}>Aucun juge choisi : toi seul peux lancer et arrêter ce chrono, dans « Participants ».</Muted>
       )}
       <NumberField label="Temps limite d'un passage, en minutes (0 = pas de limite)" value={timing.limitMin} onChange={(limitMin) => setTiming({ limitMin })} />
       {timing.limitMin > 0 && (

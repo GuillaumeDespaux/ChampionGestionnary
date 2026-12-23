@@ -133,17 +133,21 @@ dépassement, l'organisateur choisit aussi les sièges de juge qui peuvent la do
 
 **Parcours du candidat** (*Gestion → Parcours → Parcours du candidat*) : l'organisateur range lui-même les étapes. Il peut en ajouter, les renommer, les monter,
 les descendre ou les supprimer. L'écran d'un jury s'ouvre quand le candidat arrive à son étape, pas avant.
-- **Qui note** : les jurys d'une même étape notent en même temps ; dans deux étapes, l'un après l'autre (ex. *Pizza*, puis *Cuisine*). Un type de jury n'est que dans une étape. Une étape sans jury est sautée.
-- **Le chrono** : une étape, et une seule, porte le chrono. *Mettre le chrono ici* le déplace sur une autre étape ; changer le nom d'une étape ne le déplace pas. Avant elle, les juges notent sans table ; celui de la première étape fait entrer les candidats arrivés.
+- **Qui note** : les jurys d'une même étape notent en même temps ; dans deux étapes, l'un après l'autre (ex. *Pizza*, puis *Cuisine*). Un type de jury n'est que dans une étape. Une étape sans jury ni chrono est sautée.
+- **Le chrono principal** : une étape, et une seule, le porte. *Mettre le chrono principal ici* le déplace sur une autre étape ; changer le nom d'une étape ne le déplace pas. Avant elle, les juges notent sans table ; celui de la première étape fait entrer les candidats arrivés.
+- **Plusieurs chronos** : chaque étape peut avoir ses propres chronos, l'un après l'autre, chacun avec son nom, son temps limite, ses points retirés en cas de dépassement
+  et les sièges de jury qui le lancent et l'arrêtent. Ex. à *Fabrication* : *Installation* (3 min), puis le chrono principal une fois le candidat prêt ; à *Dégustation*, un autre chrono tenu par un autre juge.
+  À l'étape du chrono principal, ils passent avant lui et ne bloquent rien (*Passer directement à…*). Aux autres étapes, la suite s'ouvre quand ils sont tous arrêtés. Un seul tourne à la fois pour un candidat.
+  Le chrono principal reste celui du passage : lui seul compte pour les horaires estimés et met le candidat *En piste*. Les autres s'affichent avec leur nom chez les juges, l'organisateur et le speaker (`src/lib/timers.ts`).
 - **Où**, après le chrono : à la table du passage (four 1 → table 1), ou à une **table à part**. Les tables à part sont communes à toutes les étapes qui en utilisent.
   S'il y en a plusieurs, celui qui attribue les tables choisit le poste et la table à part en même temps. Elle peut changer jusqu'à la première note qu'on y donne.
 - **La suite** : dès la dernière note de l'étape, ou quand un juge choisi le décide. Avant et après l'étape du chrono, c'est son départ et son arrêt qui comptent.
   L'organisateur peut toujours faire avancer un candidat, dans *Participants* (menu « … »).
 
-Un nouveau concours *pizza* propose *Préparation*, *Fabrication* (chrono), puis *Dégustation* (Pizza et Cuisine ensemble). *Préparation* est sautée tant qu'aucun jury n'y est.
+Un nouveau concours *pizza* propose *Préparation*, *Fabrication* (*Installation* 3 min, puis chrono principal), puis *Dégustation* (Pizza et Cuisine ensemble). *Préparation* est sautée tant qu'aucun jury n'y est.
 Si la tablette du dernier juge est hors ligne, l'étape suivante s'ouvre quand elle se reconnecte, ou quand l'organisateur fait avancer le candidat.
 Un candidat est *Terminé* quand toutes les notes attendues sont arrivées. Le classement reste masqué jusqu'à ce que l'organisateur le publie.
-Les anciens concours gardent leur fonctionnement tant qu'on ne change pas ces réglages. L'ordre, les jurys et les lieux ne changent plus une fois des notes données.
+Les anciens concours gardent leur fonctionnement tant qu'on ne change pas ces réglages. L'ordre, les jurys, les lieux et la liste des chronos ne changent plus une fois des notes données.
 
 **Supprimer un participant** : menu « … » de sa fiche, organisateur seulement, avec son numéro à retaper. Ses notes, ses pénalités et son chrono partent avec lui ;
 le tout reste dans *Participants supprimés*, en bas de la liste. Impossible quand le classement est publié, ou hors ligne.

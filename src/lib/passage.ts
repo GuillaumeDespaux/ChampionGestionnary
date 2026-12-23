@@ -1,5 +1,6 @@
 import { allSeats, keepSeats, placementKeys, seatDone, type SeatInfo } from './judges';
 import { clockIndex, currentStep, follows, hasPrep, hasTasting, nextStep, placeOf, stepsOf, tastingTables } from './phases';
+import { allTimers, clearTimers, runKeys, runOf, timersLeft } from './timers';
 import { STATUS_LABELS, type Contest, type Participant, type Penalty, type ScoredMark, type Stage } from './types';
 
 type Mark = Pick<ScoredMark, 'participantId' | 'tableId' | 'seatId'>;
@@ -44,14 +45,14 @@ export function undoPatch(p: Participant): Partial<Participant> {
 }
 /** « Marquer arrivé » touché par erreur : possible tant qu'il n'est entré dans aucune étape, que le passage n'a pas commencé et que personne ne l'a noté. */
 export const canUnarrive = (p: Participant, marks: { participantId: string }[]) =>
-  p.status === 'arrived' && !p.startedAt && !p.prepAt && !marks.some((m) => m.participantId === p.id);
+  p.status === 'arrived' && !p.startedAt && !p.prepAt && !runKeys(p).length && !marks.some((m) => m.participantId === p.id);
 /** Le candidat redevient « Inscrit » et garde sa table. */
 export const unarrivePatch = (p: Participant, at: number, device: string): Partial<Participant> => ({
   status: 'registered',
   arrivedAt: null,
   arrivalUndos: [...(p.arrivalUndos ?? []), { at, device }],
 });
-export const requeuePatch = (): Partial<Participant> => ({ status: 'arrived', startedAt: null, endedAt: null, autoEnded: false, noAutoEnd: false });
+export const requeuePatch = (p: Participant): Partial<Participant> => ({ status: 'arrived', startedAt: null, endedAt: null, autoEnded: false, noAutoEnd: false, ...clearTimers(p) });
 
 // ---------- Étapes avant et après le chrono ----------
 
@@ -67,10 +68,10 @@ export const stepPatch = (contest: Contest, p: Participant, seat?: SeatInfo): Pa
   ...(seat && { stepBy: placementKeys(seat)[0] }),
 });
 
-/** Étape affichée. « tasting » : de l'arrêt du chrono à la dernière note attendue. */
+/** Étape affichée. « tasting » : de l'arrêt du chrono à la dernière note attendue et au dernier chrono en plus. */
 export function stageOf(contest: Contest, marks: Mark[], p: Participant): Stage {
   if (inPrep(p) && hasPrep(contest)) return 'prep';
-  return p.status === 'done' && hasTasting(contest) && !allMarksIn(contest, marks, p) ? 'tasting' : p.status;
+  return p.status === 'done' && hasTasting(contest) && (!allMarksIn(contest, marks, p) || timersLeft(contest, p).length > 0) ? 'tasting' : p.status;
 }
 
 /** « En cours », « Terminé », ou le nom de l'étape donné par l'organisateur. */
@@ -96,11 +97,11 @@ export const missingHere = (contest: Contest, marks: Mark[], p: Participant) => 
 /** Plusieurs tables à part, et la sienne n'est pas choisie : ses juges ne le voient pas. */
 export const apartMissing = (contest: Contest, p: Participant) => tastingTables(contest).length > 1 && allSeats(contest).some((s) => s.apart) && !placeOf(contest, true, p);
 
-/** Candidats dont l'étape suivante s'ouvre toute seule : toutes les notes de leur étape sont là. */
+/** Candidats dont l'étape suivante s'ouvre toute seule : toutes les notes de leur étape sont là, et ses chronos sont arrêtés. */
 export const toAdvance = (contest: Contest, marks: Mark[], participants: Participant[]): Participant[] =>
   participants.filter((p) => {
     const step = stepsOf(contest)[currentStep(contest, p)];
-    return !!nextStep(contest, p) && !step.manual && !(step.apart && apartMissing(contest, p)) && !missingHere(contest, marks, p).length;
+    return !!nextStep(contest, p) && !step.manual && !(step.apart && apartMissing(contest, p)) && !missingHere(contest, marks, p).length && !timersLeft(contest, p).length;
   });
 
 // ---------- Qui lance le chrono ----------
@@ -164,8 +165,8 @@ export function clockOffset(serverDate: string | null, before: number, after: nu
 export const limitMs = (contest: Contest) => (contest.timing?.limitMin ?? 0) * 60_000;
 
 /** Secondes entières au-delà du temps limite (0 : dans les temps, ou pas de limite). */
-export function overSeconds(contest: Contest, ms: number | null): number {
-  const limit = limitMs(contest);
+export const overSeconds = (contest: Contest, ms: number | null) => overLimit(limitMs(contest), ms);
+export function overLimit(limit: number, ms: number | null): number {
   return limit && ms !== null ? Math.max(0, Math.floor((ms - limit) / 1000)) : 0;
 }
 
@@ -223,6 +224,8 @@ export interface PenaltyResult {
   undecided: PenaltyLine | null;
   /** L'organisateur a annulé la pénalité de temps. */
   waived: boolean;
+  /** Chronos en plus dont l'organisateur a annulé la pénalité. */
+  waivedTimers: { id: string; name: string }[];
 }
 
 /** Décision datée de maintenant. */
@@ -246,8 +249,12 @@ export function penaltiesOf(contest: Contest, p: Participant, all: Penalty[]): P
   const over = p.status === 'done' ? overSeconds(contest, elapsed(p, 0)) : 0;
   const { points = 0, perMinute = false } = contest.timing ?? {};
   let undecided: PenaltyLine | null = null;
-  const counted = mine.find((x) => x.kind === 'timeCounted');
-  const waived = mine.some((x) => x.kind === 'timeWaived');
+  // Une décision sur un chrono en plus a son propre identifiant : elle ne touche pas le chrono principal.
+  const extra = (id: string) => `${timePenaltyId(p.id)}_${id}`;
+  const main = mine.filter((x) => !x.id.startsWith(extra('')));
+  const counted = main.find((x) => x.kind === 'timeCounted');
+  const waived = main.some((x) => x.kind === 'timeWaived');
+  const waivedTimers: PenaltyResult['waivedTimers'] = [];
   if (over && points && !waived) {
     const line = {
       id: timePenaltyId(p.id),
@@ -259,6 +266,14 @@ export function penaltiesOf(contest: Contest, p: Participant, all: Penalty[]): P
     if (p.autoEnded && !counted) undecided = line;
     else lines.unshift(line);
   }
+  for (const t of [...allTimers(contest)].reverse()) {
+    const run = runOf(p, t.id);
+    const late = run?.endedAt ? overLimit(t.limitMin * 60_000, run.endedAt - run.startedAt) : 0;
+    if (!late || !t.points) continue;
+    const id = extra(t.id);
+    if (mine.some((x) => x.id === id && x.kind === 'timeWaived')) waivedTimers.unshift({ id, name: t.name });
+    else lines.unshift({ id, name: `${t.name} : temps dépassé`, points: t.perMinute ? t.points * Math.ceil(late / 60) : t.points, reason: `+${clockText(late * 1000)}`, auto: true });
+  }
   const dq = mine.find((x) => x.kind === 'disqualified');
-  return { lines, points: lines.reduce((s, l) => s + l.points, 0), disqualified: dq ? signed(dq) || 'Sans motif' : null, undecided, waived: waived && over > 0 };
+  return { lines, points: lines.reduce((s, l) => s + l.points, 0), disqualified: dq ? signed(dq) || 'Sans motif' : null, undecided, waived: waived && over > 0, waivedTimers };
 }

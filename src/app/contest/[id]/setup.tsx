@@ -107,7 +107,7 @@ export default function Setup() {
   const giverNames = seatChoices(draft).filter((c) => givers.includes(c.id)).flatMap((c) => c.judges);
 
   // Un siège supprimé n'ouvre plus d'étape. Sans réglage, un ancien concours reste sans étapes.
-  const steps = draft.steps && allSteps(draft).map((s, i) => ({ ...s, name: s.name.trim() || `Étape ${i + 1}`, ...(s.nextSeats && { nextSeats: keepSeats(draft, s.nextSeats) }) }));
+  const steps = draft.steps && allSteps(draft).map((s, i) => ({ ...s, name: s.name.trim() || `Étape ${i + 1}`, ...(s.nextSeats && { nextSeats: keepSeats(draft, s.nextSeats) }), ...(s.timers && { timers: s.timers.map((t, n) => ({ ...t, name: t.name.trim() || `Chrono ${n + 1}`, seats: keepSeats(draft, t.seats) })) }) }));
 
   const save = async () => {
     const current = contest ?? draft;
