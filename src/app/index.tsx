@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 
 import type { IconName } from '@/components/Icon';
 import { DeviceNumber } from '@/components/DeviceNumber';
@@ -12,7 +12,7 @@ import { buildContest, MAX_TABLES } from '@/lib/newContest';
 import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type AccessRole, type Membership } from '@/lib/types';
 import { compareVersions } from '@/lib/compareVersions';
 import { APP_VERSION } from '@/lib/version';
-import { font } from '@/theme/tokens';
+import { font, space } from '@/theme/tokens';
 
 export default function Home() {
   const backend = useBackend();
@@ -27,6 +27,8 @@ export default function Home() {
   // Créer un concours demande un code créateur, saisi une fois par appareil.
   const [askCreator, setAskCreator] = useState(false);
   const [creatorCode, setCreatorCode] = useState('');
+  // Bouton de synchro : seulement après un appui long sur la version.
+  const [showSync, setShowSync] = useState(false);
 
   const join = async () => {
     if (await joinWith(code)) setCode('');
@@ -172,26 +174,34 @@ export default function Home() {
           </Card>
         )}
 
-        <NavCard
-          icon="cloud"
-          tone={synced ? 'success' : connectionError ? 'danger' : 'warning'}
-          title={
-            synced
-              ? 'Synchronisation active'
-              : settings.mode === 'firebase'
-                ? 'Problème de connexion'
-                : 'Mode démo'
-          }
-          sub={
-            synced
-              ? `Projet ${settings.firebase.projectId}`
-              : settings.mode === 'firebase'
-                ? 'Touche pour voir le détail'
-                : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
-          }
-          onPress={() => router.push('/settings')}
-        />
-        <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
+        {/* Caché : l'état de la synchro est déjà dans l'en-tête, et les réglages ne servent qu'à l'organisateur. */}
+        {showSync && (
+          <NavCard
+            icon="cloud"
+            tone={synced ? 'success' : connectionError ? 'danger' : 'warning'}
+            title={
+              synced
+                ? 'Synchronisation active'
+                : settings.mode === 'firebase'
+                  ? 'Problème de connexion'
+                  : 'Mode démo'
+            }
+            sub={
+              synced
+                ? 'Touche pour ouvrir les réglages'
+                : settings.mode === 'firebase'
+                  ? 'Touche pour voir le détail'
+                  : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
+            }
+            onPress={() => router.push('/settings')}
+          />
+        )}
+        <Pressable
+          onLongPress={() => setShowSync((v) => !v)}
+          accessibilityHint="Appui long : afficher ou cacher la synchronisation"
+          style={{ padding: space.md }}>
+          <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
+        </Pressable>
       </Split>
     </Screen>
   );

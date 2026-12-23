@@ -41,6 +41,7 @@ package `com.championnat.gestionship`, `championnat.apk`, clé de signature, pro
 
 L'app est **déjà reliée au projet Firebase `championgestionnary`** (`src/lib/firebaseProject.ts`) : rien à saisir sur les tablettes.
 L'écran *Synchronisation* permet de passer en mode démo ou de coller la config d'un autre projet, sans recompiler.
+Son bouton est caché : un **appui long sur le numéro de version**, en bas de l'accueil, l'affiche ou le cache. Les champs Firebase sont vides tant qu'on utilise le projet de l'app.
 
 ## Accès par rôle (codes personnels / QR code)
 

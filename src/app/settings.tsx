@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DeviceNumber } from '@/components/DeviceNumber';
 import { Button, Card, Field, H2, Muted, Screen, Segmented, T } from '@/components/ui';
 import { useBackendCtx, type AppSettings } from '@/lib/BackendContext';
+import { FIREBASE_PROJECT } from '@/lib/firebaseProject';
 import { APP_VERSION } from '@/lib/version';
 import { C } from '@/theme/tokens';
 
@@ -18,10 +19,13 @@ function parseSnippet(text: string): Partial<AppSettings['firebase']> {
   };
 }
 
+const EMPTY: AppSettings['firebase'] = { apiKey: '', projectId: '', appId: '', authDomain: '' };
+
 export default function Settings() {
   const { settings, saveSettings, connectionError } = useBackendCtx();
   const [mode, setMode] = useState(settings.mode);
-  const [fb, setFb] = useState(settings.firebase);
+  // Le projet fourni avec l'app n'est pas affiché : champs vides = projet de l'app.
+  const [fb, setFb] = useState(settings.firebase.projectId === FIREBASE_PROJECT.projectId ? EMPTY : settings.firebase);
   const [snippet, setSnippet] = useState('');
 
   const applySnippet = (text: string) => {
@@ -35,7 +39,8 @@ export default function Settings() {
     }));
   };
 
-  const valid = mode === 'local' || (fb.apiKey && fb.projectId && fb.appId);
+  const builtIn = ![fb.apiKey, fb.projectId, fb.appId].some((v) => v.trim());
+  const valid = mode === 'local' || builtIn || (fb.apiKey.trim() && fb.projectId.trim() && fb.appId.trim());
 
   return (
     <Screen
@@ -47,7 +52,7 @@ export default function Settings() {
           title="Enregistrer"
           disabled={!valid}
           onPress={async () => {
-            await saveSettings({ mode, firebase: fb });
+            await saveSettings({ mode, firebase: builtIn ? FIREBASE_PROJECT : fb });
             router.back();
           }}
         />
@@ -72,6 +77,7 @@ export default function Settings() {
       {mode === 'firebase' && (
         <Card>
           <H2>Configuration Firebase</H2>
+          <Muted>Laisse vide pour utiliser la synchronisation fournie avec l'app. À remplir seulement pour utiliser ton propre projet Firebase.</Muted>
           {connectionError && settings.mode === 'firebase' && (
             <T style={{ color: C.danger }}>Erreur de connexion : {connectionError}</T>
           )}
