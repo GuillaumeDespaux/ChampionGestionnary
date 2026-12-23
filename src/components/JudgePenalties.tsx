@@ -4,6 +4,7 @@ import { Alert, View } from 'react-native';
 import { useBackend, usePenalties } from '@/lib/BackendContext';
 import { judgeName, type SeatInfo } from '@/lib/judges';
 import { decision, DISQUALIFY, penaltiesFor, penaltiesOf, TIME, timePenaltyId } from '@/lib/passage';
+import { follows } from '@/lib/phases';
 import { softName } from '@/lib/softName';
 import { newId, type Contest, type Participant, type Penalty } from '@/lib/types';
 import { C } from '@/theme/tokens';
@@ -22,7 +23,7 @@ export function JudgePenalties({ contest, participants, seat, current }: { conte
   const [reason, setReason] = useState('');
   if (!judge || !allowed.length) return null;
 
-  const mine = participants.filter((p) => p.tableId && seat.tableIds.includes(p.tableId) && p.status !== 'withdrawn');
+  const mine = participants.filter((p) => follows(contest, seat, p) && p.status !== 'withdrawn');
   const found = mine.filter((p) => String(p.bib) === number.trim());
   const p = found.length === 1 ? found[0] : undefined;
   const type = allowed.find((x) => x.id === typeId);

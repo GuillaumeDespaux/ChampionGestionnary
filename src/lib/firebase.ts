@@ -29,7 +29,7 @@ import {
 import type { Backend, BackendEvents, Connection, ScoreFilter, Unsubscribe } from './backend';
 import { membershipFromCode, sortParticipants, strongest } from './backend';
 import { getDeviceName } from './device';
-import { DiskCache, withPending, type Docs } from './offline';
+import { DiskCache, withPending, type Docs, type PendingWrite } from './offline';
 import type {
   AccessCode,
   BlockedDevice,
@@ -757,8 +757,22 @@ export class FirebaseBackend implements Backend {
     await this.write([{ kind: 'delete', path: ['contests', contestId, 'penalties', id] }]);
   }
 
-  async deleteParticipant(contestId: string, id: string) {
-    await this.write([{ kind: 'delete', path: ['contests', contestId, 'participants', id] }]);
+  async deleteParticipant(contestId: string, reset: MarksReset, scoredIds: string[]) {
+    await this.write([...this.erase(contestId, reset, scoredIds), { kind: 'delete', path: ['contests', contestId, 'participants', reset.participantId] }]);
+  }
+
+  /** La ligne d'historique, puis tout ce qu'elle efface. */
+  private erase(contestId: string, reset: MarksReset, scoredIds: string[]): PendingWrite[] {
+    const at = (name: string, id: string) => ['contests', contestId, name, id];
+    const ids = new Set([...reset.marks.map((s) => s.id), ...scoredIds]);
+    return [
+      { kind: 'set', path: at('resets', reset.id), data: { ...reset } },
+      ...[...ids].flatMap((id) => [
+        { kind: 'delete' as const, path: at('scores', id) },
+        { kind: 'delete' as const, path: at('scored', id) },
+      ]),
+      ...reset.penalties.map((x) => ({ kind: 'delete' as const, path: at('penalties', x.id) })),
+    ];
   }
 
   async submitScore(contestId: string, score: Score, change?: ScoreChange | null) {
@@ -780,17 +794,7 @@ export class FirebaseBackend implements Backend {
   }
 
   async resetMarks(contestId: string, reset: MarksReset, scoredIds: string[], patch: Partial<Participant>) {
-    const at = (name: string, id: string) => ['contests', contestId, name, id];
-    const ids = new Set([...reset.marks.map((s) => s.id), ...scoredIds]);
-    await this.write([
-      { kind: 'set', path: at('resets', reset.id), data: reset },
-      ...[...ids].flatMap((id) => [
-        { kind: 'delete' as const, path: at('scores', id) },
-        { kind: 'delete' as const, path: at('scored', id) },
-      ]),
-      ...reset.penalties.map((x) => ({ kind: 'delete' as const, path: at('penalties', x.id) })),
-      { kind: 'update', path: at('participants', reset.participantId), data: patch },
-    ]);
+    await this.write([...this.erase(contestId, reset, scoredIds), { kind: 'update', path: ['contests', contestId, 'participants', reset.participantId], data: patch }]);
   }
 
   watchResets(contestId: string, cb: (r: MarksReset[]) => void) {

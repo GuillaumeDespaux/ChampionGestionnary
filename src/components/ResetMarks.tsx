@@ -4,7 +4,7 @@ import { Alert, View } from 'react-native';
 import { useBackend, useConnection } from '@/lib/BackendContext';
 import { getDeviceName } from '@/lib/device';
 import { penaltiesOf } from '@/lib/passage';
-import { makeReset } from '@/lib/reset';
+import { makeDeletion, makeReset } from '@/lib/reset';
 import { fmt, scorePoints } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
 import type { Contest, MarksReset, Participant, Penalty, Score, ScoredMark } from '@/lib/types';
@@ -117,8 +117,19 @@ export function ResetLines({ contest, p, resets }: { contest: Contest; p: Partic
             Notes réinitialisées à {clock(x.at)}
             {x.device ? ` (tablette ${x.device})` : ''} : {x.reason}
           </Muted>
-          {open &&
-            x.marks.map((s) => {
+          {open && <Erased contest={contest} x={x} />}
+        </View>
+      ))}
+      <Button fit title={open ? 'Masquer les notes effacées' : 'Voir les notes effacées'} icon={open ? 'up' : 'down'} variant="ghost" onPress={() => setOpen(!open)} />
+    </View>
+  );
+}
+
+/** Tout ce qu'une remise à zéro ou une suppression a effacé. */
+function Erased({ contest, x }: { contest: Contest; x: MarksReset }) {
+  return (
+    <>
+            {x.marks.map((s) => {
               const role = contest.roles.find((r) => r.id === s.roleId);
               return (
                 <Muted key={s.id}>
@@ -131,21 +142,92 @@ export function ResetLines({ contest, p, resets }: { contest: Contest; p: Partic
                 </Muted>
               );
             })}
-          {open &&
-            x.penalties.map((y) => (
+          {x.penalties.map((y) => (
               <Muted key={y.id}>
                 Pénalité effacée : {[y.name || (y.kind === 'timeWaived' ? 'Temps dépassé non compté' : ''), y.points > 0 && `−${fmt(y.points)} pts`, y.reason, y.judgeName].filter(Boolean).join(' · ')}
               </Muted>
             ))}
-          {open && x.clock?.startedAt && (
+          {!!x.clock?.startedAt && (
             <Muted>
               Chrono effacé : départ à {clock(x.clock.startedAt)}
               {x.clock.endedAt ? `, fin à ${clock(x.clock.endedAt)}` : ''}
             </Muted>
           )}
-        </View>
-      ))}
-      <Button fit title={open ? 'Masquer les notes effacées' : 'Voir les notes effacées'} icon={open ? 'up' : 'down'} variant="ghost" onPress={() => setOpen(!open)} />
-    </View>
+    </>
+  );
+}
+
+/** Supprime un participant, avec ses notes et ses pénalités. Organisateur seulement. */
+export function DeleteParticipant({ contest, p, scores, marks, penalties, onClose }: { contest: Contest; p: Participant; scores: Score[]; marks: ScoredMark[]; penalties: Penalty[]; onClose: () => void }) {
+  const backend = useBackend();
+  const offline = useConnection() !== 'online';
+  const [reason, setReason] = useState('');
+  const [bib, setBib] = useState('');
+  const [saving, setSaving] = useState(false);
+  const mine = marks.filter((m) => m.participantId === p.id);
+  const given = penalties.filter((x) => x.participantId === p.id);
+  const lost = [mine.length > 0 && many(mine.length, 'note'), given.length > 0 && many(given.length, 'pénalité'), !!p.startedAt && 'son chrono'].filter(Boolean);
+
+  const apply = async () => {
+    setSaving(true);
+    try {
+      const who = { uid: backend.deviceUid(), device: await getDeviceName(), reason: reason.trim() || 'Sans motif', at: Date.now() };
+      await backend.deleteParticipant(contest.id, makeDeletion(p, scores, penalties, who), mine.map((m) => m.id));
+      onClose();
+    } catch (e) {
+      Alert.alert('Suppression impossible', e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card style={{ backgroundColor: C.cardAlt }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <H2>Supprimer {softName(p.name)}</H2>
+        <IconButton icon="close" label="Fermer la suppression" onPress={onClose} />
+      </Row>
+      {contest.resultsPublished ? (
+        <Muted>Le classement est publié. Masque-le d&apos;abord, puis reviens ici.</Muted>
+      ) : (
+        <>
+          {lost.length > 0 ? (
+            <T style={{ color: C.danger, fontWeight: '700' }}>Attention, tu effaces aussi : {lost.join(', ')}. Il sort du classement.</T>
+          ) : (
+            <T>Sa fiche disparaît de toutes les tablettes.</T>
+          )}
+          <Muted>On ne peut pas annuler. S&apos;il abandonne, choisis plutôt « Déclarer forfait ». La suppression reste notée en bas de « Participants ».</Muted>
+          <Field label="Motif (facultatif)" value={reason} onChangeText={setReason} placeholder="Inscrit deux fois, erreur de saisie…" />
+          <Field label={`Tape son numéro (${p.bib}) pour confirmer *`} value={bib} onChangeText={setBib} keyboardType="number-pad" />
+          {offline && <T style={{ color: C.danger }}>Cette tablette est hors ligne. Attends le retour du réseau.</T>}
+          <Button title="Supprimer" icon="trash" variant="danger" loading={saving} disabled={offline || bib.trim() !== String(p.bib)} onPress={apply} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Participants supprimés, avec ce qui a été effacé. */
+export function DeletedList({ contest, resets }: { contest: Contest; resets: MarksReset[] }) {
+  const [open, setOpen] = useState(false);
+  const list = resets.filter((x) => x.deleted).sort((a, b) => b.at - a.at);
+  if (!list.length) return null;
+  return (
+    <Card>
+      <Button fit title={`Participants supprimés (${list.length})`} icon={open ? 'up' : 'down'} variant="ghost" onPress={() => setOpen(!open)} />
+      {open &&
+        list.map((x) => (
+          <View key={x.id} style={{ gap: 2 }}>
+            <T style={{ fontWeight: '700' }}>
+              {x.deleted!.bib}. {softName(x.deleted!.name)}
+            </T>
+            <Muted>
+              Supprimé à {clock(x.at)}
+              {x.device ? ` (tablette ${x.device})` : ''} : {x.reason}
+            </Muted>
+            <Erased contest={contest} x={x} />
+          </View>
+        ))}
+    </Card>
   );
 }

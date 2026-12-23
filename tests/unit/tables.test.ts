@@ -22,7 +22,7 @@ test('tables : seuls les sièges qui existent encore attribuent', () => {
 
 test('tables : arrivés sans table, dans l’ordre de passage', () => {
   const list = [p('a', 1), p('b', 2, { order: 1 }), p('c', 3, { tableId: 't1' }), p('d', 4, { status: 'registered' }), p('e', 5, { status: 'withdrawn' })];
-  assert.deepEqual(toSeat(list).map((x) => x.id), ['b', 'a']);
+  assert.deepEqual(toSeat(contest, list).map((x) => x.id), ['b', 'a']);
 });
 
 test('tables : la moins chargée d’abord, forfaits non comptés', () => {
@@ -40,7 +40,7 @@ test('tables : plus de changement après le départ ou une note', () => {
 });
 
 test('tables : le juge signe avec un siège qu’il tient', () => {
-  const seat = { seatId: 'i1', tableIds: ['t2', 't3'] } as SeatInfo;
-  assert.deepEqual(seatPatch('t1', seat), { tableId: 't1', tableBy: 't2|i1' });
-  assert.deepEqual(seatPatch('t1'), { tableId: 't1' });
+  const seat = { seatId: 'i1', phase: 'live', tableIds: ['t2', 't3'] } as SeatInfo;
+  assert.deepEqual(seatPatch({ tableId: 't1' }, seat), { tableId: 't1', tableBy: 't2|i1' });
+  assert.deepEqual(seatPatch({ tableId: 't1' }), { tableId: 't1' });
 });

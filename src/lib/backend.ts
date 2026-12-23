@@ -88,7 +88,8 @@ export interface Backend {
   updateParticipant(contestId: string, id: string, patch: Partial<Participant>): Promise<void>;
   /** Plusieurs fiches en une seule fois (ordre de passage). */
   updateParticipants(contestId: string, changes: { id: string; patch: Partial<Participant> }[]): Promise<void>;
-  deleteParticipant(contestId: string, id: string): Promise<void>;
+  /** Efface la fiche, ses notes et ses pénalités, et garde la ligne d'historique (`reset.deleted`). */
+  deleteParticipant(contestId: string, reset: MarksReset, scoredIds: string[]): Promise<void>;
 
   /** Pénalités et disqualifications : organisateur seulement. */
   /** judgeId : seulement les pénalités données par ce juge. */

@@ -111,9 +111,9 @@ test('horloge : écart avec le serveur, petite imprécision et réponse lente ig
 test('chrono : le juge voit les arrivés de ses tables, dans l’ordre de passage', () => {
   const at = (id: string, bib: number, extra = {}) => person(id, bib, { status: 'arrived', tableId: 't1', ...extra });
   const list = [at('a', 1), at('b', 2, { order: 1 }), at('c', 3, { tableId: 't2' }), at('d', 4, { status: 'registered' }), at('e', 5, { tableId: null })];
-  assert.deepEqual(nextUp({ tables: contest.tables }, list, ['t1']).map((p) => p.id), ['b', 'a', 'e']);
+  assert.deepEqual(nextUp({ roles: [], tables: contest.tables }, list, ['t1']).map((p) => p.id), ['b', 'a', 'e']);
   // Plusieurs tables : sans table, il attend qu'on lui en attribue une.
-  const two = { tables: [...contest.tables, { id: 't2', name: 'T2', judges: {} }] };
+  const two = { roles: [], tables: [...contest.tables, { id: 't2', name: 'T2', judges: {} }] };
   assert.deepEqual(nextUp(two, list, ['t1']).map((p) => p.id), ['b', 'a']);
   assert.deepEqual(nextUp(two, list, ['t1', 't2']).map((p) => p.id), ['b', 'a', 'c']);
 });

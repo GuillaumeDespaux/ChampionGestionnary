@@ -1,5 +1,6 @@
-import { allSeats, keepSeats, seatDone } from './judges';
-import type { Contest, Participant, Penalty, ScoredMark } from './types';
+import { allSeats, keepSeats, placementKeys, seatDone, type SeatInfo } from './judges';
+import { clockIndex, currentStep, follows, hasPrep, hasTasting, nextStep, placeOf, stepsOf, tastingTables } from './phases';
+import { STATUS_LABELS, type Contest, type Participant, type Penalty, type ScoredMark, type Stage } from './types';
 
 type Mark = Pick<ScoredMark, 'participantId' | 'tableId' | 'seatId'>;
 
@@ -41,9 +42,9 @@ export function undoPatch(p: Participant): Partial<Participant> {
   // Sans noAutoEnd, un candidat déjà noté par tous serait terminé à nouveau tout de suite.
   return { status: 'ongoing', endedAt: null, autoEnded: false, noAutoEnd: true };
 }
-/** « Marquer arrivé » touché par erreur : possible tant que le passage n'a pas commencé et que personne ne l'a noté. */
+/** « Marquer arrivé » touché par erreur : possible tant qu'il n'est entré dans aucune étape, que le passage n'a pas commencé et que personne ne l'a noté. */
 export const canUnarrive = (p: Participant, marks: { participantId: string }[]) =>
-  p.status === 'arrived' && !p.startedAt && !marks.some((m) => m.participantId === p.id);
+  p.status === 'arrived' && !p.startedAt && !p.prepAt && !marks.some((m) => m.participantId === p.id);
 /** Le candidat redevient « Inscrit » et garde sa table. */
 export const unarrivePatch = (p: Participant, at: number, device: string): Partial<Participant> => ({
   status: 'registered',
@@ -52,12 +53,62 @@ export const unarrivePatch = (p: Participant, at: number, device: string): Parti
 });
 export const requeuePatch = (): Partial<Participant> => ({ status: 'arrived', startedAt: null, endedAt: null, autoEnded: false, noAutoEnd: false });
 
+// ---------- Étapes avant et après le chrono ----------
+
+/** Arrivé, attend d'entrer dans la première étape. */
+export const isExpected = (p: Participant) => p.status === 'arrived' && !p.prepAt;
+export const inPrep = (p: Participant) => p.status === 'arrived' && !!p.prepAt;
+/** `seat` : siège du juge qui le fait entrer (vérifié par les règles Firestore). Absent : l'organisateur. */
+export const prepPatch = (enter: boolean, now: number, seat?: string): Partial<Participant> => ({ prepAt: enter ? now : null, ...(seat ? { prepSeat: seat } : { step: 0 }) });
+
+/** Ouvre l'étape suivante. `seat` : siège du juge qui le décide (vérifié par les règles Firestore). */
+export const stepPatch = (contest: Contest, p: Participant, seat?: SeatInfo): Partial<Participant> => ({
+  step: currentStep(contest, p) + 1,
+  ...(seat && { stepBy: placementKeys(seat)[0] }),
+});
+
+/** Étape affichée. « tasting » : de l'arrêt du chrono à la dernière note attendue. */
+export function stageOf(contest: Contest, marks: Mark[], p: Participant): Stage {
+  if (inPrep(p) && hasPrep(contest)) return 'prep';
+  return p.status === 'done' && hasTasting(contest) && !allMarksIn(contest, marks, p) ? 'tasting' : p.status;
+}
+
+/** « En cours », « Terminé », ou le nom de l'étape donné par l'organisateur. */
+export function stageLabel(contest: Contest, marks: Mark[], p: Participant): string {
+  const stage = stageOf(contest, marks, p);
+  return stage === 'prep' || stage === 'tasting' ? stepsOf(contest)[currentStep(contest, p)].name : STATUS_LABELS[stage];
+}
+/** Candidats à cette étape en ce moment, dans l'ordre où ils y sont entrés. */
+export const atStep = (contest: Contest, marks: Mark[], participants: Participant[], index: number) =>
+  participants
+    .filter((p) => ['prep', 'tasting'].includes(stageOf(contest, marks, p)) && currentStep(contest, p) === index)
+    .sort((a, b) => (a.endedAt ?? a.prepAt ?? 0) - (b.endedAt ?? b.prepAt ?? 0));
+
+/** Sièges dont la note manque encore, pour dire à l'organisateur qui on attend. */
+export const missingSeats = (contest: Contest, marks: Mark[], p: Participant) =>
+  allSeats(contest).filter((s) => follows(contest, s, p) && !seatDone(contest, marks, s, p));
+
+/** Une note d'avant le chrono manque encore. */
+export const prepMissing = (contest: Contest, marks: Mark[], p: Participant) => missingSeats(contest, marks, p).some((s) => s.phase === 'prep');
+/** Notes qui manquent à l'étape où il en est. */
+export const missingHere = (contest: Contest, marks: Mark[], p: Participant) => missingSeats(contest, marks, p).filter((s) => s.step === currentStep(contest, p));
+
+/** Plusieurs tables à part, et la sienne n'est pas choisie : ses juges ne le voient pas. */
+export const apartMissing = (contest: Contest, p: Participant) => tastingTables(contest).length > 1 && allSeats(contest).some((s) => s.apart) && !placeOf(contest, true, p);
+
+/** Candidats dont l'étape suivante s'ouvre toute seule : toutes les notes de leur étape sont là. */
+export const toAdvance = (contest: Contest, marks: Mark[], participants: Participant[]): Participant[] =>
+  participants.filter((p) => {
+    const step = stepsOf(contest)[currentStep(contest, p)];
+    return !!nextStep(contest, p) && !step.manual && !(step.apart && apartMissing(contest, p)) && !missingHere(contest, marks, p).length;
+  });
+
 // ---------- Qui lance le chrono ----------
 
-/** Candidats arrivés que ces tables attendent, dans l'ordre de passage. Sans table : seulement si le concours n'en a qu'une. */
-export function nextUp(contest: Pick<Contest, 'tables'>, participants: Participant[], tableIds: string[]): Participant[] {
+/** Candidats arrivés que ces tables attendent, dans l'ordre de passage, à la dernière étape d'avant le chrono s'il y en a une. Sans table : seulement si le concours n'en a qu'une. */
+export function nextUp(contest: Pick<Contest, 'tables' | 'roles' | 'steps'>, participants: Participant[], tableIds: string[]): Participant[] {
   return participants
-    .filter((p) => p.status === 'arrived' && (p.tableId ? tableIds.includes(p.tableId) : contest.tables.length === 1))
+    .filter((p) => (hasPrep(contest) ? inPrep(p) && currentStep(contest, p) === clockIndex(contest) - 1 : p.status === 'arrived') && (p.tableId ? tableIds.includes(p.tableId) : contest.tables.length === 1))
     .sort(byPassage);
 }
 
@@ -72,8 +123,8 @@ export function lastStopped(participants: Participant[], tableIds: string[]): Pa
 
 /** Tous les juges attendus ont noté : le passage peut se terminer tout seul. */
 export function allMarksIn(contest: Contest, marks: Mark[], p: Participant): boolean {
-  if (!p.tableId) return false;
-  const seats = allSeats(contest).filter((s) => s.tableIds.includes(p.tableId!));
+  if (!p.tableId || apartMissing(contest, p)) return false;
+  const seats = allSeats(contest).filter((s) => follows(contest, s, p));
   return seats.length > 0 && seats.every((s) => seatDone(contest, marks, s, p));
 }
 

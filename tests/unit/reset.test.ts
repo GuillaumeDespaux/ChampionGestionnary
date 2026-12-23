@@ -19,7 +19,7 @@ test('remise à zéro : toutes ses notes, à toutes les tables, et rien d\'autre
   assert.deepEqual(reset.marks[0].values, { a: 80 });
   assert.deepEqual([reset.penalties, reset.clock, reset.reason, reset.device], [[], null, 'erreur', '3']);
   // Le passage reste terminé : seules les notes sont à refaire.
-  assert.deepEqual(patch, { markRound: 1 });
+  assert.deepEqual(patch, { markRound: 1, step: 0 });
 });
 
 test('remise à zéro : les pénalités partent sans la décision sur le temps, qui suit le chrono', () => {
@@ -30,7 +30,7 @@ test('remise à zéro : les pénalités partent sans la décision sur le temps, 
 test('remise à zéro : passage à refaire, le candidat attend de nouveau', () => {
   const { reset, patch } = makeReset({ ...p, markRound: 2 }, scores, penalties, { penalties: true, redo: true }, who);
   assert.deepEqual(reset.clock, { startedAt: 10, endedAt: 20 });
-  assert.deepEqual(patch, { markRound: 3, status: 'arrived', startedAt: null, endedAt: null, autoEnded: false, noAutoEnd: false });
+  assert.deepEqual(patch, { markRound: 3, step: 0, status: 'arrived', startedAt: null, endedAt: null, autoEnded: false, noAutoEnd: false });
 });
 
 test('historique : la correction garde son tour de notation', () => {

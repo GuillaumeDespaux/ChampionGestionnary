@@ -62,6 +62,24 @@ export interface RoamingSeat {
   tableIds: string[];
 }
 
+/** Une étape du parcours d'un candidat. L'ordre de la liste est celui du concours, choisi par l'organisateur. */
+export interface Step {
+  id: string;
+  name: string;
+  /** L'étape du chrono : il y en a une, et une seule. */
+  clock?: boolean;
+  /** Types de jury qui notent à cette étape, en même temps. Un type n'est que dans une étape. */
+  roleIds: string[];
+  /** Après le chrono : aux tables à part (tastingTables), pas à la table du passage. */
+  apart?: boolean;
+  /** L'étape suivante s'ouvre quand un juge de `nextSeats` (ou l'organisateur) le décide, et non dès la dernière note. */
+  manual?: boolean;
+  nextSeats?: string[];
+}
+
+/** Moment d'une étape : avant le chrono, pendant, ou après l'arrêt. */
+export type JuryPhase = 'prep' | 'live' | 'tasting';
+
 /** Un juge du concours. Sans siège (voir Contest.placements), il est en réserve. */
 export interface JudgePerson {
   id: string;
@@ -121,6 +139,12 @@ export interface Contest {
   roaming?: RoamingSeat[];
   /** Types de jury itinérants où une seule note par candidat suffit : les juges se partagent les candidats. */
   sharedRoleIds?: string[];
+  /** Parcours du candidat, dans l'ordre. Absent : une seule étape, le passage. */
+  steps?: Step[];
+  /** Résumé des étapes pour les règles Firestore (voir flowOf) : rang de l'étape de chaque type de jury, et sièges qui ouvrent la suite à la main. */
+  flow?: { clock: number; last: number; roles: Record<string, number>; manual: Record<string, string[]> };
+  /** Tables à part de celles où l'on cuisine, pour les étapes `apart`. */
+  tastingTables?: JuryTable[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];
   /** Départage des égalités, dans l'ordre : « role:<id> » (type de jury) ou « crit:<id> » (critère). */
@@ -205,7 +229,7 @@ export interface ScoreChange {
   round?: number;
 }
 
-/** Remise à zéro des notes d'un candidat (contests/{id}/resets/{id}), avec tout ce qui a été effacé. Organisateur seulement, jamais modifiée. */
+/** Remise à zéro des notes d'un candidat, ou suppression du participant (contests/{id}/resets/{id}), avec tout ce qui a été effacé. Organisateur seulement, jamais modifiée. */
 export interface MarksReset {
   id: string;
   participantId: string;
@@ -218,6 +242,8 @@ export interface MarksReset {
   penalties: Penalty[];
   /** null : le chrono a été gardé. */
   clock: Pick<Participant, 'startedAt' | 'endedAt'> | null;
+  /** Le participant a été supprimé, pas seulement ses notes. */
+  deleted?: { bib: number; name: string };
 }
 
 /** Une ligne de l'historique des placements (visible par l'organisateur seulement). */
@@ -324,7 +350,15 @@ export interface Participant {
   status: ParticipantStatus;
   /** Table de jury qui note ce participant (null = pas encore assigné). */
   tableId: string | null;
+  /** Table à part choisie, s'il y en a plusieurs. */
+  tasteId?: string | null;
   arrivedAt: number | null;
+  /** Entré dans la première étape, avant le chrono (il reste « arrivé » jusqu'au chrono), et siège du juge qui l'a fait entrer. */
+  prepAt?: number | null;
+  prepSeat?: string;
+  /** Rang de l'étape ouverte avant ou après le chrono (voir currentStep), et « tableId|seatId » du juge qui l'a ouverte à la main. */
+  step?: number;
+  stepBy?: string;
   startedAt: number | null;
   endedAt: number | null;
   /** Rang dans l'ordre de passage choisi à la main. Absent : ordre des numéros. */
@@ -373,10 +407,15 @@ export type NewParticipant = Pick<
   'bib' | 'name' | 'lastName' | 'firstName' | 'fields' | 'club' | 'category' | 'tableId'
 >;
 
-export const STATUS_LABELS: Record<ParticipantStatus, string> = {
+/** État affiché, plus « prep » et « tasting » : dans une étape d'avant ou d'après le chrono (voir stageOf). Leur nom est celui de l'étape (stageLabel). */
+export type Stage = ParticipantStatus | 'prep' | 'tasting';
+
+export const STATUS_LABELS: Record<Stage, string> = {
   registered: 'Inscrit',
   arrived: 'Arrivé',
+  prep: 'Avant le chrono',
   ongoing: 'En cours',
+  tasting: 'Après le chrono',
   done: 'Terminé',
   withdrawn: 'Forfait',
 };

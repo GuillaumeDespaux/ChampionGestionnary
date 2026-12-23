@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ParticipantStatus } from '@/lib/types';
+import type { Stage } from '@/lib/types';
 import { breakpoint, C, font, maxWidth, radius, space } from '@/theme/tokens';
 
 import { Icon, type IconName } from './Icon';
@@ -31,10 +31,12 @@ const TONES: Record<Tone, { bg: string; fg: string }> = {
   neutral: { bg: C.neutralSoft, fg: C.neutral },
 };
 
-export const STATUS_TONES: Record<ParticipantStatus, Tone> = {
+export const STATUS_TONES: Record<Stage, Tone> = {
   registered: 'neutral',
   arrived: 'primary',
+  prep: 'primary',
   ongoing: 'warning',
+  tasting: 'warning',
   done: 'success',
   withdrawn: 'danger',
 };

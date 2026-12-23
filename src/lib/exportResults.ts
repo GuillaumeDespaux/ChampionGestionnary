@@ -1,7 +1,8 @@
 import { contestFields, fieldText, iconFields, splitName } from './fields';
-import { penaltiesOf, type PenaltyResult } from './passage';
+import { penaltiesOf, stageLabel, type PenaltyResult } from './passage';
+import { allPlaces, countsFor, momentOf, PREP, stepsOf } from './phases';
 import { computeResult, maxTotal, ranking, roleMax, scorePoints, strayMarks, toPoints, type Result } from './scoring';
-import { STATUS_LABELS, type Contest, type Criterion, type Participant, type Penalty, type Score } from './types';
+import { type Contest, type Criterion, type Participant, type Penalty, type Score } from './types';
 
 export type Cell = string | number | null;
 export interface Sheet {
@@ -10,7 +11,7 @@ export interface Sheet {
 }
 
 const round = (n: number | null | undefined) => (n === null || n === undefined ? null : Math.round(n * 100) / 100);
-const tableName = (c: Contest, id: string | null) => c.tables.find((t) => t.id === id)?.name ?? '';
+const tableName = (c: Contest, id: string | null) => allPlaces(c).find((t) => t.id === id)?.name ?? '';
 
 /** Candidats classés, puis ceux qui n'ont pas de note (sans rang). */
 function allRows(contest: Contest, participants: Participant[], scores: Score[], penalties: Penalty[]) {
@@ -35,7 +36,7 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
   const { ranked, others } = allRows(contest, participants, scores, penalties);
   const person = (p: Participant): Cell[] => {
     const { lastName, firstName } = splitName(p);
-    return [p.bib, lastName, firstName, ...fields.map((f) => fieldText(p, f)), tableName(contest, p.tableId), STATUS_LABELS[p.status]];
+    return [p.bib, lastName, firstName, ...fields.map((f) => fieldText(p, f)), tableName(contest, p.tableId), stageLabel(contest, scores, p)];
   };
   const rankingRows: Cell[][] = [
     [
@@ -66,14 +67,14 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
     ['Dossard', 'Candidat', 'Table', 'Type de jury', 'Juge', 'Catégorie', 'Critère', 'Note', 'Points', 'Points max', 'Compte dans le classement'],
   ];
   for (const p of [...ranked.map((r) => r.participant), ...others]) {
-    const stray = new Set(strayMarks(p, scores).map((s) => s.id));
+    const stray = new Set(strayMarks(contest, p, scores).map((s) => s.id));
     for (const s of scores.filter((x) => x.participantId === p.id)) {
       const role = contest.roles.find((r) => r.id === s.roleId);
       for (const c of role?.criteria ?? [])
         detail.push([
           p.bib,
           p.name,
-          tableName(contest, s.tableId),
+          s.tableId === PREP ? stepsOf(contest)[momentOf(contest, s.roleId).step].name : tableName(contest, s.tableId),
           role!.name,
           s.judgeName,
           c.group,
@@ -102,7 +103,7 @@ const num = (n: number | null | undefined) => (n === null || n === undefined ? '
 function candidateHtml(contest: Contest, r: Result, scores: Score[]): string {
   const p = r.participant;
   const blocks = contest.roles.map((role) => {
-    const marks = scores.filter((s) => s.participantId === p.id && s.tableId === p.tableId && s.roleId === role.id);
+    const marks = scores.filter((s) => countsFor(contest, s, p) && s.roleId === role.id);
     if (!marks.length) return `<p class="muted">${esc(role.name)} : aucune note</p>`;
     const head = marks.map((s) => `<th class="n">${esc(s.judgeName || 'Juge')}</th>`).join('');
     const body = role.criteria

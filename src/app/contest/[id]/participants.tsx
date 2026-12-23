@@ -8,7 +8,8 @@ import { GapAlerts } from '@/components/GapAlerts';
 import { OrderEditor } from '@/components/OrderEditor';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
-import { ResetLines, ResetMarks } from '@/components/ResetMarks';
+import { DeletedList, DeleteParticipant, ResetLines, ResetMarks } from '@/components/ResetMarks';
+import { StepButton } from '@/components/StepPanel';
 import { TablePanel } from '@/components/TablePanel';
 import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
@@ -16,18 +17,20 @@ import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePe
 import { chronoNow } from '@/lib/clock';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
-import { byPassage, canUnarrive, endPatch, isWaiting, requeuePatch, startPatch, unarrivePatch, undoPatch, withdrawPatch } from '@/lib/passage';
+import { byPassage, canUnarrive, endPatch, isWaiting, missingHere, prepPatch, requeuePatch, stageLabel, stageOf, startPatch, unarrivePatch, undoPatch, withdrawPatch } from '@/lib/passage';
+import { judgeName } from '@/lib/judges';
+import { allPlaces, groupLabel, hasPrep, hasTasting, nextStep, placeNow, stepsOf, tastingTables } from '@/lib/phases';
 import { getDeviceName } from '@/lib/device';
 import { softName } from '@/lib/softName';
-import { tableSeats } from '@/lib/tables';
+import { picksTaste, tableSeats, tasteFixed, toSeat } from '@/lib/tables';
 import { computeResult, fmt, hasMarks, strayMarks } from '@/lib/scoring';
-import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type ParticipantStatus, type Quantities } from '@/lib/types';
+import { STATUS_LABELS, type FieldValue, type Participant, type ParticipantField, type Quantities, type Stage } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
-type Filter = 'all' | ParticipantStatus;
-const ORDER: ParticipantStatus[] = ['ongoing', 'arrived', 'registered', 'done', 'withdrawn'];
+type Filter = 'all' | Stage;
+const ORDER: Stage[] = ['ongoing', 'tasting', 'prep', 'arrived', 'registered', 'done', 'withdrawn'];
 // L'accueil attend ceux qui ne sont pas encore là.
-const RECEPTION_ORDER: ParticipantStatus[] = ['registered', 'arrived', 'ongoing', 'done', 'withdrawn'];
+const RECEPTION_ORDER: Stage[] = ['registered', 'arrived', 'prep', 'ongoing', 'tasting', 'done', 'withdrawn'];
 
 export default function Participants() {
   const { id, fields: openFields } = useLocalSearchParams<{ id: string; fields?: string }>();
@@ -54,31 +57,36 @@ export default function Participants() {
   const [showOrder, setShowOrder] = useState(false);
   const [penalising, setPenalising] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [showMessage, setShowMessage] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const nextBib = useMemo(() => participants.reduce((m, p) => Math.max(m, p.bib), 0) + 1, [participants]);
 
-  const order = isOrg ? ORDER : RECEPTION_ORDER;
+  const order = useMemo(
+    () => (isOrg ? ORDER : RECEPTION_ORDER).filter((s) => (s !== 'prep' || (!!contest && hasPrep(contest))) && (s !== 'tasting' || (!!contest && hasTasting(contest)))),
+    [contest, isOrg],
+  );
   const visible = useMemo(() => {
     const q = norm(search);
+    const stage = (p: Participant) => (contest ? stageOf(contest, marks, p) : p.status);
     // D'abord ceux qui demandent une action : en cours, arrivés, puis inscrits.
     return participants
       .filter(
         (p) =>
-          (filter === 'all' || p.status === filter) &&
+          (filter === 'all' || stage(p) === filter) &&
           (!q ||
             String(p.bib) === q ||
             norm([p.name, listName(p), ...(contest ? [...filledFields(contest, p), ...iconFields(contest, p).map((f) => f.name)] : [])].join(' ')).includes(q)),
       )
-      .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || (isWaiting(a) ? byPassage(a, b) : a.bib - b.bib));
-  }, [contest, participants, filter, search, order]);
+      .sort((a, b) => order.indexOf(stage(a)) - order.indexOf(stage(b)) || (isWaiting(a) ? byPassage(a, b) : a.bib - b.bib));
+  }, [contest, participants, marks, filter, search, order]);
 
   if (!isOrg && access?.role !== 'reception') return <NoAccess />;
   if (!contest) return <Loading />;
 
   const singleTable = contest.tables.length === 1 ? contest.tables[0].id : null;
-  const tableName = (tid: string | null) => contest.tables.find((t) => t.id === tid)?.name ?? 'Sans table';
+  const tableName = (tid: string | null) => allPlaces(contest).find((t) => t.id === tid)?.name ?? 'Sans table';
 
   const homeless = singleTable ? 0 : participants.filter((p) => isWaiting(p) && !p.tableId).length;
 
@@ -163,6 +171,14 @@ export default function Participants() {
       { text: "Annuler l'arrivée", onPress: async () => update(p, unarrivePatch(p, Date.now(), await getDeviceName())) },
     ]);
 
+  const cycleTaste = (p: Participant) => {
+    const fixed = tasteFixed(p, marks);
+    if (fixed) return Alert.alert('Changement impossible', fixed);
+    const list = tastingTables(contest);
+    const i = list.findIndex((t) => t.id === p.tasteId);
+    update(p, { tasteId: list[(i + 1) % list.length].id });
+  };
+
   const start = (p: Participant) => {
     const tid = p.tableId ?? singleTable;
     if (!tid) {
@@ -195,7 +211,14 @@ export default function Participants() {
     );
   };
 
-  const counts = (s: ParticipantStatus) => participants.filter((p) => p.status === s).length;
+  const waitingFor = (p: Participant) => {
+    const who = missingHere(contest, marks, p).map((s) => (s.judge ? judgeName(s.judge) : s.label));
+    const next = nextStep(contest, p);
+    return who.length ? `On attend : ${who.join(', ')}` : next ? `Toutes les notes sont là. Prochaine étape : ${next.name}` : 'Toutes les notes de cette étape sont là';
+  };
+  const filterLabel = (s: Stage) => (s === 'prep' || s === 'tasting' ? groupLabel(contest, s) : STATUS_LABELS[s]);
+
+  const counts = (s: Stage) => participants.filter((p) => stageOf(contest, marks, p) === s).length;
 
   return (
     <Screen
@@ -263,7 +286,7 @@ export default function Participants() {
               />
             ))}
 
-          {isOrg && homeless > 0 && <TablePanel contest={contest} participants={participants} marks={marks} />}
+          {isOrg && (homeless > 0 || toSeat(contest, participants).length > 0) && <TablePanel contest={contest} participants={participants} marks={marks} />}
 
           {isOrg && <GapAlerts contest={contest} participants={participants} scores={scores} />}
 
@@ -306,7 +329,7 @@ export default function Participants() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
           <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
           {order.map((s) => (
-            <Chip key={s} label={`${STATUS_LABELS[s]} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
+            <Chip key={s} label={`${filterLabel(s)} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
           ))}
         </ScrollView>
 
@@ -314,7 +337,9 @@ export default function Participants() {
         {visible.map((p) => {
           const r = computeResult(contest, p, scores, penalties);
           const open = menu === p.id;
-          const stray = strayMarks(p, marks);
+          const stage = stageOf(contest, marks, p);
+          const place = singleTable && placeNow(contest, p) === p.tableId ? '' : tableName(placeNow(contest, p));
+          const stray = strayMarks(contest, p, marks);
           const info = filledFields(contest, p).slice(0, 3);
           if (editing === p.id)
             return (
@@ -339,8 +364,8 @@ export default function Participants() {
                   <View style={{ flex: 1, gap: 6 }}>
                     <T style={{ fontWeight: '700', fontSize: font.lg, lineHeight: 26 }}>{softName(listName(p))}</T>
                     <Row wrap style={{ gap: 8 }}>
-                      <Badge label={STATUS_LABELS[p.status]} tone={STATUS_TONES[p.status]} />
-                      {!singleTable && <Muted style={{ fontWeight: '600' }}>{tableName(p.tableId)}</Muted>}
+                      <Badge label={stageLabel(contest, marks, p)} tone={STATUS_TONES[stage]} />
+                      {!!place && <Muted style={{ fontWeight: '600' }}>{place}</Muted>}
                     </Row>
                   </View>
                 </Row>
@@ -366,6 +391,11 @@ export default function Participants() {
                     {[...new Set(stray.map((m) => tableName(m.tableId)))].join(', ')}. Remets ce candidat à cette table pour
                     {stray.length > 1 ? ' les' : ' la'} compter.
                   </T>
+                )}
+                {isOrg && (stage === 'tasting' || stage === 'prep') && (
+                  <Muted>
+                    {stage === 'tasting' && !placeNow(contest, p) ? 'Choisis sa table à part.' : waitingFor(p)}
+                  </Muted>
                 )}
                 {isOrg && r.received > 0 && (
                   <Muted>
@@ -424,6 +454,9 @@ export default function Participants() {
               {resetting === p.id && (
                 <ResetMarks contest={contest} p={p} scores={scores} marks={marks} penalties={penalties} onClose={() => setResetting(null)} />
               )}
+              {deleting === p.id && (
+                <DeleteParticipant contest={contest} p={p} scores={scores} marks={marks} penalties={penalties} onClose={() => setDeleting(null)} />
+              )}
               {open && (
                 <Row wrap>
                   <Button
@@ -449,26 +482,29 @@ export default function Participants() {
                   {p.status === 'done' && !contest.resultsPublished && !hasMarks(p, marks) && (
                     <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
                   )}
+                  {hasPrep(contest) && p.status === 'arrived' && (
+                    <Button title={p.prepAt ? `Sortir de « ${stepsOf(contest)[0].name} »` : `Faire entrer : « ${stepsOf(contest)[0].name} »`} variant="secondary" onPress={() => update(p, prepPatch(!p.prepAt, chronoNow()))} />
+                  )}
+                  {(stage === 'prep' || stage === 'tasting') && <StepButton contest={contest} marks={marks} p={p} />}
                   {canUnarrive(p, marks) && <Button title="Annuler l'arrivée" icon="undo" variant="secondary" onPress={() => unarrive(p)} />}
                   {!singleTable && p.status !== 'withdrawn' && p.status !== 'done' && (
                     <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
                   )}
+                  {picksTaste(contest) && p.status !== 'withdrawn' && (
+                    <Button title={`Table à part : ${tableName(p.tasteId ?? null)}`} icon="swap" variant="secondary" onPress={() => cycleTaste(p)} />
+                  )}
                   {p.status !== 'withdrawn' && p.status !== 'done' && (
                     <Button title="Déclarer forfait" variant="danger" onPress={() => update(p, withdrawPatch(p))} />
                   )}
-                  {p.status === 'registered' && (
-                    <Button
-                      title="Supprimer"
-                      icon="trash"
-                      variant="danger"
-                      onPress={() =>
-                        Alert.alert('Supprimer ?', p.name, [
-                          { text: 'Annuler', style: 'cancel' },
-                          { text: 'Supprimer', style: 'destructive', onPress: () => backend.deleteParticipant(id, p.id) },
-                        ])
-                      }
-                    />
-                  )}
+                  <Button
+                    title="Supprimer"
+                    icon="trash"
+                    variant="danger"
+                    onPress={() => {
+                      setDeleting(p.id);
+                      setMenu(null);
+                    }}
+                  />
                 </Row>
               )}
             </Card>
@@ -481,6 +517,7 @@ export default function Participants() {
           ) : (
             <Empty icon="users" title="Personne dans cette liste" text="Change de filtre ou efface la recherche." />
           ))}
+        {isOrg && <DeletedList contest={contest} resets={resets} />}
       </Split>
     </Screen>
   );
