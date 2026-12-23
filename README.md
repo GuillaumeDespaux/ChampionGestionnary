@@ -202,6 +202,7 @@ Chaque écriture (note d'un juge, arrivée, départ, fin de passage…) est **d'
 tablette qu'une fois confirmée par le serveur**. Si le réseau tombe ou si la tablette redémarre, rien n'est perdu :
 les écritures repartent toutes seules, dans l'ordre, au retour du réseau ou au prochain lancement.
 L'en-tête affiche `● Synchronisé`, `N en attente` ou `Hors ligne` (Wi-Fi coupé, ou serveur qui ne répond plus).
+L'heure est affichée juste à côté, sur tous les écrans, pour les tablettes verrouillées sur l'app : c'est l'heure commune du chrono, la même partout.
 Code : `src/lib/firebase.ts` (outbox, état de la connexion).
 
 - **Redémarrage sans réseau** : la tablette garde la dernière version du concours, des participants et des notes qu'elle a le
