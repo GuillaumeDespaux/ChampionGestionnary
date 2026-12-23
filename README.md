@@ -2,7 +2,7 @@
 
 Application Android (tablettes et téléphones) pour gérer un concours **en direct** :
 création du concours, jury (un seul jury ou plusieurs tables de **2 juges**), suivi des participants
-(inscrits → arrivés → en préparation → en cours → dégustation → terminés), écran speaker, saisie des notes par les juges et classement live.
+(inscrits → arrivés → étapes au choix de l’organisateur → terminés), écran speaker, saisie des notes par les juges et classement live.
 
 ## Installer l'app (Android)
 
@@ -124,15 +124,19 @@ disqualification : dans *Participants* ou *Classement*, toujours avec un motif. 
 **les points retirés ne s'affichent que chez l'organisateur**. Pour chaque type de pénalité, la disqualification et la confirmation d'un
 dépassement, l'organisateur choisit aussi les sièges de juge qui peuvent la donner : ils voient son nom, jamais les points, et n'annulent que les leurs. Le jury de table voit aussi le chrono du candidat suivant, pendant qu'il note le précédent.
 
-**Parcours du candidat** (*Gestion → Parcours du candidat*) : chaque type de jury note à son moment, et son écran ne s'ouvre pas avant.
-- *Avant le chrono* (ex. J Préparation) : ce juge fait entrer les candidats arrivés, les note, puis donne les tables. Il n'est pas lié à une table.
-- *Dès le départ* (ex. J Fabrication) : il lance le chrono, note, et l'arrête.
-- *Après l'arrêt* (ex. J Pizza, J Cuisine) : la dégustation s'ouvre quand le chrono s'arrête. Avant, ces juges voient seulement qui cuisine et depuis combien de temps.
+**Parcours du candidat** (*Gestion → Parcours du candidat*) : l'organisateur range lui-même les étapes. Il peut en ajouter, les renommer, les monter,
+les descendre ou les supprimer. L'écran d'un jury s'ouvre quand le candidat arrive à son étape, pas avant.
+- **Qui note** : les jurys d'une même étape notent en même temps ; dans deux étapes, l'un après l'autre (ex. *Pizza*, puis *Cuisine*). Un type de jury n'est que dans une étape. Une étape sans jury est sautée.
+- **Le chrono** : une étape, et une seule, porte le chrono. Avant elle, les juges notent sans table ; celui de la première étape fait entrer les candidats arrivés.
+- **Où**, après le chrono : à la table du passage (four 1 → table 1), ou à une **table à part**. Les tables à part sont communes à toutes les étapes qui en utilisent.
+  S'il y en a plusieurs, celui qui attribue les tables choisit le poste et la table à part en même temps. Elle peut changer jusqu'à la première note qu'on y donne.
+- **La suite** : dès la dernière note de l'étape, ou quand un juge choisi le décide. Avant et après l'étape du chrono, c'est son départ et son arrêt qui comptent.
+  L'organisateur peut toujours faire avancer un candidat, dans *Participants* (menu « … »).
 
-La dégustation se fait à la table du passage (four 1 → table 1, four 2 → table 2), ou à une ou plusieurs **tables de dégustation à part**. S'il y en a plusieurs,
-celui qui attribue les tables choisit le poste et la table de dégustation en même temps ; la moins chargée est proposée. Cette table peut changer jusqu'à la première note de dégustation.
+Un nouveau concours *pizza* propose *Préparation*, *Fabrication* (chrono), puis *Dégustation* (Pizza et Cuisine ensemble). *Préparation* est sautée tant qu'aucun jury n'y est.
+Si la tablette du dernier juge est hors ligne, l'étape suivante s'ouvre quand elle se reconnecte, ou quand l'organisateur fait avancer le candidat.
 Un candidat est *Terminé* quand toutes les notes attendues sont arrivées. Le classement reste masqué jusqu'à ce que l'organisateur le publie.
-Les anciens concours gardent leur fonctionnement tant qu'on ne change pas ces réglages, et le parcours ne change plus une fois des notes données.
+Les anciens concours gardent leur fonctionnement tant qu'on ne change pas ces réglages. L'ordre, les jurys et les lieux ne changent plus une fois des notes données.
 
 **Supprimer un participant** : menu « … » de sa fiche, organisateur seulement, avec son numéro à retaper. Ses notes, ses pénalités et son chrono partent avec lui ;
 le tout reste dans *Participants supprimés*, en bas de la liste. Impossible quand le classement est publié, ou hors ligne.

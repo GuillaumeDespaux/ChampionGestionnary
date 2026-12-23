@@ -11,8 +11,8 @@ import { StageSlides } from '@/components/StageSlides';
 import { NoAccess } from '@/components/ui';
 import { useContest, useDevicePref, useMyAccess, useParticipants, useScored } from '@/lib/BackendContext';
 import { filledFields, iconFields } from '@/lib/fields';
-import { stageOf } from '@/lib/passage';
-import { hasPrep, hasTasting, placeOf, tastingTables } from '@/lib/phases';
+import { atStep, stageOf } from '@/lib/passage';
+import { allPlaces, clockIndex, placeNow, stepsOf } from '@/lib/phases';
 import { softName } from '@/lib/softName';
 import { fmt, maxTotal } from '@/lib/scoring';
 import type { Contest, Participant, ParticipantField, Stage } from '@/lib/types';
@@ -23,7 +23,7 @@ type Mode = 'rows' | 'slides';
 /**
  * Écran lu debout, micro en main, 100 % lecture seule. Deux vues, au choix du speaker :
  *  - Fiches : seulement les candidats en piste, un par page, on glisse de l'un à l'autre ;
- *  - Liste : en piste, en dégustation, en préparation, à suivre, derniers passages, et le classement s'il est publié.
+ *  - Liste : en piste, les autres étapes, à suivre, derniers passages, et le classement s'il est publié.
  * Le speaker ne voit JAMAIS les notes pendant le concours.
  */
 export default function Speaker() {
@@ -115,7 +115,10 @@ function Rows({
   const results = contest.resultsPublished ? (contest.publishedResults ?? []) : null;
   const max = maxTotal(contest);
   const table = (p: Participant) => contest.tables.find((t) => t.id === p.tableId)?.name ?? '';
-  const tasteName = (p: Participant) => tastingTables(contest).find((t) => t.id === placeOf(contest, 'tasting', p))?.name ?? table(p);
+  const placeName = (p: Participant) => allPlaces(contest).find((t) => t.id === placeNow(contest, p))?.name ?? '';
+  // Après la piste : d'abord les étapes d'après le chrono, puis celles d'avant.
+  const steps = stepsOf(contest).map((step, i) => ({ step, i }));
+  const others = [...steps.slice(clockIndex(contest) + 1), ...steps.slice(0, clockIndex(contest))];
   const line = (p: Participant) => filledFields(contest, p, 'showToSpeaker').join(' · ');
   const icons = (p: Participant) => iconFields(contest, p, 'showToSpeaker');
   const col = wide ? { flex: 1, gap: space.xl } : { gap: space.xl };
@@ -139,24 +142,16 @@ function Rows({
             />
           ))}
         </Section>
-        {hasTasting(contest) && (
-          <Section title="En dégustation" count={at('tasting').length} empty="Aucune dégustation en cours">
-            {at('tasting')
-              .sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0))
-              .map((p) => (
-                <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={tasteName(p)} />
+        {others.map(({ step, i }) => {
+          const here = atStep(contest, marks, participants, i);
+          return (
+            <Section key={step.id} title={step.name} count={here.length} empty="Personne à cette étape">
+              {here.map((p) => (
+                <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={placeName(p)} />
               ))}
-          </Section>
-        )}
-        {hasPrep(contest) && (
-          <Section title="En préparation" count={at('prep').length} empty="Personne en préparation">
-            {at('prep')
-              .sort((a, b) => (a.prepAt ?? 0) - (b.prepAt ?? 0))
-              .map((p) => (
-                <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} />
-              ))}
-          </Section>
-        )}
+            </Section>
+          );
+        })}
         <Section title="À suivre" count={waiting.length} empty="Personne en attente">
           {waiting.map((p) => (
             <PersonRow key={p.id} sizes={sizes} bib={p.bib} name={p.name} info={line(p)} icons={icons(p)} side={table(p)} />

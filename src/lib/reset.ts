@@ -35,6 +35,7 @@ export function makeReset(
       penalties: penalties.filter((x) => x.participantId === p.id && (aboutTime(x) ? choice.redo : choice.penalties)),
       clock: choice.redo ? { startedAt: p.startedAt, endedAt: p.endedAt } : null,
     },
-    patch: { markRound: (p.markRound ?? 0) + 1, ...(choice.redo && requeuePatch()) },
+    // Il recommence à la première étape d'avant ou d'après le chrono.
+    patch: { markRound: (p.markRound ?? 0) + 1, step: 0, ...(choice.redo && requeuePatch()) },
   };
 }

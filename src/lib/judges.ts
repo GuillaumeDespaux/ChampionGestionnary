@@ -1,4 +1,4 @@
-import { allPlaces, canMark, countsFor, follows, phaseOf, placesFor, PREP, tastingTables } from './phases';
+import { allPlaces, canMark, countsFor, follows, momentOf, phaseOf, placesFor, PREP, tastingTables } from './phases';
 import { newId, type Contest, type JudgePerson, type JuryPhase, type Participant, type PlacementChange, type RoamingSeat, type ScoredMark } from './types';
 
 export const seatKey = (tableId: string, seatId: string) => `${tableId}|${seatId}`;
@@ -19,8 +19,10 @@ export interface SeatInfo {
   seatId: string;
   roleId: string;
   roaming: boolean;
-  /** Quand il note. */
+  /** Étape où il note : son rang, son moment, et si elle est aux tables à part. */
+  step: number;
   phase: JuryPhase;
+  apart: boolean;
   /** Tables dont il note les candidats. */
   tableIds: string[];
   /** Ex. « Table 1 · J Fab », « Itinérant 2 · J Hygiène ». */
@@ -28,14 +30,14 @@ export interface SeatInfo {
   judge?: JudgePerson;
 }
 
-/** Clés de `placements` occupées par ce siège : une par table suivie, et celle de la préparation. Les règles Firestore vérifient celle de la note. */
+/** Clés de `placements` occupées par ce siège : une par table suivie, et celle d'avant le chrono. Les règles Firestore vérifient celle de la note. */
 export const placementKeys = (s: SeatInfo) => [...(s.phase === 'prep' ? [PREP] : []), ...s.tableIds].map((t) => seatKey(t, s.seatId));
 
 /** Tables suivies par un juge itinérant, sans celles qui ont été supprimées. */
 export function roamingTables(contest: Contest, r: RoamingSeat): string[] {
-  const all = placesFor(contest, phaseOf(contest, r.roleId)).map((t) => t.id);
+  const all = placesFor(contest, momentOf(contest, r.roleId).apart).map((t) => t.id);
   const mine = all.filter((t) => r.tableIds.includes(t));
-  // En préparation, la table n'est pas encore donnée : ce juge les suit toutes.
+  // Avant le chrono, la table n'est pas encore donnée : ce juge les suit toutes.
   return mine.length && phaseOf(contest, r.roleId) !== 'prep' ? mine : all;
 }
 
@@ -46,15 +48,15 @@ export const isShared = (contest: Contest, roleId: string) => isRoaming(contest,
 export function tablesText(contest: Contest, ids: string[]): string {
   const has = (t: { id: string }) => ids.includes(t.id);
   const tasting = tastingTables(contest);
-  if (tasting.length > 1 && tasting.every(has)) return 'Toutes les tables de dégustation';
+  if (tasting.length > 1 && tasting.every(has)) return 'Toutes les tables à part';
   return contest.tables.every(has) ? 'Toutes les tables' : allPlaces(contest).filter(has).map((t) => t.name).join(', ');
 }
 
 export function allSeats(contest: Contest): SeatInfo[] {
   const roleName = (id: string) => contest.roles.find((r) => r.id === id)?.name ?? 'Juge';
   const fixed = allPlaces(contest).flatMap((t) =>
-    // Un siège de dégustation est aux tables de dégustation, les autres aux postes.
-    contest.seats.filter((s) => placesFor(contest, phaseOf(contest, s.roleId)).includes(t)).map((s): SeatInfo => {
+    // Un siège d'une étape à part est aux tables à part, les autres aux postes.
+    contest.seats.filter((s) => placesFor(contest, momentOf(contest, s.roleId).apart).includes(t)).map((s): SeatInfo => {
       const key = seatKey(t.id, s.id);
       return {
         key,
@@ -62,7 +64,7 @@ export function allSeats(contest: Contest): SeatInfo[] {
         seatId: s.id,
         roleId: s.roleId,
         roaming: false,
-        phase: phaseOf(contest, s.roleId),
+        ...momentOf(contest, s.roleId),
         tableIds: [t.id],
         label: `${t.name} · ${roleName(s.roleId)}`,
         judge: findJudge(contest, contest.placements?.[key]),
@@ -79,7 +81,7 @@ export function allSeats(contest: Contest): SeatInfo[] {
       seatId: r.id,
       roleId: r.roleId,
       roaming: true,
-      phase: phaseOf(contest, r.roleId),
+      ...momentOf(contest, r.roleId),
       tableIds: roamingTables(contest, r),
       label: `Itinérant ${rank} · ${roleName(r.roleId)}`,
       judge: findJudge(contest, held),
@@ -191,7 +193,7 @@ export function seatDone(contest: Contest, marks: Mark[], seat: Pick<SeatInfo, '
 /** Candidats que ce siège peut noter maintenant et n'a pas encore notés. */
 export function unscored(contest: Contest, participants: Participant[], marks: Mark[], seat: SeatInfo): Participant[] {
   return participants.filter(
-    (p) => follows(contest, seat, p) && canMark(seat.phase, p) && !seatDone(contest, marks, seat, p),
+    (p) => follows(contest, seat, p) && canMark(contest, seat.step, p) && !seatDone(contest, marks, seat, p),
   );
 }
 
@@ -217,7 +219,7 @@ export function roamingProgress(contest: Contest, participants: Participant[], m
   return allSeats(contest)
     .filter((s) => s.roaming)
     .map((seat) => {
-      const seen = participants.filter((p) => follows(contest, seat, p) && canMark(seat.phase, p));
+      const seen = participants.filter((p) => follows(contest, seat, p) && canMark(contest, seat.step, p));
       const own = seen.filter((p) => marks.some((m) => countsFor(contest, m, p) && m.seatId === seat.seatId));
       return { seat, done: own.length, total: seen.length };
     });

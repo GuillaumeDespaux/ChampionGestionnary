@@ -1,8 +1,8 @@
 import { contestFields, fieldText, iconFields, splitName } from './fields';
-import { penaltiesOf, stageOf, type PenaltyResult } from './passage';
-import { allPlaces, countsFor, PREP } from './phases';
+import { penaltiesOf, stageLabel, type PenaltyResult } from './passage';
+import { allPlaces, countsFor, momentOf, PREP, stepsOf } from './phases';
 import { computeResult, maxTotal, ranking, roleMax, scorePoints, strayMarks, toPoints, type Result } from './scoring';
-import { STATUS_LABELS, type Contest, type Criterion, type Participant, type Penalty, type Score } from './types';
+import { type Contest, type Criterion, type Participant, type Penalty, type Score } from './types';
 
 export type Cell = string | number | null;
 export interface Sheet {
@@ -36,7 +36,7 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
   const { ranked, others } = allRows(contest, participants, scores, penalties);
   const person = (p: Participant): Cell[] => {
     const { lastName, firstName } = splitName(p);
-    return [p.bib, lastName, firstName, ...fields.map((f) => fieldText(p, f)), tableName(contest, p.tableId), STATUS_LABELS[stageOf(contest, scores, p)]];
+    return [p.bib, lastName, firstName, ...fields.map((f) => fieldText(p, f)), tableName(contest, p.tableId), stageLabel(contest, scores, p)];
   };
   const rankingRows: Cell[][] = [
     [
@@ -74,7 +74,7 @@ export function resultSheets(contest: Contest, participants: Participant[], scor
         detail.push([
           p.bib,
           p.name,
-          s.tableId === PREP ? 'Préparation' : tableName(contest, s.tableId),
+          s.tableId === PREP ? stepsOf(contest)[momentOf(contest, s.roleId).step].name : tableName(contest, s.tableId),
           role!.name,
           s.judgeName,
           c.group,

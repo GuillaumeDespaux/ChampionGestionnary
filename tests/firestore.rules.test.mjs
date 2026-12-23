@@ -421,7 +421,7 @@ await t('reset: mark of the previous round denied', assertFails(setDoc(sheet(j),
 
 // 14. parcours : préparation, passage, dégustation à une table à part
 await updateDoc(doc(o, 'contests', cj), {
-  tables: [{ id: 't1' }, { id: 't2' }], tastingTables: [{ id: 'd1' }, { id: 'd2' }], phases: { rp: 'prep', rt: 'tasting' }, resultsPublished: false, status: 'live',
+  tables: [{ id: 't1' }, { id: 't2' }], tastingTables: [{ id: 'd1' }, { id: 'd2' }], flow: { clock: 1, last: 2, roles: { rp: 0, rt: 2 }, manual: {} }, resultsPublished: false, status: 'live',
   placements: { 'prep|r1': 'B', 't1|r1': 'B', 't2|r1': 'B', 'd1|s9': 'A', 't1|s1': 'R' }, pastPlacements: {}, tableSeats: ['r1'], clockSeats: ['s1'],
   penaltyRights: { regle: { seats: ['r1', 's9'], points: 20 } },
 });
@@ -483,6 +483,42 @@ await t('delete: reception deletes a participant denied', assertFails(deleteDoc(
 await t('delete: organizer deletes with the history', assertSucceeds(drop(o, 'owner')));
 await t('delete: mark waiting on a tablet denied', assertFails(grade(ja, 'd1', 's9', 'A', 'rt')));
 await t('delete: history cannot be rewritten', assertFails(updateDoc(doc(o, 'contests', cj, 'resets', 'del'), { reason: 'autre' })));
+
+// 16. ordre des étapes choisi par l'organisateur : hygiène, préparation, chrono, pizza, puis cuisine
+const steps5 = { clock: 2, last: 4, roles: { rh: 0, rp: 1, rf: 2, rt: 3, rc: 4 }, manual: {} };
+const setFlow = (x = {}) => updateDoc(doc(o, 'contests', cj), { flow: { ...steps5, ...x }, resultsPublished: false });
+const openStep = (d, step, extra = {}) => updateDoc(way(d), { step, ...extra });
+await setFlow();
+await setWay({});
+await t('steps: opening before the entry denied', assertFails(openStep(jb, 1)));
+await assertSucceeds(enter(jb));
+await t('steps: second step before the first denied', assertFails(grade(jb, 'prep', 'r1', 'B', 'rp')));
+await t('steps: first step', assertSucceeds(grade(jb, 'prep', 'r1', 'B', 'rh')));
+await t('steps: jumping two steps denied', assertFails(openStep(jb, 2)));
+await t('steps: reception opens a step denied', assertFails(updateDoc(doc(r, 'contests', cid, 'participants', 'p2'), { step: 1 })));
+await t('steps: next step with another field denied', assertFails(openStep(jb, 1, { bib: 3 })));
+await t('steps: a judge tablet opens the next one', assertSucceeds(openStep(jb, 1)));
+await t('steps: a second tablet at the same time', assertSucceeds(openStep(ja, 1)));
+await t('steps: second step is open', assertSucceeds(grade(jb, 'prep', 'r1', 'B', 'rp')));
+await t('steps: a judge skips the clock denied', assertFails(openStep(jb, 2)));
+await updateDoc(way(o), { tableId: 't1', tasteId: 'd1' });
+await t('steps: clock starts', assertSucceeds(updateDoc(way(jr), { status: 'ongoing', tableId: 't1', startedAt: 10, endedAt: null, autoEnded: false, noAutoEnd: false, clockSeat: 's1' })));
+await t('steps: opening while the clock runs denied', assertFails(openStep(ja, 3)));
+await t('steps: clock stops', assertSucceeds(updateDoc(way(jr), { status: 'done', endedAt: 30, autoEnded: false, clockSeat: 's1' })));
+await t('steps: last step before pizza denied', assertFails(grade(jr, 't1', 's1', 'R', 'rc')));
+await t('steps: pizza first', assertSucceeds(grade(ja, 'd1', 's9', 'A', 'rt')));
+await t('steps: beyond the last step denied', assertFails(openStep(ja, 5)));
+await setFlow({ manual: { 3: ['s9'] } });
+await t('steps: by hand, without a seat denied', assertFails(openStep(ja, 4)));
+await t('steps: by hand, another judge denied', assertFails(openStep(jr, 4, { stepBy: 't1|s1' })));
+await t('steps: by hand, borrowed seat denied', assertFails(openStep(jr, 4, { stepBy: 'd1|s9' })));
+await t('steps: by hand, chosen judge', assertSucceeds(openStep(ja, 4, { stepBy: 'd1|s9' })));
+await t('steps: going back denied', assertFails(openStep(ja, 3, { stepBy: 'd1|s9' })));
+await t('steps: last step is open', assertSucceeds(grade(jr, 't1', 's1', 'R', 'rc')));
+await t('steps: organizer moves anyone', assertSucceeds(openStep(o, 3)));
+await updateDoc(way(o), { status: 'withdrawn' });
+await t('steps: judge moves a withdrawn candidate denied', assertFails(openStep(ja, 4, { stepBy: 'd1|s9' })));
+
 console.log(`\n${ok} pass, ${ko} fail`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

@@ -8,6 +8,7 @@ import { PrepPanel } from '@/components/PrepPanel';
 import { FieldIcons } from '@/components/FieldIcons';
 import { Icon } from '@/components/Icon';
 import { JudgePenalties } from '@/components/JudgePenalties';
+import { StepPanel } from '@/components/StepPanel';
 import { TablePanel } from '@/components/TablePanel';
 import { Badge, Button, Card, Chip, Empty, Grid, H1, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Progress, Row, Screen, Segmented, T, useLayout } from '@/components/ui';
 import { useAutoEnd, useBackend, useContest, useDevicePref, useMyAccess, useParticipants, useScored, useScores } from '@/lib/BackendContext';
@@ -16,12 +17,12 @@ import { PATH_SEP } from '@/lib/grid';
 import { allSeats, clockSeats, judgeName, seatDone, seatOf, tablesText, type SeatInfo } from '@/lib/judges';
 import { chronoNow } from '@/lib/clock';
 import { canScore, isReopened, scoreChange } from '@/lib/lock';
-import { endPatch, isExpected } from '@/lib/passage';
-import { allPlaces, canMark, follows, hasTasting, markTable } from '@/lib/phases';
+import { endPatch, isExpected, stageLabel, stageOf } from '@/lib/passage';
+import { allPlaces, canMark, clockIndex, follows, hasTasting, markTable, stepsOf } from '@/lib/phases';
 import { pointsFor } from '@/lib/scoring';
 import { givesTables, tableSeats } from '@/lib/tables';
 import { softName } from '@/lib/softName';
-import { scoreId, type Criterion, type JuryPhase, type Participant, type Score } from '@/lib/types';
+import { scoreId, type Contest, type Criterion, type Participant, type Score } from '@/lib/types';
 import { useArrivalSignal } from '@/lib/useArrivalSignal';
 import { useDrafts } from '@/lib/useDrafts';
 import { C, font, radius } from '@/theme/tokens';
@@ -32,12 +33,15 @@ interface MySeat {
   seatId: string;
 }
 
-/** Ce que le juge attend, selon le moment où il note. */
-const WAITING: Record<JuryPhase, { screen: string; list: string }> = {
-  prep: { screen: "L'écran se met à jour tout seul dès qu'un candidat entre en préparation", list: "La liste se remplit dès que tu fais entrer un candidat en préparation." },
-  live: { screen: "L'écran se met à jour tout seul dès qu'un passage démarre", list: "La liste se remplit toute seule dès qu'un passage démarre." },
-  tasting: { screen: "La note s'ouvre toute seule dès que le chrono d'un candidat s'arrête", list: "La liste se remplit toute seule dès que le chrono d'un candidat s'arrête." },
-};
+/** Ce que le juge attend, selon son étape. */
+function waitingText(contest: Contest, seat: SeatInfo): { screen: string; list: string } {
+  const before = stepsOf(contest)[seat.step - 1]?.name;
+  if (seat.phase === 'live') return { screen: "L'écran se met à jour tout seul dès qu'un passage démarre", list: "La liste se remplit toute seule dès qu'un passage démarre." };
+  if (seat.step === 0) return { screen: "L'écran se met à jour tout seul dès qu'un candidat est entré", list: 'La liste se remplit dès que tu fais entrer un candidat.' };
+  if (seat.step === clockIndex(contest) + 1)
+    return { screen: "La note s'ouvre toute seule dès que le chrono d'un candidat s'arrête", list: "La liste se remplit toute seule dès que le chrono d'un candidat s'arrête." };
+  return { screen: `La note s'ouvre toute seule dès qu'un candidat a fini l'étape « ${before} »`, list: `La liste se remplit toute seule dès qu'un candidat a fini l'étape « ${before} ».` };
+}
 
 export default function Judge() {
   // L'écran reste allumé : le juge attend souvent le candidat suivant sans toucher la tablette.
@@ -89,7 +93,7 @@ export default function Judge() {
 
   // Le juge ne voit que des notes sur 100 : la conversion en points (pointsFor) reste interne.
   const phase = info?.phase ?? 'live';
-  const sid = (p: Participant) => (contest && seat ? scoreId(p.id, markTable(contest, phase, p), seat.seatId) : '');
+  const sid = (p: Participant) => (contest && seat && info ? scoreId(p.id, markTable(contest, info, p), seat.seatId) : '');
   const scoreOf = (p: Participant) => scores.find((s) => s.id === sid(p));
   // Après une remise à zéro, le brouillon commencé avant ne revient pas.
   const draftKey = (p: Participant) => (p.markRound ? `${p.id}#${p.markRound}` : p.id);
@@ -97,8 +101,8 @@ export default function Judge() {
   // Noté par le juge que je remplace : sa note reste, je ne peux pas la refaire.
   const byOther = (p: Participant) => !!judgeId && !scoreOf(p) && marks.some((m) => m.id === sid(p) && m.judgeId !== judgeId);
   const followed = participants.filter((p) => !!contest && !!info && follows(contest, info, p));
-  // Ceux qu'il peut noter maintenant : son type de jury note avant, pendant ou après le chrono.
-  const mine = followed.filter((p) => canMark(phase, p));
+  // Ceux qu'il peut noter maintenant : leur parcours est arrivé à son étape.
+  const mine = followed.filter((p) => !!contest && !!info && canMark(contest, info.step, p));
   // Dans l'ordre où ils arrivent devant lui.
   if (phase === 'tasting') mine.sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
   // En piste à mes tables. Le jury de table note souvent le candidat d'avant : il suit ici le temps du suivant.
@@ -203,7 +207,7 @@ export default function Judge() {
   };
 
   const submit = async () => {
-    const tableId = current && markTable(contest, phase, current);
+    const tableId = current && markTable(contest, info, current);
     if (!current || !tableId || locked) return;
     setSending(true);
     try {
@@ -225,9 +229,9 @@ export default function Judge() {
       setDraft(draftKey(current), null);
       setSelected(null);
       setSentFor(current.name);
-      // Il note puis arrête le chrono : sans l'arrêt, la dégustation ne s'ouvre pas.
+      // Il note puis arrête le chrono : sans l'arrêt, l'étape suivante ne s'ouvre pas.
       if (clockSeat && !myScore && current.status === 'ongoing' && hasTasting(contest))
-        Alert.alert('Note enregistrée', `Le chrono tourne encore pour ${current.name}. L'arrêter ? La dégustation commence à l'arrêt.`, [
+        Alert.alert('Note enregistrée', `Le chrono tourne encore pour ${current.name}. L'arrêter ? « ${stepsOf(contest)[clockIndex(contest) + 1].name} » commence à l'arrêt.`, [
           { text: 'Pas encore', style: 'cancel' },
           { text: 'Arrêter le chrono', onPress: () => backend.updateParticipant(id, current.id, { ...endPatch(chronoNow()), clockSeat: clockSeat.seatId }) },
         ]);
@@ -240,8 +244,7 @@ export default function Judge() {
   const nameAt = (tid: string | null) => allPlaces(contest).find((t) => t.id === tid)?.name ?? '';
   const tableOf = (p: Participant) => nameAt(p.tableId);
   /** Où il en est, vu de ce juge. */
-  const stepOf = (p: Participant) =>
-    p.status === 'arrived' ? 'En préparation' : p.status === 'ongoing' ? 'En piste' : hasTasting(contest) ? 'Passage terminé' : 'Terminé';
+  const stepOf = (p: Participant) => (p.status === 'ongoing' ? 'En piste' : stageLabel(contest, marks, p));
 
   return (
     <Screen
@@ -284,7 +287,7 @@ export default function Judge() {
                   <FieldIcons fields={iconFields(contest, current, 'showToJudge')} size={18} labels />
                 </View>
                 <Badge
-                  label={current.status === 'ongoing' ? 'En piste' : myScore ? 'Déjà noté' : current.status === 'arrived' ? 'En préparation' : phase === 'tasting' ? 'À déguster' : 'Terminé, à noter'}
+                  label={current.status === 'ongoing' ? 'En piste' : myScore ? 'Déjà noté' : stageOf(contest, marks, current) === 'done' ? 'Terminé, à noter' : 'À noter'}
                   tone={current.status === 'ongoing' ? 'warning' : current.status === 'arrived' ? 'primary' : 'success'}
                 />
               </Row>
@@ -319,7 +322,8 @@ export default function Judge() {
           </View>
         )
       }>
-      {!isOrg && phase === 'prep' && !current && <PrepPanel contest={contest} participants={participants} marks={marks} seat={info} />}
+      {!isOrg && phase === 'prep' && info.step === 0 && !current && <PrepPanel contest={contest} participants={participants} marks={marks} seat={info} />}
+      {!isOrg && <StepPanel contest={contest} participants={participants} marks={marks} seat={info} />}
       {clockSeat && <ClockPanel contest={contest} participants={participants} marks={marks} seat={clockSeat} />}
       {tableSeat && phase !== 'prep' && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
       {!isOrg && info && <JudgePenalties contest={contest} participants={participants} seat={info} current={current} />}
@@ -349,7 +353,7 @@ export default function Judge() {
           />
           {!!sentFor && <Muted>Note enregistrée pour {sentFor}</Muted>}
           {filter === 'todo' && !roster.some(todo) && (
-            <Empty icon="check" title="Tout est noté" text={WAITING[phase].list} />
+            <Empty icon="check" title="Tout est noté" text={waitingText(contest, info).list} />
           )}
           <Grid max={3}>
           {roster
@@ -395,7 +399,7 @@ export default function Judge() {
         <Empty
           icon="star"
           title="En attente du prochain candidat"
-          text={`${WAITING[phase].screen}${place ? ` : ${place}` : ''}.`}
+          text={`${waitingText(contest, info).screen}${place ? ` : ${place}` : ''}.`}
         />
       ) : (
         <>
@@ -492,7 +496,7 @@ export default function Judge() {
           ))}
         </>
       )}
-      {/* En préparation : faire entrer, noter, puis donner les tables. */}
+      {/* Avant le chrono : faire entrer, noter, puis donner les tables. */}
       {tableSeat && phase === 'prep' && !current && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
     </Screen>
   );

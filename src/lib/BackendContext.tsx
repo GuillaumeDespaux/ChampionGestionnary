@@ -7,7 +7,7 @@ import { FirebaseBackend, type FirebaseSettings } from './firebase';
 import { FIREBASE_PROJECT } from './firebaseProject';
 import { chronoNow, loadClock, syncClock } from './clock';
 import { LocalBackend } from './local';
-import { endPatch, toAutoEnd } from './passage';
+import { endPatch, stepPatch, toAdvance, toAutoEnd } from './passage';
 import type { AccessCode, Contest, MarksReset, Membership, Participant, Penalty, Score, ScoreChange, ScoredMark } from './types';
 
 const SETTINGS_KEY = 'championnat.settings.v1';
@@ -239,7 +239,7 @@ export function useResets(contestId: string, enabled = true): MarksReset[] {
   return v;
 }
 
-/** Termine le passage d'un candidat noté par tous ses juges. Chaque tablette qui le voit peut le faire. */
+/** Fait avancer un candidat quand toutes les notes sont là : étape suivante, ou fin du passage. Chaque tablette qui le voit peut le faire. */
 export function useAutoEnd(contest: Contest | null | undefined, participants: Participant[], marks: ScoredMark[], enabled: boolean) {
   const backend = useBackend();
   const sent = useRef(new Set<string>());
@@ -250,6 +250,13 @@ export function useAutoEnd(contest: Contest | null | undefined, participants: Pa
       if (sent.current.has(key)) continue;
       sent.current.add(key);
       backend.updateParticipant(contest.id, p.id, endPatch(chronoNow(), true));
+    }
+    for (const p of toAdvance(contest, marks, participants)) {
+      const patch = stepPatch(contest, p);
+      const key = `${p.id}|${p.status}|${p.markRound ?? 0}|${p.prepAt ?? 0}|${p.endedAt ?? 0}|${patch.step}`;
+      if (sent.current.has(key)) continue;
+      sent.current.add(key);
+      backend.updateParticipant(contest.id, p.id, patch);
     }
   }, [backend, contest, participants, marks, enabled]);
 }

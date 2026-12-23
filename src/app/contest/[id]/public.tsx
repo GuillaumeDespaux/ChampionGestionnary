@@ -6,8 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NoAccess, useLayout } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants, useScored } from '@/lib/BackendContext';
-import { stageOf } from '@/lib/passage';
-import { placeOf, tastingTables } from '@/lib/phases';
+import { atStep, stageLabel, stageOf } from '@/lib/passage';
+import { allPlaces, clockIndex, placeNow, stepsOf } from '@/lib/phases';
 import { softName } from '@/lib/softName';
 import { D, radius, space } from '@/theme/tokens';
 
@@ -45,7 +45,7 @@ export default function PublicScreen() {
 
   const onStage = participants.filter((p) => p.status === 'ongoing');
   const queue = participants.filter((p) => p.status === 'arrived' || p.status === 'registered');
-  const tasting = participants.filter((p) => stageOf(contest, marks, p) === 'tasting').sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
+  const after = stepsOf(contest).flatMap((step, i) => (i > clockIndex(contest) ? [{ step, here: atStep(contest, marks, participants, i) }] : []));
   const time = (min: number) =>
     new Date(now + min * 60000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
@@ -78,21 +78,28 @@ export default function PublicScreen() {
               </View>
             </View>
           ))}
-          {tasting.length > 0 && <Text accessibilityRole="header" style={[st.label, { marginTop: space.md }]}>En dégustation</Text>}
-          {tasting.map((p) => {
-            const at = tastingTables(contest).find((t) => t.id === placeOf(contest, 'tasting', p))?.name;
-            return (
-              <View key={p.id} style={st.row}>
-                <View style={[st.box, { minWidth: small * 1.9, height: small * 1.9 }]}>
-                  <Text style={{ color: D.text, fontSize: small, fontWeight: '800' }}>{p.bib}</Text>
+          {after.map(
+            ({ step, here }) =>
+              here.length > 0 && (
+                <View key={step.id} style={{ gap: space.md, marginTop: space.md }}>
+                  <Text accessibilityRole="header" style={st.label}>{step.name}</Text>
+                  {here.map((p) => {
+                    const at = step.apart ? allPlaces(contest).find((t) => t.id === placeNow(contest, p))?.name : table(p.tableId);
+                    return (
+                      <View key={p.id} style={st.row}>
+                        <View style={[st.box, { minWidth: small * 1.9, height: small * 1.9 }]}>
+                          <Text style={{ color: D.text, fontSize: small, fontWeight: '800' }}>{p.bib}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[st.name, { fontSize: small, lineHeight: small * 1.25 }]}>{softName(p.name)}</Text>
+                          {!!at && <Text style={st.muted}>{at}</Text>}
+                        </View>
+                      </View>
+                    );
+                  })}
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[st.name, { fontSize: small, lineHeight: small * 1.25 }]}>{softName(p.name)}</Text>
-                  {!!at && <Text style={st.muted}>{at}</Text>}
-                </View>
-              </View>
-            );
-          })}
+              ),
+          )}
         </View>
 
         <View style={[{ gap: space.md }, column]}>
@@ -108,7 +115,7 @@ export default function PublicScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={[st.name, { fontSize: small, lineHeight: small * 1.25 }]}>{softName(p.name)}</Text>
                   {p.status === 'registered' && <Text style={st.muted}>Pas encore arrivé</Text>}
-                  {stageOf(contest, marks, p) === 'prep' && <Text style={st.muted}>En préparation{table(p.tableId) ? `, ${table(p.tableId)}` : ''}</Text>}
+                  {stageOf(contest, marks, p) === 'prep' && <Text style={st.muted}>{stageLabel(contest, marks, p)}{table(p.tableId) ? `, ${table(p.tableId)}` : ''}</Text>}
                 </View>
                 <Text style={[st.time, { fontSize: small }]}>{time(wait)}</Text>
               </View>

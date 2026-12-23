@@ -105,7 +105,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
       <View key={seat.key} style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 12, gap: 12 }}>
         <Row>
           <View style={{ flex: 1 }}>
-            <Muted>{!seat.roaming ? role : seat.phase === 'prep' ? `${seat.label} · En préparation` : `${seat.label} · ${tablesText(contest, seat.tableIds)}`}</Muted>
+            <Muted>{!seat.roaming ? role : seat.phase === 'prep' ? `${seat.label} · Avant le chrono` : `${seat.label} · ${tablesText(contest, seat.tableIds)}`}</Muted>
             <T style={{ fontWeight: '700', fontSize: font.lg, color: seat.judge ? C.text : C.danger }}>
               {seat.judge ? softName(judgeName(seat.judge)) : 'Siège vide'}
             </T>

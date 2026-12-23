@@ -1,6 +1,6 @@
 import { keepSeats, placementKeys, type SeatInfo } from './judges';
-import { byPassage, inPrep, isWaiting } from './passage';
-import { hasPrep, hasTasting, placeOf, tastingTables } from './phases';
+import { apartMissing, byPassage, inPrep, isWaiting } from './passage';
+import { hasApart, hasPrep, tastingTables } from './phases';
 import { hasMarks } from './scoring';
 import type { Contest, JuryTable, Participant } from './types';
 
@@ -8,14 +8,14 @@ import type { Contest, JuryTable, Participant } from './types';
 export const tableSeats = (contest: Contest) => keepSeats(contest, contest.tableSeats);
 
 const several = (contest: Contest) => contest.tables.length > 1;
-/** Il faut choisir la table de dégustation du candidat. */
-export const picksTaste = (contest: Contest) => hasTasting(contest) && tastingTables(contest).length > 1;
-/** Il y a une table à donner : plusieurs postes, ou plusieurs tables de dégustation. */
+/** Il faut choisir la table à part du candidat. */
+export const picksTaste = (contest: Contest) => hasApart(contest) && tastingTables(contest).length > 1;
+/** Il y a une table à donner : plusieurs postes, ou plusieurs tables à part. */
 export const givesTables = (contest: Contest) => several(contest) || picksTaste(contest);
 
-const tasteMissing = (contest: Contest, p: Participant) => picksTaste(contest) && !placeOf(contest, 'tasting', p);
+const tasteMissing = apartMissing;
 
-/** Candidats à placer, dans l'ordre de passage : arrivés (en préparation, s'il y en a une) sans poste, ou sans table de dégustation, même déjà en piste. */
+/** Candidats à placer, dans l'ordre de passage : arrivés (entrés dans leur première étape, s'il y en a une avant le chrono) sans poste, ou sans table à part, même déjà en piste. */
 export const toSeat = (contest: Contest, participants: Participant[]) =>
   participants
     .filter((p) =>
@@ -44,10 +44,10 @@ export function tableFixed(p: Participant, marks: Marks): string | null {
   return hasMarks(p, marks) ? 'Un juge l\'a déjà noté à sa table : vois avec l\'organisateur.' : null;
 }
 
-/** La table de dégustation peut changer jusqu'à la première note de dégustation, même en plein passage. */
+/** La table à part peut changer jusqu'à la première note qu'on y donne, même en plein passage. */
 export function tasteFixed(p: Participant, marks: Marks): string | null {
   if (p.status === 'withdrawn') return 'Ce candidat est forfait.';
-  return marks.some((m) => m.participantId === p.id && !!p.tasteId && m.tableId === p.tasteId) ? 'La dégustation a commencé : sa table de dégustation ne change plus.' : null;
+  return marks.some((m) => m.participantId === p.id && !!p.tasteId && m.tableId === p.tasteId) ? 'Un juge l\'a déjà noté à sa table à part : elle ne change plus.' : null;
 }
 
 /** `seat` : siège du juge qui attribue (vérifié par les règles Firestore). Absent : l'organisateur. */

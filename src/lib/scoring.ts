@@ -1,6 +1,6 @@
 import { expectedMarks } from './judges';
 import { penaltiesOf, type PenaltyResult } from './passage';
-import { countsFor, phaseOf, placeOf } from './phases';
+import { countsFor, momentOf, placeOf } from './phases';
 import type { Contest, Criterion, JuryRole, Participant, Penalty, Score } from './types';
 
 /** Points d'un critère à partir d'une note sur 100. */
@@ -63,7 +63,7 @@ export function computeResult(contest: Contest, p: Participant, scores: Score[],
       role,
       average: rs.length ? rs.reduce((a, s) => a + scorePoints(contest, s), 0) / rs.length : null,
       received: rs.length,
-      expected: expectedMarks(contest, role.id, placeOf(contest, phaseOf(contest, role.id), p), rs.length),
+      expected: expectedMarks(contest, role.id, placeOf(contest, momentOf(contest, role.id).apart, p), rs.length),
     };
   });
   const scored = perRole.filter((r) => r.average !== null);

@@ -1,82 +1,160 @@
 import { Alert, View } from 'react-native';
 
-import { isRoaming } from '@/lib/judges';
-import { PHASE_LABELS, phaseOf, tastingTables } from '@/lib/phases';
-import { newId, type Contest, type JuryPhase } from '@/lib/types';
+import { keepSeats, seatChoices } from '@/lib/judges';
+import { allSteps, tastingTables } from '@/lib/phases';
+import { newId, type Contest, type Step } from '@/lib/types';
+import { C } from '@/theme/tokens';
 
-import { roam } from './RoamingEditor';
-import { Button, Card, Field, H2, IconButton, Label, Muted, Row, Segmented, T } from './ui';
+import { SeatChips } from './PassageRules';
+import { Badge, Button, Card, Chip, Field, H2, IconButton, Label, Muted, Row, Segmented, T } from './ui';
 
-type Patch = Partial<Pick<Contest, 'phases' | 'tastingTables' | 'seats' | 'roaming' | 'sharedRoleIds'>>;
+type Patch = Partial<Pick<Contest, 'steps' | 'tastingTables'>>;
 
-/** Le parcours du candidat : quand note chaque type de jury, et où se fait la dégustation. `marked` : des notes existent déjà. */
+/** Le parcours du candidat : l'organisateur range les étapes et choisit qui note à chacune. `marked` : des notes existent déjà. */
 export function JourneyEditor({ contest, marked, onChange }: { contest: Contest; marked: boolean; onChange: (patch: Patch) => void }) {
-  const tasting = tastingTables(contest);
-  const tasters = contest.roles.filter((r) => phaseOf(contest, r.id) === 'tasting');
+  const steps = allSteps(contest);
+  const clock = steps.findIndex((s) => s.clock);
+  const apart = tastingTables(contest);
+  const usesApart = steps.some((s, i) => i > clock && !!s.apart);
   const guarded = (go: () => void) =>
-    marked ? Alert.alert('Des notes existent déjà', 'Le parcours ne change plus : des notes déjà envoyées ne compteraient plus.') : go();
+    marked ? Alert.alert('Des notes existent déjà', "L'ordre des étapes ne change plus : des notes déjà envoyées ne compteraient plus.") : go();
 
-  const setPhase = (roleId: string, phase: JuryPhase) =>
-    guarded(() =>
-      onChange({
-        phases: { ...contest.phases, [roleId]: phase },
-        // En préparation, le candidat n'a pas encore de table : ce juge ne peut pas y être assis.
-        ...(phase === 'prep' && !isRoaming(contest, roleId) && roam(contest, roleId)),
-      }),
-    );
-  const append = () => onChange({ tastingTables: [...tasting, { id: newId(), name: `Dégustation ${tasting.length + 1}`, judges: {} }] });
-
-  // Avec une seule table de dégustation, elle n'est pas écrite sur les fiches : en ajouter une obligerait à replacer les candidats déjà notés.
-  const add = () => (tasting.length === 1 ? guarded(append) : append());
+  const set = (id: string, patch: Partial<Step>) => onChange({ steps: steps.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+  const move = (from: number, to: number) =>
+    guarded(() => {
+      const next = [...steps];
+      next.splice(to, 0, ...next.splice(from, 1));
+      onChange({ steps: next });
+    });
+  /** Un type de jury n'est que dans une étape. Le retirer d'une étape le ramène à celle du chrono. */
+  const toggle = (step: Step, roleId: string) =>
+    guarded(() => {
+      const to = !step.roleIds.includes(roleId) ? step.id : steps[clock].id;
+      onChange({ steps: steps.map((s) => ({ ...s, roleIds: [...s.roleIds.filter((r) => r !== roleId), ...(s.id === to ? [roleId] : [])] })) });
+    });
+  const newTable = () => ({ id: newId(), name: `Dégustation ${apart.length + 1}`, judges: {} });
+  const setApart = (step: Step, on: boolean) =>
+    !!step.apart !== on &&
+    guarded(() => onChange({ steps: steps.map((s) => (s.id === step.id ? { ...s, apart: on } : s)), ...(on && !apart.length && { tastingTables: [newTable()] }) }));
+  // Avec une seule table à part, elle n'est pas écrite sur les fiches : en ajouter une obligerait à replacer les candidats déjà notés.
+  const addTable = () => {
+    const go = () => onChange({ tastingTables: [...apart, newTable()] });
+    return apart.length === 1 ? guarded(go) : go();
+  };
 
   return (
     <Card>
       <H2>Parcours du candidat</H2>
-      <Muted>Arrivé, en préparation, en cours, dégustation, terminé. Choisis quand chaque type de jury note : son écran s&apos;ouvre à ce moment-là, pas avant.</Muted>
-      {contest.roles.map((r) => (
-        <View key={r.id} style={{ gap: 8 }}>
-          <T style={{ fontWeight: '700' }}>{r.name || 'Sans nom'}</T>
-          <Segmented
-            options={(['prep', 'live', 'tasting'] as const).map((key) => ({ key, label: PHASE_LABELS[key] }))}
-            value={phaseOf(contest, r.id)}
-            onChange={(phase) => setPhase(r.id, phase)}
-          />
-        </View>
-      ))}
-      <Muted>« Avant le chrono » : le jury fait entrer les candidats en préparation et les note là. Il n&apos;est pas lié à une table.</Muted>
-      {tasters.length > 0 && (
+      <Muted>
+        Range les étapes dans l&apos;ordre que tu veux. L&apos;écran d&apos;un jury s&apos;ouvre quand le candidat arrive à son étape, pas avant. Dans une même étape, les jurys notent en même
+        temps.
+      </Muted>
+      {marked && <Muted style={{ color: C.warningText }}>Des notes existent déjà : l&apos;ordre, les jurys et les lieux ne changent plus.</Muted>}
+      {steps.map((s, i) => {
+        // Une étape sans jury est sautée : la suite est la prochaine étape qui en a un.
+        const next = steps.slice(i + 1).find((x) => x.clock || x.roleIds.length);
+        const skipped = !s.clock && !s.roleIds.length;
+        const chooses = !s.clock && !skipped && !!next && !next.clock;
+        const keepers = keepSeats(contest, s.nextSeats);
+        const names = seatChoices(contest).filter((c) => keepers.includes(c.id)).flatMap((c) => c.judges);
+        return (
+          <Card key={s.id} style={{ backgroundColor: C.cardAlt }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Row style={{ flexShrink: 1 }}>
+                <T style={{ fontWeight: '700' }}>Étape {i + 1}</T>
+                {s.clock && <Badge label="Chrono" tone="warning" />}
+              </Row>
+              <Row style={{ gap: 4 }}>
+                {i > 0 && <IconButton icon="up" label={`Monter l'étape ${s.name}`} onPress={() => move(i, i - 1)} />}
+                {i < steps.length - 1 && <IconButton icon="down" label={`Descendre l'étape ${s.name}`} onPress={() => move(i, i + 1)} />}
+                {!s.clock && (
+                  <IconButton icon="trash" tone="danger" label={`Supprimer l'étape ${s.name}`} onPress={() => guarded(() => onChange({ steps: steps.filter((x) => x.id !== s.id) }))} />
+                )}
+              </Row>
+            </Row>
+            <Field label="Nom de l'étape" value={s.name} onChangeText={(name) => set(s.id, { name })} />
+            <Label>Qui note</Label>
+            <Row wrap>
+              {contest.roles.map((r) => (
+                <Chip key={r.id} label={r.name || 'Sans nom'} active={s.roleIds.includes(r.id)} onPress={() => toggle(s, r.id)} />
+              ))}
+            </Row>
+            {skipped && <Muted style={{ color: C.warningText }}>Aucun jury : cette étape est sautée.</Muted>}
+            {i < clock && !skipped && <Muted>Avant le chrono, le candidat n&apos;a pas encore de table : ces juges notent sans être assis à une table.</Muted>}
+            {i > clock && !skipped && (
+              <>
+                <Label>Où</Label>
+                <Segmented
+                  options={[
+                    { key: 'same', label: 'À la table du passage' },
+                    { key: 'apart', label: 'À une table à part' },
+                  ]}
+                  value={s.apart ? 'apart' : 'same'}
+                  onChange={(k) => setApart(s, k === 'apart')}
+                />
+              </>
+            )}
+            {chooses && (
+              <>
+                <Label>Passer à « {next.name} »</Label>
+                <Segmented
+                  options={[
+                    { key: 'auto', label: 'Dès la dernière note' },
+                    { key: 'manual', label: 'Un juge le décide' },
+                  ]}
+                  value={s.manual ? 'manual' : 'auto'}
+                  onChange={(k) => set(s.id, { manual: k === 'manual' })}
+                />
+                {s.manual && (
+                  <>
+                    <SeatChips contest={contest} value={keepers} onChange={(nextSeats) => set(s.id, { nextSeats })} />
+                    {keepers.length ? (
+                      <Muted>{names.length ? `Aujourd'hui : ${names.join(', ')}. ` : ''}Tu peux toujours le faire aussi, dans « Participants ».</Muted>
+                    ) : (
+                      <Muted style={{ color: C.warningText }}>Aucun juge choisi : toi seul fais avancer les candidats, dans « Participants ».</Muted>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {!skipped && !chooses && (
+              <Muted>
+                {s.clock
+                  ? next
+                    ? `« ${next.name} » s'ouvre à l'arrêt du chrono.`
+                    : "Dernière étape : le candidat est terminé à l'arrêt du chrono."
+                  : next
+                    ? `« ${next.name} » commence au départ du chrono.`
+                    : 'Dernière étape : le candidat est terminé quand toutes ses notes sont arrivées.'}
+              </Muted>
+            )}
+          </Card>
+        );
+      })}
+      <Button
+        icon="plus"
+        title="Ajouter une étape"
+        variant="secondary"
+        onPress={() => guarded(() => onChange({ steps: [...steps, { id: newId(), name: `Étape ${steps.length + 1}`, roleIds: [], ...(usesApart && { apart: true }) }] }))}
+      />
+      {usesApart && (
         <>
-          <Label>Où se fait la dégustation</Label>
-          <Segmented
-            options={[
-              { key: 'same', label: 'À la table du passage' },
-              { key: 'apart', label: 'À une table à part' },
-            ]}
-            value={tasting.length ? 'apart' : 'same'}
-            onChange={(k) => (k === 'apart') !== !!tasting.length && guarded(() => (k === 'apart' ? add() : onChange({ tastingTables: [] })))}
-          />
-          {tasting.map((t) => (
+          <Label>Tables à part, communes à toutes les étapes qui en utilisent</Label>
+          {apart.map((t) => (
             <Row key={t.id} style={{ alignItems: 'flex-end' }}>
               <Field
                 containerStyle={{ flex: 1 }}
-                label="Nom de la table de dégustation"
+                label="Nom de la table à part"
                 value={t.name}
-                onChangeText={(name) => onChange({ tastingTables: tasting.map((x) => (x.id === t.id ? { ...x, name } : x)) })}
+                onChangeText={(name) => onChange({ tastingTables: apart.map((x) => (x.id === t.id ? { ...x, name } : x)) })}
               />
-              {tasting.length > 1 && (
-                <IconButton icon="trash" tone="danger" label={`Supprimer ${t.name}`} onPress={() => guarded(() => onChange({ tastingTables: tasting.filter((x) => x.id !== t.id) }))} />
+              {apart.length > 1 && (
+                <IconButton icon="trash" tone="danger" label={`Supprimer ${t.name}`} onPress={() => guarded(() => onChange({ tastingTables: apart.filter((x) => x.id !== t.id) }))} />
               )}
             </Row>
           ))}
-          {tasting.length > 0 && (
-            <>
-              <Button icon="plus" title="Ajouter une table de dégustation" variant="secondary" onPress={add} />
-              <Muted>
-                {tasters.map((r) => r.name).join(', ')} : ces sièges sont à chaque table de dégustation, plus aux tables où l&apos;on cuisine.
-                {tasting.length > 1 ? ' Celui qui attribue les tables choisit les deux en même temps.' : ''}
-              </Muted>
-            </>
-          )}
+          <Button icon="plus" title="Ajouter une table à part" variant="secondary" onPress={addTable} />
+          {apart.length > 1 && <Muted>Celui qui attribue les tables choisit le poste et la table à part en même temps.</Muted>}
         </>
       )}
     </Card>

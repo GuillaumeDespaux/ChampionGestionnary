@@ -1,18 +1,18 @@
 import { View } from 'react-native';
 
 import { isRoaming } from '@/lib/judges';
-import { phaseOf, placesFor } from '@/lib/phases';
+import { momentOf, phaseOf, placesFor } from '@/lib/phases';
 import { newId, type Contest, type JuryTable, type RoamingSeat } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
 import { Button, Card, Chip, H2, IconButton, Muted, Row, Segmented, T } from './ui';
 
-type Patch = Partial<Pick<Contest, 'seats' | 'roaming' | 'sharedRoleIds' | 'phases'>>;
+type Patch = Partial<Pick<Contest, 'seats' | 'roaming' | 'sharedRoleIds'>>;
 
 const seat = (roleId: string): RoamingSeat => ({ id: newId(), roleId, tableIds: [] });
 
 /** Ce type de jury quitte la composition des tables : un juge itinérant, et une note par candidat suffit. */
-export const roam = (contest: Contest, roleId: string): Patch => ({
+const roam = (contest: Contest, roleId: string): Patch => ({
   roaming: [...(contest.roaming ?? []), seat(roleId)],
   sharedRoleIds: [...(contest.sharedRoleIds ?? []), roleId],
   seats: contest.seats.filter((s) => s.roleId !== roleId),
@@ -51,12 +51,12 @@ export function RoamingEditor({ contest, onChange }: { contest: Contest; onChang
           const seats = roaming.filter((r) => r.roleId === role.id);
           const one = shared.includes(role.id);
           const prep = phaseOf(contest, role.id) === 'prep';
-          const tables = placesFor(contest, phaseOf(contest, role.id));
+          const tables = placesFor(contest, momentOf(contest, role.id).apart);
           const missing = prep ? [] : uncovered(tables, seats);
           return (
             <Card key={role.id} style={{ backgroundColor: C.cardAlt }}>
               <T style={{ fontWeight: '700' }}>
-                {role.name} : {seats.length} juge{seats.length > 1 ? 's' : ''} {prep ? 'en préparation' : `pour ${tables.length} table${tables.length > 1 ? 's' : ''}`}
+                {role.name} : {seats.length} juge{seats.length > 1 ? 's' : ''} {prep ? 'avant le chrono, sans table' : `pour ${tables.length} table${tables.length > 1 ? 's' : ''}`}
               </T>
               {seats.length > 1 && (
                 <>

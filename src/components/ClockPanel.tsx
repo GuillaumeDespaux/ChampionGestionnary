@@ -5,7 +5,7 @@ import { useBackend } from '@/lib/BackendContext';
 import { chronoNow } from '@/lib/clock';
 import type { SeatInfo } from '@/lib/judges';
 import { clockText, elapsed, endPatch, lastStopped, nextUp, prepMissing, startPatch, undoPatch } from '@/lib/passage';
-import { hasPrep } from '@/lib/phases';
+import { clockIndex, hasPrep, stepsOf } from '@/lib/phases';
 import { softName } from '@/lib/softName';
 import type { Contest, Participant, ScoredMark } from '@/lib/types';
 
@@ -50,9 +50,9 @@ export function ClockPanel({ contest, participants, marks, seat }: { contest: Co
     if (!busy && !unmarked) return go();
     const why = [
       busy && `${busy.name} est en piste${tableName(tableId) && ` à ${tableName(tableId)}`}.`,
-      unmarked && 'Sa note de préparation n\'est pas encore arrivée.',
+      unmarked && 'Il manque une note d\'avant le chrono.',
     ].filter(Boolean);
-    Alert.alert(busy ? 'Un chrono tourne déjà' : 'Préparation pas encore notée', `${why.join(' ')} Lancer ${busy ? 'aussi celui' : 'le chrono'} de ${p.name} ?`, [
+    Alert.alert(busy ? 'Un chrono tourne déjà' : 'Il manque une note', `${why.join(' ')} Lancer ${busy ? 'aussi celui' : 'le chrono'} de ${p.name} ?`, [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Lancer', onPress: go },
     ]);
@@ -61,7 +61,7 @@ export function ClockPanel({ contest, participants, marks, seat }: { contest: Co
   return (
     <Card>
       <H2>Chrono</H2>
-      {waiting.length === 0 && <Muted>Personne n&apos;attend. Un candidat apparaît ici dès {prep ? 'sa sortie de préparation, avec sa table' : 'que l\'accueil le marque arrivé'}.</Muted>}
+      {waiting.length === 0 && <Muted>Personne n&apos;attend. Un candidat apparaît ici dès {prep ? `l'étape « ${stepsOf(contest)[clockIndex(contest) - 1].name} », avec sa table` : 'que l\'accueil le marque arrivé'}.</Muted>}
       {(all ? waiting : waiting.slice(0, 1)).map((p, i) => (
         <View key={p.id} style={{ gap: 8 }}>
           <T style={{ fontWeight: '700' }}>
@@ -69,7 +69,7 @@ export function ClockPanel({ contest, participants, marks, seat }: { contest: Co
             {p.bib}. {softName(p.name)}
             {seat.tableIds.length > 1 ? ` · ${tableName(p.tableId)}` : ''}
           </T>
-          {prepMissing(contest, marks, p) && <Muted>Encore en préparation, pas encore noté.</Muted>}
+          {prepMissing(contest, marks, p) && <Muted>Il manque une note d&apos;avant le chrono.</Muted>}
           <Button big={i === 0 && !running} icon="play" title={i === 0 ? 'Démarrer le chrono' : `Démarrer le n° ${p.bib}`} variant={i === 0 && !running ? 'warning' : 'secondary'} onPress={() => start(p)} />
         </View>
       ))}

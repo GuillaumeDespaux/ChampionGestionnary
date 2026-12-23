@@ -9,6 +9,7 @@ import { OrderEditor } from '@/components/OrderEditor';
 import { ParticipantForm } from '@/components/ParticipantForm';
 import { PenaltyEditor, PenaltyLines } from '@/components/PenaltyEditor';
 import { DeletedList, DeleteParticipant, ResetLines, ResetMarks } from '@/components/ResetMarks';
+import { StepButton } from '@/components/StepPanel';
 import { TablePanel } from '@/components/TablePanel';
 import { StageClock } from '@/components/StageClock';
 import { Badge, Button, Card, Chip, Empty, Field, Full, Grid, H2, IconButton, Loading, Muted, NavCard, NoAccess, NumberBox, Row, Screen, Split, STATUS_TONES, T } from '@/components/ui';
@@ -16,9 +17,9 @@ import { useAutoEnd, useBackend, useContest, useMyAccess, useParticipants, usePe
 import { chronoNow } from '@/lib/clock';
 import { contestFields, duplicateBibs, fieldNameError, filledFields, hasQuantities, iconFields, listName, makeField, missingRequired, norm, parseCell, parseQuantities, participantData } from '@/lib/fields';
 import { fieldForHeader, pickParticipantsFile } from '@/lib/importParticipants';
-import { byPassage, canUnarrive, endPatch, isWaiting, missingSeats, prepPatch, requeuePatch, stageOf, startPatch, unarrivePatch, undoPatch, withdrawPatch } from '@/lib/passage';
+import { byPassage, canUnarrive, endPatch, isWaiting, missingHere, prepPatch, requeuePatch, stageLabel, stageOf, startPatch, unarrivePatch, undoPatch, withdrawPatch } from '@/lib/passage';
 import { judgeName } from '@/lib/judges';
-import { allPlaces, hasPrep, hasTasting, placeOf, tastingTables } from '@/lib/phases';
+import { allPlaces, groupLabel, hasPrep, hasTasting, nextStep, placeNow, stepsOf, tastingTables } from '@/lib/phases';
 import { getDeviceName } from '@/lib/device';
 import { softName } from '@/lib/softName';
 import { picksTaste, tableSeats, tasteFixed, toSeat } from '@/lib/tables';
@@ -210,6 +211,13 @@ export default function Participants() {
     );
   };
 
+  const waitingFor = (p: Participant) => {
+    const who = missingHere(contest, marks, p).map((s) => (s.judge ? judgeName(s.judge) : s.label));
+    const next = nextStep(contest, p);
+    return who.length ? `On attend : ${who.join(', ')}` : next ? `Toutes les notes sont là. Prochaine étape : ${next.name}` : 'Toutes les notes de cette étape sont là';
+  };
+  const filterLabel = (s: Stage) => (s === 'prep' || s === 'tasting' ? groupLabel(contest, s) : STATUS_LABELS[s]);
+
   const counts = (s: Stage) => participants.filter((p) => stageOf(contest, marks, p) === s).length;
 
   return (
@@ -321,7 +329,7 @@ export default function Participants() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
           <Chip label={`Tous (${participants.length})`} active={filter === 'all'} onPress={() => setFilter('all')} />
           {order.map((s) => (
-            <Chip key={s} label={`${STATUS_LABELS[s]} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
+            <Chip key={s} label={`${filterLabel(s)} (${counts(s)})`} active={filter === s} onPress={() => setFilter(s)} />
           ))}
         </ScrollView>
 
@@ -330,7 +338,7 @@ export default function Participants() {
           const r = computeResult(contest, p, scores, penalties);
           const open = menu === p.id;
           const stage = stageOf(contest, marks, p);
-          const place = stage === 'tasting' && tastingTables(contest).length ? tableName(placeOf(contest, 'tasting', p)) : singleTable ? '' : tableName(p.tableId);
+          const place = singleTable && placeNow(contest, p) === p.tableId ? '' : tableName(placeNow(contest, p));
           const stray = strayMarks(contest, p, marks);
           const info = filledFields(contest, p).slice(0, 3);
           if (editing === p.id)
@@ -356,7 +364,7 @@ export default function Participants() {
                   <View style={{ flex: 1, gap: 6 }}>
                     <T style={{ fontWeight: '700', fontSize: font.lg, lineHeight: 26 }}>{softName(listName(p))}</T>
                     <Row wrap style={{ gap: 8 }}>
-                      <Badge label={STATUS_LABELS[stage]} tone={STATUS_TONES[stage]} />
+                      <Badge label={stageLabel(contest, marks, p)} tone={STATUS_TONES[stage]} />
                       {!!place && <Muted style={{ fontWeight: '600' }}>{place}</Muted>}
                     </Row>
                   </View>
@@ -384,9 +392,9 @@ export default function Participants() {
                     {stray.length > 1 ? ' les' : ' la'} compter.
                   </T>
                 )}
-                {isOrg && stage === 'tasting' && (
+                {isOrg && (stage === 'tasting' || stage === 'prep') && (
                   <Muted>
-                    {placeOf(contest, 'tasting', p) ? `On attend : ${missingSeats(contest, marks, p).map((s) => (s.judge ? judgeName(s.judge) : s.label)).join(', ')}` : 'Choisis sa table de dégustation.'}
+                    {stage === 'tasting' && !placeNow(contest, p) ? 'Choisis sa table à part.' : waitingFor(p)}
                   </Muted>
                 )}
                 {isOrg && r.received > 0 && (
@@ -475,14 +483,15 @@ export default function Participants() {
                     <Button title="Refaire passer plus tard" icon="undo" variant="secondary" onPress={() => update(p, requeuePatch())} />
                   )}
                   {hasPrep(contest) && p.status === 'arrived' && (
-                    <Button title={p.prepAt ? 'Sortir de préparation' : 'Mettre en préparation'} variant="secondary" onPress={() => update(p, prepPatch(!p.prepAt, chronoNow()))} />
+                    <Button title={p.prepAt ? `Sortir de « ${stepsOf(contest)[0].name} »` : `Faire entrer : « ${stepsOf(contest)[0].name} »`} variant="secondary" onPress={() => update(p, prepPatch(!p.prepAt, chronoNow()))} />
                   )}
+                  {(stage === 'prep' || stage === 'tasting') && <StepButton contest={contest} marks={marks} p={p} />}
                   {canUnarrive(p, marks) && <Button title="Annuler l'arrivée" icon="undo" variant="secondary" onPress={() => unarrive(p)} />}
                   {!singleTable && p.status !== 'withdrawn' && p.status !== 'done' && (
                     <Button title={`Table : ${tableName(p.tableId)}`} icon="swap" variant="secondary" onPress={() => cycleTable(p)} />
                   )}
                   {picksTaste(contest) && p.status !== 'withdrawn' && (
-                    <Button title={`Dégustation : ${tableName(p.tasteId ?? null)}`} icon="swap" variant="secondary" onPress={() => cycleTaste(p)} />
+                    <Button title={`Table à part : ${tableName(p.tasteId ?? null)}`} icon="swap" variant="secondary" onPress={() => cycleTaste(p)} />
                   )}
                   {p.status !== 'withdrawn' && p.status !== 'done' && (
                     <Button title="Déclarer forfait" variant="danger" onPress={() => update(p, withdrawPatch(p))} />

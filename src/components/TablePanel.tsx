@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { useBackend } from '@/lib/BackendContext';
 import type { SeatInfo } from '@/lib/judges';
-import { placeOf, tastingTables } from '@/lib/phases';
+import { placeOf, stepsOf, tastingTables } from '@/lib/phases';
 import { softName } from '@/lib/softName';
 import { byLoad, byTasteLoad, picksTaste, seatPatch, tableFixed, tasteFixed, toSeat } from '@/lib/tables';
 import type { Contest, Participant, ScoredMark } from '@/lib/types';
@@ -13,7 +13,7 @@ import { Button, Card, Chip, Field, H2, Muted, Row, T } from './ui';
 
 const SHOWN = 4;
 
-/** Donne sa table à un candidat, et sa table de dégustation s'il y en a plusieurs. Pour le juge choisi par l'organisateur (`seat`), ou l'organisateur lui-même. */
+/** Donne sa table à un candidat, et sa table à part s'il y en a plusieurs. Pour le juge choisi par l'organisateur (`seat`), ou l'organisateur lui-même. */
 export function TablePanel({ contest, participants, marks, seat }: { contest: Contest; participants: Participant[]; marks: ScoredMark[]; seat?: SeatInfo }) {
   const [number, setNumber] = useState('');
   const [all, setAll] = useState(false);
@@ -23,7 +23,7 @@ export function TablePanel({ contest, participants, marks, seat }: { contest: Co
   const nameOf = (p: Participant) =>
     [
       contest.tables.length > 1 && (contest.tables.find((t) => t.id === p.tableId)?.name ?? 'Sans table'),
-      picksTaste(contest) && (tastingTables(contest).find((t) => t.id === placeOf(contest, 'tasting', p))?.name ?? 'Sans table de dégustation'),
+      picksTaste(contest) && (tastingTables(contest).find((t) => t.id === placeOf(contest, true, p))?.name ?? 'Sans table à part'),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -100,7 +100,7 @@ function Choice({ contest, participants, marks, seat, p, onDone }: { contest: Co
 
   const late = tasteFixed(p, marks);
   const toTable = table ?? p.tableId ?? tables[0].table.id;
-  const toTaste = taste ?? placeOf(contest, 'tasting', p) ?? tastes[0].table.id;
+  const toTaste = taste ?? placeOf(contest, true, p) ?? tastes[0].table.id;
   const patch = { ...(several && !stuck && toTable !== p.tableId && { tableId: toTable }), ...(!late && toTaste !== p.tasteId && { tasteId: toTaste }) };
   return (
     <>
@@ -118,7 +118,7 @@ function Choice({ contest, participants, marks, seat, p, onDone }: { contest: Co
           )}
         </>
       )}
-      <Muted>Table de dégustation</Muted>
+      <Muted>{tasteTitle(contest)}</Muted>
       {late ? (
         <Muted>{late}</Muted>
       ) : (
@@ -132,3 +132,6 @@ function Choice({ contest, participants, marks, seat, p, onDone }: { contest: Co
     </>
   );
 }
+
+/** « Table pour Pizza, Cuisine » : les étapes qui se font aux tables à part. */
+const tasteTitle = (contest: Contest) => `Table pour ${stepsOf(contest).filter((s) => s.apart).map((s) => s.name).join(', ')}`;

@@ -1,3 +1,4 @@
+import { flowOf, pizzaSteps } from './phases';
 import type { JuryRole, NewContest, ParticipantField, Seat } from './types';
 import { newId } from './types';
 
@@ -101,8 +102,8 @@ export function buildContest(name: string, discipline: string, preset: PresetId,
     participantFields: preset === 'pizza' ? PIZZA_FIELDS : [],
     judges: [],
     placements: {},
-    // La dégustation commence quand le chrono s'arrête, à une table à part.
-    ...(preset === 'pizza' && { phases: { pizza: 'tasting', cuisine: 'tasting' }, tastingTables: [{ id: `${newId()}d`, name: 'Dégustation 1', judges: {} }] }),
+    // Parcours de départ : préparation (sautée tant qu'aucun jury n'y est), fabrication, dégustation à une table à part.
+    ...(preset === 'pizza' && { steps: pizzaSteps(roles), flow: flowOf({ roles, steps: pizzaSteps(roles) }), tastingTables: [{ id: `${newId()}d`, name: 'Dégustation 1', judges: {} }] }),
     speakerMessage: '',
   };
 }
