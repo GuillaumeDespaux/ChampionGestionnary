@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { resultSheets } from '../../src/lib/exportResults';
 import { allSeats, cleanPlacements, planMoves, roamingProgress, unscored } from '../../src/lib/judges';
 import { canUnarrive, missingSeats, nextUp, prepMissing, prepPatch, stageLabel, stageOf, startPatch, stepPatch, endPatch, toAdvance, toAutoEnd } from '../../src/lib/passage';
-import { canMark, countsFor, currentStep, flowOf, follows, markTable, nextStep, placeOf, PREP, settle, stepsOf } from '../../src/lib/phases';
+import { canMark, countsFor, currentStep, flowOf, follows, markTable, nextStep, placeOf, PREP, settle, stepsOf, withClock } from '../../src/lib/phases';
 import { buildContest } from '../../src/lib/presets';
 import { makeDeletion, makeReset } from '../../src/lib/reset';
 import { computeResult, hasMarks, strayMarks } from '../../src/lib/scoring';
@@ -232,4 +232,12 @@ test('ordre choisi : un jury placé avant le chrono quitte les tables, et les re
   const fabFirst = { ...k, steps: [STEPS[0], { ...STEPS[1], clock: undefined }, { id: 'x', name: 'Passage', clock: true, roleIds: [] }, STEPS[2]] };
   assert.deepEqual(settle(fabFirst).seats.map((s) => s.id), ['p', 'q']);
   assert.deepEqual(settle({ ...fabFirst, steps: STEPS }).seats.map((s) => s.id), ['f', 'p', 'q']);
+});
+
+test('chrono déplacé sur une autre étape : un seul chrono, les jurys restent où ils sont', () => {
+  // Ancien concours : « Passage » renommée « Préparation », puis « Fabrication » ajoutée dessous.
+  const steps: Step[] = [{ id: 'a', name: 'Préparation', clock: true, roleIds: ['prepa'] }, { id: 'b', name: 'Fabrication', roleIds: ['fab'] }, STEPS[2]];
+  const moved = withClock(steps, 'b');
+  assert.deepEqual(moved.map((s) => [s.name, !!s.clock, s.roleIds.length]), [['Préparation', false, 1], ['Fabrication', true, 1], ['Dégustation', false, 2]]);
+  assert.deepEqual(flowOf(make({ steps: moved })), { clock: 1, last: 2, roles: { prepa: 0, fab: 1, pizza: 2, cuisine: 2 }, manual: {} });
 });

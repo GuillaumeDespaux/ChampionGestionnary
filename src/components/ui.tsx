@@ -411,6 +411,29 @@ export function Segmented<K extends string>({
   );
 }
 
+/** Onglets d'une page, à mettre dans `header`. Ils se partagent la largeur, et défilent si le texte est trop grand. `alert` : un point rouge. */
+export function Tabs<K extends string>({ options, value, onChange }: { options: { key: K; label: string; alert?: boolean }[]; value: K; onChange: (key: K) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.tabs} contentContainerStyle={{ flexGrow: 1 }} accessibilityRole="tablist">
+      {options.map((o) => {
+        const active = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            accessibilityRole="tab"
+            accessibilityLabel={o.alert ? `${o.label}, à corriger` : o.label}
+            accessibilityState={{ selected: active }}
+            onPress={() => onChange(o.key)}
+            style={[s.tab, active && { borderColor: C.primary }]}>
+            <Text style={[s.chipText, { color: active ? C.primary : C.muted }]}>{o.label}</Text>
+            {o.alert && <View style={s.tabDot} />}
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 export function Progress({ value, max, tone = 'primary' }: { value: number; max: number; tone?: Tone }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (
@@ -504,5 +527,9 @@ const s = StyleSheet.create({
   chipText: { color: C.text, fontSize: font.sm, fontWeight: '600' },
   segmented: { flexDirection: 'row', backgroundColor: C.neutralSoft, borderRadius: radius.md, padding: 4, gap: 4 },
   segment: { flex: 1, minHeight: 48, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  // Collés aux bords du bandeau, qui a sa propre marge.
+  tabs: { marginVertical: -12 },
+  tab: { flexGrow: 1, minHeight: 48, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 3, borderColor: 'transparent' },
+  tabDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: C.danger },
   track: { height: 8, borderRadius: radius.full, backgroundColor: C.neutralSoft, overflow: 'hidden' },
 });

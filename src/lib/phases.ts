@@ -16,6 +16,9 @@ export function allSteps(contest: Flow): Step[] {
   return steps.map((s) => ({ ...s, roleIds: [...s.roleIds.filter((id) => known.includes(id)), ...(s.clock ? lost : [])] }));
 }
 
+/** Déplace le chrono sur une autre étape. Il y en a toujours un, et un seul. */
+export const withClock = (steps: Step[], id: string): Step[] => steps.map(({ clock: _old, ...s }) => (s.id === id ? { ...s, clock: true } : s));
+
 /** Étapes par lesquelles passe un candidat : une étape sans jury est sautée. */
 export const stepsOf = (contest: Flow): Step[] => allSteps(contest).filter((s) => s.clock || s.roleIds.length > 0);
 export const clockIndex = (contest: Flow) => stepsOf(contest).findIndex((s) => s.clock);
