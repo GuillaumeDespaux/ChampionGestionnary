@@ -321,7 +321,7 @@ export default function Judge() {
       }>
       {!isOrg && phase === 'prep' && !current && <PrepPanel contest={contest} participants={participants} marks={marks} seat={info} />}
       {clockSeat && <ClockPanel contest={contest} participants={participants} marks={marks} seat={clockSeat} />}
-      {tableSeat && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
+      {tableSeat && phase !== 'prep' && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
       {!isOrg && info && <JudgePenalties contest={contest} participants={participants} seat={info} current={current} />}
       {roaming && current && <Button fit title="Retour à la liste" icon="left" variant="secondary" onPress={() => setSelected(null)} />}
       {queue.length > 1 && (
@@ -492,6 +492,8 @@ export default function Judge() {
           ))}
         </>
       )}
+      {/* En préparation : faire entrer, noter, puis donner les tables. */}
+      {tableSeat && phase === 'prep' && !current && <TablePanel contest={contest} participants={participants} marks={marks} seat={tableSeat} />}
     </Screen>
   );
 }
