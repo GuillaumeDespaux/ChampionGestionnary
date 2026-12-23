@@ -381,6 +381,7 @@ function JudgeForm({
       <Field label="Prénom" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoCorrect={false} />
       </Grid>
       <Label>Spécialités (une ou plusieurs) *</Label>
+      {!contest.roles.length && <Muted style={{ color: C.warningText }}>Crée d&apos;abord tes types de jury dans « Gestion », onglet Notation : ils apparaissent ici.</Muted>}
       <Row wrap>
         {contest.roles.map((r) => (
           <Chip
