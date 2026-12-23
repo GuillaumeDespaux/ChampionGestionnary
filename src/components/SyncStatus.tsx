@@ -1,8 +1,10 @@
+import { useGlobalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useBackendCtx, useConnection, usePending } from '@/lib/BackendContext';
 import { chronoNow } from '@/lib/clock';
+import { CallButton } from '@/components/CallButton';
 import { useLayout } from '@/components/ui';
 import { C } from '@/theme/tokens';
 
@@ -26,13 +28,18 @@ function HeaderClock() {
   );
 }
 
-/** Droite de l'en-tête : synchro puis heure sur tablette, l'heure au-dessus sur téléphone pour laisser la place au titre. */
+/** Droite de l'en-tête : appel à l'organisation (chez le juge, il est à côté de la cloche), synchro puis heure sur tablette, l'heure au-dessus sur téléphone pour laisser la place au titre. */
 export function HeaderStatus() {
   const { tablet } = useLayout();
+  const { id } = useGlobalSearchParams<{ id?: string }>();
+  const path = usePathname();
   return (
-    <View style={tablet ? { flexDirection: 'row', alignItems: 'center', gap: 12 } : { flexDirection: 'column-reverse', alignItems: 'flex-end' }}>
-      <SyncStatus />
-      <HeaderClock />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      {!!id && path.startsWith('/contest/') && !path.endsWith('/judge') && <CallButton contestId={id} />}
+      <View style={tablet ? { flexDirection: 'row', alignItems: 'center', gap: 12 } : { flexDirection: 'column-reverse', alignItems: 'flex-end' }}>
+        <SyncStatus />
+        <HeaderClock />
+      </View>
     </View>
   );
 }

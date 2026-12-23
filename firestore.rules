@@ -231,6 +231,16 @@ service cloud.firestore {
       return sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId;
     }
 
+    // Appel à l'organisation, écrit par l'appareil qui appelle : son rôle est vérifié, et personne ne s'en occupe encore.
+    function callOk(cid, uid) {
+      let c = request.resource.data;
+      return hasRole(cid, ['reception', 'judge', 'speaker']) && c.uid == uid && c.role == me(cid).role
+        && c.keys().hasOnly(['uid', 'at', 'role', 'who', 'place', 'device', 'message', 'takenAt', 'takenBy', 'closedAt'])
+        && c.at is number && c.takenAt == null && c.takenBy == '' && c.closedAt == null
+        && c.who is string && c.who.size() <= 200 && c.place is string && c.place.size() <= 200
+        && c.device is string && c.device.size() <= 100 && c.message is string && c.message.size() <= 200;
+    }
+
     // Codes : on peut lire UN code dont on connaît la valeur, jamais la liste.
     match /joinCodes/{code} {
       allow get: if signedIn();
@@ -291,6 +301,20 @@ service cloud.firestore {
         allow read: if ownPenalty(cid);
         allow delete: if ownPenalty(cid) && contestData(cid).get('resultsPublished', false) != true;
         allow create: if mayPenalise(cid, id);
+      }
+
+      // Un seul appel par appareil : il n'en refait un que quand le précédent est annulé ou terminé.
+      match /calls/{uid} {
+        allow read: if isOrg(cid) || (isMember(cid) && request.auth.uid == uid);
+        allow create: if signedIn() && request.auth.uid == uid && callOk(cid, uid);
+        allow update: if signedIn() && request.auth.uid == uid && resource.data.closedAt != null && callOk(cid, uid);
+        // L'organisateur le prend en charge ou le termine. L'heure de l'appel ne change pas : une réponse en retard ne touche pas l'appel suivant.
+        allow update: if isOrg(cid) && changes(['takenAt', 'takenBy', 'closedAt']);
+        allow delete: if isOrg(cid) || (isMember(cid) && request.auth.uid == uid);
+      }
+
+      match /callLog/{id} {
+        allow read, write: if isOrg(cid);
       }
 
       match /placementLog/{id} {

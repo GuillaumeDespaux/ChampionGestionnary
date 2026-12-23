@@ -38,6 +38,7 @@ import type {
   Membership,
   NewContest,
   NewParticipant,
+  OrgCall,
   Participant,
   Penalty,
   PlacementChange,
@@ -88,6 +89,8 @@ const FATAL_CODES = new Set(['not-found', 'permission-denied', 'invalid-argument
  *   contests/{contestId}/scores/{participantId_tableId_seatId}
  *   contests/{contestId}/scored/{même id}    « ce siège a déjà noté », sans la note (lisible par tous les membres)
  *   contests/{contestId}/placementLog/{id}   historique des changements de juge (organisateur)
+ *   contests/{contestId}/calls/{uid}         appel à l'organisation, un seul par appareil (lu par lui et l'organisateur)
+ *   contests/{contestId}/callLog/{uid_at}    appels terminés (organisateur)
  *   contests/{contestId}/blocked/{uid}       appareils bloqués (organisateur)
  * Les droits de chaque rôle sont imposés par firestore.rules, pas seulement par l'écran.
  */
@@ -448,6 +451,7 @@ export class FirebaseBackend implements Backend {
       console.warn('Écriture abandonnée', op, e);
       const score = op.ops.find((w) => w.path[2] === 'scores' && w.kind === 'set');
       if (score) this.events?.scoreRejected(score.data as Score);
+      if (op.ops.some((w) => w.path[2] === 'calls' && w.kind === 'set')) this.events?.callRejected();
     }
     if (this.disposed) return;
     this.outbox = this.outbox.filter((o) => o.id !== op.id);
@@ -663,7 +667,7 @@ export class FirebaseBackend implements Backend {
     const base = `contests/${id}`;
     const refs: DocumentReference[] = [];
     // Les fiches d'accès en dernier, avec le concours : elles donnent le droit de supprimer le reste.
-    for (const name of ['participants', 'scores', 'scored', 'penalties', 'scoreLog', 'resets', 'placementLog', 'blocked', 'codes', 'members'] as const) {
+    for (const name of ['participants', 'scores', 'scored', 'penalties', 'scoreLog', 'resets', 'placementLog', 'blocked', 'calls', 'callLog', 'codes', 'members'] as const) {
       const snap = await getDocs(collection(this.db, base, name));
       snap.docs.forEach((d) => {
         refs.push(d.ref);
@@ -821,6 +825,63 @@ export class FirebaseBackend implements Backend {
   watchScoreLog(contestId: string, cb: (c: ScoreChange[]) => void) {
     const path = ['contests', contestId, 'scoreLog'];
     return this.listenCached(contestId, 'scoreLog', path, this.col(path), () => true, (d) => cb(d as ScoreChange[]));
+  }
+
+  watchMyCall(contestId: string, cb: (call: OrgCall | null, pending: boolean) => void) {
+    let stop: Unsubscribe = () => undefined;
+    let stopped = false;
+    // Le document porte l'identifiant du compte anonyme : on attend de le connaître.
+    this.membersReady.then(() => {
+      if (stopped || !this.uid) return;
+      const uid = this.uid;
+      const path = ['contests', contestId, 'calls'];
+      let call: OrgCall | null = null;
+      const emit = () => cb(call, this.outbox.some((o) => o.ops.some((w) => w.path[1] === contestId && w.path[2] === 'calls' && w.path[3] === uid)));
+      this.outboxListeners.add(emit);
+      const end = this.listenCached(contestId, 'myCall', path, this.ref([...path, uid]), (_, id) => id === uid, (d) => {
+        call = (d[0] as OrgCall) ?? null;
+        emit();
+      });
+      stop = () => {
+        this.outboxListeners.delete(emit);
+        end();
+      };
+    });
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }
+
+  async sendCall(contestId: string, call: Omit<OrgCall, 'uid'>) {
+    if (!this.uid) return;
+    await this.write([{ kind: 'set', path: ['contests', contestId, 'calls', this.uid], data: { ...call, uid: this.uid } }]);
+  }
+
+  async cancelCall(contestId: string) {
+    if (this.uid) await this.write([{ kind: 'delete', path: ['contests', contestId, 'calls', this.uid] }]);
+  }
+
+  watchCalls(contestId: string, cb: (c: OrgCall[]) => void) {
+    const path = ['contests', contestId, 'calls'];
+    return this.listenCached(contestId, 'calls', path, query(this.col(path), where('closedAt', '==', null)), (d) => !d.closedAt, (d) => cb(d as OrgCall[]));
+  }
+
+  watchCallLog(contestId: string, cb: (c: OrgCall[]) => void) {
+    const path = ['contests', contestId, 'callLog'];
+    return this.listenCached(contestId, 'callLog', path, this.col(path), () => true, (d) => cb(d as OrgCall[]));
+  }
+
+  // `at` ne change jamais (règles) : une réponse en retard à un ancien appel est refusée au lieu de toucher le nouveau.
+  async takeCall(contestId: string, call: OrgCall, at: number, by: string) {
+    await this.write([{ kind: 'update', path: ['contests', contestId, 'calls', call.uid], data: { at: call.at, takenAt: at, takenBy: by } }]);
+  }
+
+  async closeCall(contestId: string, call: OrgCall, at: number) {
+    await this.write([
+      { kind: 'update', path: ['contests', contestId, 'calls', call.uid], data: { at: call.at, closedAt: at } },
+      { kind: 'set', path: ['contests', contestId, 'callLog', `${call.uid}_${call.at}`], data: { ...call, closedAt: at } },
+    ]);
   }
 
   dispose() {

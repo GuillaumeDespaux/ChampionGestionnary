@@ -322,6 +322,25 @@ export const ROLE_LABELS: Record<AccessRole, string> = {
   public: 'Affichage public',
 };
 
+/** Appel à l'organisation : contests/{id}/calls/{uid}, un seul à la fois par appareil. Terminé, il est copié dans contests/{id}/callLog/{uid_at}. */
+export interface OrgCall {
+  uid: string;
+  /** Heure de l'appel, qui l'identifie aussi : une réponse en retard ne touche pas l'appel suivant. */
+  at: number;
+  role: AccessRole;
+  /** Nom du juge, sinon le rôle. */
+  who: string;
+  /** Siège du juge au moment de l'appel. */
+  place: string;
+  /** Numéro de la tablette. */
+  device: string;
+  message: string;
+  takenAt: number | null;
+  /** Numéro de la tablette de l'organisateur qui s'en occupe. */
+  takenBy: string;
+  closedAt: number | null;
+}
+
 /** Code d'accès : stocké dans joinCodes/{code} (lecture d'un code précis seulement) et contests/{id}/codes/{code}. */
 export interface AccessCode {
   code: string;

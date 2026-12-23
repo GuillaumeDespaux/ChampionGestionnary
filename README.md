@@ -50,6 +50,11 @@ et ne voit que les écrans de son rôle :
 | Speaker | Écran speaker | Aucune note ; voit le classement figé quand l'organisateur le publie |
 | Affichage public | Ordre de passage et horaires estimés | Aucune note |
 
+**Appeler l'organisation** : l'accueil, les juges et le speaker ont un bouton (en haut de l'écran, à côté de la cloche pour un juge), avec un message
+facultatif. L'appel dit tout seul qui, le rôle, la table et la tablette. Il s'affiche avec un son en bas de tous les écrans de l'organisateur (sauf l'affichage
+public) jusqu'à ce que quelqu'un touche *Je m'en occupe* ; celui qui appelle voit *Envoyé*, puis *Pris en charge*. Un seul appel ouvert par tablette.
+Sans réseau, il part au retour de la connexion. L'app de l'organisateur doit être ouverte : il n'y a pas de notification écran éteint (`src/lib/calls.ts`).
+
 Le créateur d'un concours devient organisateur. Un code peut être changé à tout moment (l'ancien ne marche plus).
 Ces droits sont **imposés par le serveur** (`firestore.rules`), pas seulement par l'écran : testés avec l'émulateur
 Firestore (`npm run test:rules`, 74 cas, JDK 25 requis par firebase-tools).
@@ -100,6 +105,7 @@ de les passer aux badges personnels.
 | Juge | Chaque juge | Placé par l'organisateur. Voit le candidat en piste sur sa table, note chaque critère de **sa** grille **sur 100** ou en **Oui / Non**. Ne voit jamais de points ni les notes des autres. Peut corriger. Chrono du candidat, son et vibration à l'arrivée du suivant, écran toujours allumé |
 | Speaker | Speaker | Deux vues : **Liste** (en piste, à suivre, derniers passages) et **En piste** (une grande fiche par candidat en piste, dans l'ordre des numéros, qu'on fait glisser ; les suivants n'y sont jamais). Message de la régie en haut. **Aucune note** ; le classement n'apparaît que si la régie le publie (bouton *Publier*) |
 | Affichage public | Écran de salle | En piste, prochains passages avec **horaire estimé** (durée moyenne mesurée). Aucun score ni classement |
+| Appels | Régie | Appels de l'équipe à traiter, historique, son coupé ou non |
 | Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge, **export Excel et PDF** (classement, pénalités et motifs + chaque note de chaque juge) |
 
 **Calcul** (d'après la grille « Résultats Bdx ») : le juge saisit une note sur 100 par critère, ou Oui / Non
@@ -227,6 +233,8 @@ contests/{contestId}/scores/{pid_table_seat} une note par juge et par participan
 contests/{contestId}/scored/{pid_table_seat} « ce siège a déjà noté », sans la note
 contests/{contestId}/members/{uid}           appareils connectés : rôle, juge, numéro de tablette, dernière activité
 contests/{contestId}/blocked/{uid}           appareils bloqués
+contests/{contestId}/calls/{uid}             appel à l'organisation, un seul par appareil
+contests/{contestId}/callLog/{uid_heure}     appels terminés (organisateur seulement)
 contests/{contestId}/penalties/{id}          pénalités et disqualifications (organisateur seulement)
 contests/{contestId}/scoreLog/{id}           historique des corrections de notes (organisateur seulement)
 contests/{contestId}/resets/{id}             remises à zéro, avec les notes effacées (organisateur seulement)
