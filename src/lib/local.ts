@@ -231,6 +231,14 @@ export class LocalBackend implements Backend {
     });
   }
 
+  async eraseDeleted(contestId: string, participantIds: string[]) {
+    await this.commit((db) => {
+      const kept = <X extends { participantId: string }>(list?: X[]) => (list ?? []).filter((x) => !participantIds.includes(x.participantId));
+      db.resets = { ...db.resets, [contestId]: kept(db.resets?.[contestId]) };
+      db.scoreLog = { ...db.scoreLog, [contestId]: kept(db.scoreLog?.[contestId]) };
+    });
+  }
+
   private erase(db: Db, contestId: string, reset: MarksReset) {
     reset.marks.forEach((s) => delete db.scores[contestId]?.[s.id]);
     reset.penalties.forEach((x) => delete db.penalties?.[contestId]?.[x.id]);

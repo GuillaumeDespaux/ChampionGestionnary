@@ -196,7 +196,7 @@ export function DeleteParticipant({ contest, p, scores, marks, penalties, onClos
           ) : (
             <T>Sa fiche disparaît de toutes les tablettes.</T>
           )}
-          <Muted>On ne peut pas annuler. S&apos;il abandonne, choisis plutôt « Déclarer forfait ». La suppression reste notée en bas de « Participants ».</Muted>
+          <Muted>On ne peut pas annuler. S&apos;il abandonne, choisis plutôt « Déclarer forfait ». La suppression reste notée en bas de « Participants », où tu peux ensuite l&apos;effacer.</Muted>
           <Field label="Motif (facultatif)" value={reason} onChangeText={setReason} placeholder="Inscrit deux fois, erreur de saisie…" />
           <Field label={`Tape son numéro (${p.bib}) pour confirmer *`} value={bib} onChangeText={setBib} keyboardType="number-pad" />
           {offline && <T style={{ color: C.danger }}>Cette tablette est hors ligne. Attends le retour du réseau.</T>}
@@ -207,27 +207,100 @@ export function DeleteParticipant({ contest, p, scores, marks, penalties, onClos
   );
 }
 
-/** Participants supprimés, avec ce qui a été effacé. */
+/** Participants supprimés, avec ce qui a été effacé. L'organisateur peut effacer une ligne ou toute la liste. */
 export function DeletedList({ contest, resets }: { contest: Contest; resets: MarksReset[] }) {
   const [open, setOpen] = useState(false);
+  /** Ligne à effacer, ou 'all' pour toute la liste. */
+  const [erasing, setErasing] = useState<string | null>(null);
   const list = resets.filter((x) => x.deleted).sort((a, b) => b.at - a.at);
   if (!list.length) return null;
+  const close = () => setErasing(null);
   return (
     <Card>
-      <Button fit title={`Participants supprimés (${list.length})`} icon={open ? 'up' : 'down'} variant="ghost" onPress={() => setOpen(!open)} />
+      <Button
+        fit
+        title={`Participants supprimés (${list.length})`}
+        icon={open ? 'up' : 'down'}
+        variant="ghost"
+        onPress={() => {
+          setOpen(!open);
+          close();
+        }}
+      />
       {open &&
         list.map((x) => (
           <View key={x.id} style={{ gap: 2 }}>
-            <T style={{ fontWeight: '700' }}>
-              {x.deleted!.bib}. {softName(x.deleted!.name)}
-            </T>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T style={{ flex: 1, fontWeight: '700' }}>
+                {x.deleted!.bib}. {softName(x.deleted!.name)}
+              </T>
+              {erasing !== x.id && (
+                <IconButton icon="trash" tone="danger" label={`Effacer définitivement ${softName(x.deleted!.name)}`} onPress={() => setErasing(x.id)} />
+              )}
+            </Row>
             <Muted>
               Supprimé à {clock(x.at)}
               {x.device ? ` (tablette ${x.device})` : ''} : {x.reason}
             </Muted>
             <Erased contest={contest} x={x} />
+            {erasing === x.id && <EraseDeleted contest={contest} list={[x]} word={String(x.deleted!.bib)} onClose={close} />}
           </View>
         ))}
+      {open &&
+        list.length > 1 &&
+        (erasing === 'all' ? (
+          <EraseDeleted contest={contest} list={list} word="EFFACER" onClose={close} />
+        ) : (
+          <Button fit title="Tout effacer" icon="trash" variant="ghost" onPress={() => setErasing('all')} />
+        ))}
+    </Card>
+  );
+}
+
+/** Confirmation : `word` est à retaper. Seules les lignes montrées partent, pas une suppression arrivée entre-temps. */
+function EraseDeleted({ contest, list, word, onClose }: { contest: Contest; list: MarksReset[]; word: string; onClose: () => void }) {
+  const backend = useBackend();
+  const offline = useConnection() !== 'online';
+  // Figée à l'ouverture.
+  const [targets] = useState(list);
+  const [typed, setTyped] = useState('');
+  const [saving, setSaving] = useState(false);
+  const one = targets.length === 1 ? targets[0].deleted! : null;
+
+  const apply = async () => {
+    setSaving(true);
+    try {
+      await backend.eraseDeleted(contest.id, targets.map((x) => x.participantId));
+      onClose();
+    } catch (e) {
+      Alert.alert('Effacement impossible', e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card style={{ backgroundColor: C.cardAlt }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <View style={{ flex: 1 }}>
+          <H2>{one ? `Effacer ${softName(one.name)}` : `Effacer les ${targets.length} participants supprimés`}</H2>
+        </View>
+        <IconButton icon="close" label="Fermer l'effacement" onPress={onClose} />
+      </Row>
+      <T style={{ color: C.danger, fontWeight: '700' }}>
+        {one ? 'Son nom, ses' : 'Leurs noms, leurs'} anciennes notes et tout l&apos;historique disparaissent pour de bon. On ne peut pas annuler.
+      </T>
+      <Muted>Le classement et les autres participants ne changent pas.</Muted>
+      <Field
+        label={one ? `Tape son numéro (${word}) pour confirmer *` : `Tape ${word} pour confirmer *`}
+        value={typed}
+        onChangeText={setTyped}
+        keyboardType={one ? 'number-pad' : 'default'}
+        autoCapitalize="characters"
+        autoCorrect={false}
+      />
+      {offline && <T style={{ color: C.danger }}>Cette tablette est hors ligne. Attends le retour du réseau.</T>}
+      <Button title="Effacer définitivement" icon="trash" variant="danger" loading={saving} disabled={offline || typed.trim().toUpperCase() !== word} onPress={apply} />
     </Card>
   );
 }

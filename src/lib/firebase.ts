@@ -761,6 +761,22 @@ export class FirebaseBackend implements Backend {
     await this.write([...this.erase(contestId, reset, scoredIds), { kind: 'delete', path: ['contests', contestId, 'participants', reset.participantId] }]);
   }
 
+  async eraseDeleted(contestId: string, participantIds: string[]) {
+    await this.membersReady;
+    const gone = new Set(participantIds);
+    const refs: DocumentReference[] = [];
+    // La liste vient des « resets » : ils partent en dernier, pour pouvoir recommencer si le réseau coupe.
+    for (const name of ['scoreLog', 'resets'] as const) {
+      const snap = await getDocs(this.col(['contests', contestId, name]));
+      refs.push(...snap.docs.filter((d) => gone.has(d.data().participantId)).map((d) => d.ref));
+    }
+    for (let i = 0; i < refs.length; i += 400) {
+      const batch = writeBatch(this.db);
+      refs.slice(i, i + 400).forEach((r) => batch.delete(r));
+      await batch.commit();
+    }
+  }
+
   /** La ligne d'historique, puis tout ce qu'elle efface. */
   private erase(contestId: string, reset: MarksReset, scoredIds: string[]): PendingWrite[] {
     const at = (name: string, id: string) => ['contests', contestId, name, id];

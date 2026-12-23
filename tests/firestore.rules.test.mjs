@@ -482,7 +482,10 @@ for (const [who, d, uid] of [['judge', ja, 'uA'], ['stranger', x, 'stranger']]) 
 await t('delete: reception deletes a participant denied', assertFails(deleteDoc(doc(r, 'contests', cid, 'participants', 'p1'))));
 await t('delete: organizer deletes with the history', assertSucceeds(drop(o, 'owner')));
 await t('delete: mark waiting on a tablet denied', assertFails(grade(ja, 'd1', 's9', 'A', 'rt')));
+await t('delete: judge cannot erase history', assertFails(deleteDoc(doc(ja, 'contests', cj, 'resets', 'del'))));
 await t('delete: history cannot be rewritten', assertFails(updateDoc(doc(o, 'contests', cj, 'resets', 'del'), { reason: 'autre' })));
+await t('delete: organizer erases the history', assertSucceeds(deleteDoc(doc(o, 'contests', cj, 'resets', 'del'))));
+await t('delete: mark waiting on a tablet still denied', assertFails(grade(ja, 'd1', 's9', 'A', 'rt')));
 
 // 16. ordre des étapes choisi par l'organisateur : hygiène, préparation, chrono, pizza, puis cuisine
 const steps5 = { clock: 2, last: 4, roles: { rh: 0, rp: 1, rf: 2, rt: 3, rc: 4 }, manual: {} };
