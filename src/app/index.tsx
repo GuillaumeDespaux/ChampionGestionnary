@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import type { IconName } from '@/components/Icon';
 import { DeviceNumber } from '@/components/DeviceNumber';
-import { Badge, Button, Card, Chip, Field, H1, H2, IconButton, Muted, NavCard, Row, Screen, Segmented, Split, Label } from '@/components/ui';
+import { Badge, Button, Card, Field, H1, H2, IconButton, Muted, NavCard, Row, Screen, Split, Stepper, Label } from '@/components/ui';
 import { expectedCodes, homeRoute } from '@/lib/access';
 import { useJoin } from '@/lib/useJoin';
 import { useBackend, useBackendCtx, useContest } from '@/lib/BackendContext';
-import { buildContest, PRESETS, type PresetId } from '@/lib/presets';
+import { buildContest, MAX_TABLES } from '@/lib/newContest';
 import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type AccessRole, type Membership } from '@/lib/types';
 import { compareVersions } from '@/lib/compareVersions';
 import { APP_VERSION } from '@/lib/version';
@@ -23,7 +23,6 @@ export default function Home() {
   const [name, setName] = useState('');
   const [discipline, setDiscipline] = useState('');
   const [tables, setTables] = useState(1);
-  const [preset, setPreset] = useState<PresetId>('pizza');
   const [busy, setBusy] = useState(false);
   // Créer un concours demande un code créateur, saisi une fois par appareil.
   const [askCreator, setAskCreator] = useState(false);
@@ -62,15 +61,17 @@ export default function Home() {
   const create = async () => {
     setBusy(true);
     try {
-      const data = buildContest(name.trim(), discipline.trim(), preset, tables);
+      const data = buildContest(name.trim(), discipline.trim(), tables);
       const m = await backend.createContest(data, (id) =>
         expectedCodes({ ...data, id }).map((c) => ({ ...c, code: newCode(), createdAt: Date.now() })),
       );
       await addMembership(m);
       setName('');
       setDiscipline('');
+      setTables(1);
       setShowCreate(false);
-      router.push(`/contest/${m.contestId}/setup`);
+      // Il ne manque que la grille : on commence par elle.
+      router.push(`/contest/${m.contestId}/setup?tab=notation`);
     } catch (e) {
       Alert.alert('Création impossible', e instanceof Error ? e.message : String(e));
     } finally {
@@ -154,21 +155,18 @@ export default function Home() {
               label="Discipline (facultatif)"
               value={discipline}
               onChangeText={setDiscipline}
-              placeholder="Pizza, cuisine…"
+              placeholder="Mécanique, coiffure, pâtisserie…"
             />
-            <Label>Grille de notation</Label>
-            <Row wrap>
-              {(Object.keys(PRESETS) as PresetId[]).map((k) => (
-                <Chip key={k} label={PRESETS[k].label} active={preset === k} onPress={() => setPreset(k)} />
-              ))}
+            <Row style={{ justifyContent: 'space-between' }}>
+              <View style={{ flexShrink: 1 }}>
+                <Label>Nombre de tables de jury</Label>
+              </View>
+              <Stepper label="Tables de jury" value={tables} max={MAX_TABLES} onChange={setTables} />
             </Row>
-            <Label>Nombre de tables de jury</Label>
-            <Segmented
-              options={TABLE_COUNTS.map((n) => ({ key: n, label: n }))}
-              value={String(tables) as (typeof TABLE_COUNTS)[number]}
-              onChange={(n) => setTables(Number(n))}
-            />
-            <Muted>Tout reste modifiable ensuite. Les codes d'accès de l'équipe sont créés automatiquement. Tu ajoutes ensuite les juges dans « Juges ».</Muted>
+            <Muted>
+              Tu crées ensuite ta grille de notation, tes étapes et les champs des participants, puis tu ajoutes les juges. Tout reste modifiable. Les codes d'accès de l'équipe sont créés
+              automatiquement.
+            </Muted>
             <Button big title="Créer le concours" loading={busy} onPress={create} disabled={!name.trim()} />
           </Card>
         )}
@@ -197,8 +195,6 @@ export default function Home() {
     </Screen>
   );
 }
-
-const TABLE_COUNTS = ['1', '2', '3', '4'] as const;
 
 const ROLE_ICONS: Record<AccessRole, IconName> = {
   organizer: 'settings',

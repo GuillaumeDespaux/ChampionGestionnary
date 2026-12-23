@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { addNode, buildRoles, gridIssues, loadGrid, removeNode, roleTree, shares, toPercentMode, toPointsMode, weightGap, type Grid } from '../../src/lib/grid';
-import { PIZZA_ROLES } from '../../src/lib/presets';
+import { PIZZA_ROLES } from '../fixtures/pizza';
 import { computeResult, maxTotal, pointsFor, ranking, roleMax } from '../../src/lib/scoring';
 import type { Contest, GridNode, Participant, Score } from '../../src/lib/types';
 

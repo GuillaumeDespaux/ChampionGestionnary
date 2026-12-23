@@ -14,6 +14,7 @@ const ICONS = {
   monitor: { d: 'M3 4h18v12H3zM8 20h8M12 16v4' },
   tablet: { d: 'M6 3h12v18H6zM11 18h2' },
   scan: { d: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3z' },
+  minus: { d: 'M5 12h14' },
   plus: { d: 'M12 5v14M5 12h14' },
   check: { d: 'M5 12.5l4.5 4.5L19 7.5' },
   play: { d: 'M7 4l13 8-13 8z' },

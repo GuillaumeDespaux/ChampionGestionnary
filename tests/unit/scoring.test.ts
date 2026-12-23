@@ -3,9 +3,9 @@ import { test } from 'node:test';
 
 import { compareVersions } from '../../src/lib/compareVersions';
 import { parseCell } from '../../src/lib/fields';
-import { PRESETS, buildContest } from '../../src/lib/presets';
 import { computeResult, fmt, maxTotal, pointsFor, ranking, toPoints } from '../../src/lib/scoring';
 import type { Contest, Criterion, Participant, ParticipantField, Score } from '../../src/lib/types';
+import { pizzaContest } from '../fixtures/pizza';
 
 const crit = (id: string, max: number, kind?: 'bool') => ({ id, group: 'G', name: id, max, ...(kind ? { kind } : {}) }) as Criterion;
 const contest = {
@@ -33,9 +33,8 @@ test('points : 80 % de Rondeur sur 30 = 24, Oui = tous les points, Non = 0', () 
   assert.equal(pointsFor(contest.roles[0], { rondeur: 80, veste: 100 }), 30);
 });
 
-test('grille Pizza : 1000 points au total', () => {
-  assert.ok('pizza' in PRESETS);
-  assert.equal(maxTotal({ ...buildContest('X', '', 'pizza', 1), id: 'x' } as Contest), 1000);
+test('ancien concours pizza : 1000 points au total', () => {
+  assert.equal(maxTotal(pizzaContest(1)), 1000);
 });
 
 test('deux juges du même type : moyenne, puis somme des types', () => {

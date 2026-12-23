@@ -12,9 +12,9 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
 export const FIELD_KIND_HELP: Record<FieldKind, string> = {
   text: 'Un texte libre. Ex. Ville : Lyon.',
   number: 'Un nombre. Ex. Âge : 32.',
-  list: 'Plusieurs valeurs libres. Ex. Ingrédients : tomate, basilic, mozzarella.',
+  list: 'Plusieurs valeurs libres. Ex. Matériel : clé, tournevis, chiffon.',
   choice: "Une seule valeur parmi celles que tu proposes. Ex. Niveau : amateur ou pro.",
-  bool: 'Une question fermée. Ex. Végétarien : Oui.',
+  bool: 'Une question fermée. Ex. Première participation : Oui.',
   icon: "Une icône en évidence si c'est oui, rien du tout sinon. Ex. Interview, avec un micro.",
 };
 
@@ -67,27 +67,27 @@ export function fieldValue(p: Participant, f: ParticipantField): FieldValue {
   return f.kind === 'list' ? [] : '';
 }
 
-// --- Listes avec quantités (ex. Ingrédients : Tomate 120 g) ---
+// --- Listes avec quantités (ex. Matériel : Vis 12 pièces) ---
 
-export const UNITS = ['g', 'kg', 'ml', 'cl', 'pièces'];
+export const UNITS = ['pièces', 'g', 'kg', 'ml', 'cl', 'l', 'mm', 'cm', 'm'];
 export const hasQuantities = (f: ParticipantField) => f.kind === 'list' && !!f.unit;
 /** Une quantité suit le nom de son élément, quel que soit l'ordre de la liste. */
 export const quantityKey = (name: string) => norm(name);
 
-/** « 120 » → « 120 g ». Une quantité écrite avec sa propre unité (« 2 kg », « une pincée ») reste telle quelle. */
+/** « 120 » → « 120 g ». Une quantité écrite avec sa propre unité (« 2 kg », « une poignée ») reste telle quelle. */
 export function quantityText(quantity: string, unit: string): string {
   const q = quantity.trim();
   return /^\d+([.,]\d+)?$/.test(q) ? `${q} ${unit}` : q;
 }
 
-/** « Tomate:120; Mozzarella:80 g; Basilic » : noms et quantités. Entre virgules, « 0,5 » reste un nombre. */
+/** « Vis:120; Colle:80 g; Chiffon » : noms et quantités. Entre virgules, « 0,5 » reste un nombre. */
 export function parseQuantities(text: string, unit: string): { names: string[]; quantities: Record<string, string> } {
   const names: string[] = [];
   const quantities: Record<string, string> = {};
   for (const part of text.split(/[;\n]/.test(text) ? /[;\n]/ : /,(?!\d)/)) {
-    // « Tomate:120 », « Tomate = 120 g », ou « Tomate 120 g » si l'unité est écrite.
+    // « Vis:120 », « Vis = 120 g », ou « Vis 120 g » si l'unité est écrite.
     const m =
-      /^(.*?)\s*[:=]\s*(.*)$/.exec(part.trim()) ?? /^(.*?\S)\s+(\d+(?:[.,]\d+)?\s*(?:mg|kg|g|ml|cl|l|pi[eè]ces?))$/i.exec(part.trim());
+      /^(.*?)\s*[:=]\s*(.*)$/.exec(part.trim()) ?? /^(.*?\S)\s+(\d+(?:[.,]\d+)?\s*(?:mg|kg|g|ml|cl|l|mm|cm|m|pi[eè]ces?))$/i.exec(part.trim());
     const name = (m ? m[1] : part).trim();
     if (!name) continue;
     if (!names.some((n) => norm(n) === norm(name))) names.push(name);

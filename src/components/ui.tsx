@@ -411,6 +411,57 @@ export function Segmented<K extends string>({
   );
 }
 
+/** Un nombre avec − et +. Un appui long avance vite. `label` : ce que l'on compte, lu avec le nombre. */
+export function Stepper({ label, value, onChange, min = 1, max = 50 }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number }) {
+  const latest = useRef({ value, onChange });
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    latest.current = { value, onChange };
+  });
+  const stop = () => {
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
+  const step = (by: number) => {
+    const next = latest.current.value + by;
+    if (next < min || next > max) return stop();
+    latest.current.onChange(next);
+  };
+  const hold = (by: number) => {
+    let before = latest.current.value;
+    step(by);
+    timer.current = setInterval(() => {
+      // Le nombre n'a pas bougé (changement refusé) : on s'arrête.
+      if (latest.current.value === before) return stop();
+      before = latest.current.value;
+      step(by);
+    }, 150);
+  };
+  const button = (icon: IconName, by: number, name: string, disabled: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => step(by)}
+      onLongPress={() => hold(by)}
+      onPressOut={stop}
+      style={({ pressed }) => [s.iconBtn, { backgroundColor: C.primarySoft, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}>
+      <Icon name={icon} size={22} color={C.primary} />
+    </Pressable>
+  );
+  return (
+    <View style={s.stepper}>
+      {button('minus', -1, `Moins : ${label}`, value <= min)}
+      <Text accessibilityLabel={`${label} : ${value}`} accessibilityLiveRegion="polite" style={s.stepperValue}>
+        {value}
+      </Text>
+      {button('plus', 1, `Plus : ${label}`, value >= max)}
+    </View>
+  );
+}
+
 /** Onglets d'une page, à mettre dans `header`. Ils se partagent la largeur, et défilent si le texte est trop grand. `alert` : un point rouge. */
 export function Tabs<K extends string>({ options, value, onChange }: { options: { key: K; label: string; alert?: boolean }[]; value: K; onChange: (key: K) => void }) {
   return (
@@ -527,6 +578,8 @@ const s = StyleSheet.create({
   chipText: { color: C.text, fontSize: font.sm, fontWeight: '600' },
   segmented: { flexDirection: 'row', backgroundColor: C.neutralSoft, borderRadius: radius.md, padding: 4, gap: 4 },
   segment: { flex: 1, minHeight: 48, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  stepperValue: { minWidth: 52, textAlign: 'center', color: C.text, fontSize: font.xl, fontWeight: '800', fontVariant: ['tabular-nums'] },
   // Collés aux bords du bandeau, qui a sa propre marge.
   tabs: { marginVertical: -12 },
   tab: { flexGrow: 1, minHeight: 48, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 3, borderColor: 'transparent' },

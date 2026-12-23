@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import { allSeats } from '../../src/lib/judges';
 import { canUnarrive, endPatch, penaltiesOf, prepPatch, stageOf, startPatch, stepPatch, toAdvance } from '../../src/lib/passage';
 import { flowOf, stepsOf } from '../../src/lib/phases';
-import { buildContest } from '../../src/lib/presets';
 import { makeReset } from '../../src/lib/reset';
 import { allTimers, busyAt, lastTimer, nextTimer, resumeTimer, runningTimer, startTimer, stopTimer, timersNow } from '../../src/lib/timers';
 import type { Contest, Participant, Penalty, Score, StepTimer } from '../../src/lib/types';
+import { pizzaContest } from '../fixtures/pizza';
 
 const timer = (id: string, seats: string[], over: Partial<StepTimer> = {}): StepTimer => ({ id, name: id, limitMin: 3, points: 10, perMinute: false, seats, ...over });
 const make = (over: Partial<Contest> = {}) =>
@@ -106,7 +106,7 @@ test('passage à refaire : tous les chronos à zéro, gardés dans l’historiqu
 
 test('règles Firestore et concours pizza : rang et sièges de chaque chrono', () => {
   assert.deepEqual(flowOf(c).timers, { inst: { step: 0, seats: ['f'] }, cuisson: { step: 1, seats: ['p'] }, coupe: { step: 2, seats: ['p'] } });
-  const pizza = buildContest('X', '', 'pizza', 2) as Contest;
+  const pizza = pizzaContest(2);
   assert.deepEqual(allTimers(pizza).map((t) => [t.name, t.limitMin, t.atClock]), [['Installation', 3, true]]);
   assert.deepEqual(stepsOf(pizza).map((s) => s.name), ['Fabrication', 'Dégustation']);
   assert.deepEqual(allTimers(make({ steps: undefined })), [], 'ancien concours');

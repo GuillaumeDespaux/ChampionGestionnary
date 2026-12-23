@@ -258,7 +258,7 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
           extra={
             <>
               <Button title="Importer un fichier Excel ou CSV" icon="file" variant="secondary" loading={importing} onPress={importFile} />
-              <Muted>Titres attendus sur la première ligne : Nom, Prénom, Spécialité (ex. {contest.roles.map((r) => r.name).join(' ou ')}).</Muted>
+              <Muted>Titres attendus sur la première ligne : Nom, Prénom, Spécialité{contest.roles.length ? ` (ex. ${contest.roles.map((r) => r.name).join(' ou ')})` : ''}.</Muted>
             </>
           }
         />

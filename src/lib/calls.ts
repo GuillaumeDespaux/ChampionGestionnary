@@ -33,7 +33,7 @@ export const sortCalls = (calls: OrgCall[]) =>
 /** Un appel précis : la même tablette peut appeler plusieurs fois dans la journée. */
 export const callKey = (c: Pick<OrgCall, 'uid' | 'at'>) => `${c.uid}_${c.at}`;
 
-/** « Fanny FOUR · Table 1 · J Fabrication · Tablette 3 ». Le rôle est ajouté quand le nom ne le dit pas. */
+/** « Camille MARTIN · Table 1 · Technique · Tablette 3 ». Le rôle est ajouté quand le nom ne le dit pas. */
 export const callFrom = (c: OrgCall) =>
   [c.who, c.who !== ROLE_LABELS[c.role] && ROLE_LABELS[c.role], c.place, c.device && `Tablette ${c.device}`].filter(Boolean).join(' · ');
 

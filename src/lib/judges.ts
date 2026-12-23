@@ -25,7 +25,7 @@ export interface SeatInfo {
   apart: boolean;
   /** Tables dont il note les candidats. */
   tableIds: string[];
-  /** Ex. « Table 1 · J Fab », « Itinérant 2 · J Hygiène ». */
+  /** Ex. « Table 1 · Technique », « Itinérant 2 · Propreté ». */
   label: string;
   judge?: JudgePerson;
 }
