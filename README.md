@@ -147,6 +147,7 @@ Les anciens concours gardent leur fonctionnement tant qu'on ne change pas ces r�
 
 **Supprimer un participant** : menu « … » de sa fiche, organisateur seulement, avec son numéro à retaper. Ses notes, ses pénalités et son chrono partent avec lui ;
 le tout reste dans *Participants supprimés*, en bas de la liste. Impossible quand le classement est publié, ou hors ligne.
+Dans cette liste, la corbeille d'une ligne ou « Tout effacer » efface l'historique pour de bon (avec confirmation, organisateur seulement, avec le réseau).
 
 **Fin d'un passage** : *Terminer*, ou toute seule quand tous les juges attendus ont noté (réglable). Dans ce deuxième cas, l'heure de fin est
 celle de la dernière note : si le temps limite est dépassé, rien n'est retiré tant que l'organisateur n'a pas décidé.
