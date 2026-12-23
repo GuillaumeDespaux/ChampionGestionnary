@@ -1,7 +1,7 @@
-import { Alert, View } from 'react-native';
+import { Alert } from 'react-native';
 
 import { keepSeats, seatChoices } from '@/lib/judges';
-import { allSteps, tastingTables } from '@/lib/phases';
+import { allSteps, tastingTables, withClock } from '@/lib/phases';
 import { newId, type Contest, type Step } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
@@ -26,6 +26,8 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
       next.splice(to, 0, ...next.splice(from, 1));
       onChange({ steps: next });
     });
+  /** Les jurys ne bougent pas : seul le chrono change d'étape. */
+  const giveClock = (id: string) => guarded(() => onChange({ steps: withClock(steps, id) }));
   /** Un type de jury n'est que dans une étape. Le retirer d'une étape le ramène à celle du chrono. */
   const toggle = (step: Step, roleId: string) =>
     guarded(() => {
@@ -47,7 +49,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
       <H2>Parcours du candidat</H2>
       <Muted>
         Range les étapes dans l&apos;ordre que tu veux. L&apos;écran d&apos;un jury s&apos;ouvre quand le candidat arrive à son étape, pas avant. Dans une même étape, les jurys notent en même
-        temps.
+        temps. Pour déplacer un jury, touche-le dans sa nouvelle étape.
       </Muted>
       {marked && <Muted style={{ color: C.warningText }}>Des notes existent déjà : l&apos;ordre, les jurys et les lieux ne changent plus.</Muted>}
       {steps.map((s, i) => {
@@ -72,6 +74,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
                 )}
               </Row>
             </Row>
+            {!s.clock && !marked && <Button fit icon="clock" title="Mettre le chrono ici" variant="secondary" onPress={() => giveClock(s.id)} />}
             <Field label="Nom de l'étape" value={s.name} onChangeText={(name) => set(s.id, { name })} />
             <Label>Qui note</Label>
             <Row wrap>

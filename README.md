@@ -107,9 +107,13 @@ de les passer aux badges personnels.
 (`points = % × points max / 100`, ex. 80 % de Rondeur sur 30 = 24). Total d'un juge = somme de ses critères.
 Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
 (Fab 250 + Pizza 450 + Cuisine 300 = 1000), moins les pénalités. À égalité, l'organisateur choisit l'ordre des types de jury ou des critères
-qui départagent (*Gestion → Égalités et écarts*) ; sinon, ex-aequo = même rang.
+qui départagent (*Gestion → Notation → Égalités et écarts*) ; sinon, ex-aequo = même rang.
 
-**Temps et pénalités** (*Gestion → Temps et pénalités*) : **l'organisateur choisit le ou les sièges qui lancent et arrêtent le
+**Gestion** est rangée en quatre onglets : *Concours* (nom, champs des participants), *Notation* (grille, égalités, écarts), *Parcours* (étapes, chrono,
+pénalités) et *Tables* (composition, tables, juges itinérants). On passe de l'un à l'autre sans rien perdre, et *Enregistrer* enregistre les quatre à la fois.
+Un point rouge signale l'onglet où il reste quelque chose à corriger.
+
+**Temps et pénalités** (*Gestion → Parcours → Temps et pénalités*) : **l'organisateur choisit le ou les sièges qui lancent et arrêtent le
 chrono** (ex. le J Fabrication de chaque table, ou un juge itinérant). Ce juge a les boutons sur son écran, pour ses tables ; un remplaçant prend le relais.
 Sans choix, seul l'organisateur le fait, dans *Participants*. Le chrono est calculé sur
 chaque tablette à partir de l'heure de départ, donc il continue sans réseau.
@@ -124,10 +128,10 @@ disqualification : dans *Participants* ou *Classement*, toujours avec un motif. 
 **les points retirés ne s'affichent que chez l'organisateur**. Pour chaque type de pénalité, la disqualification et la confirmation d'un
 dépassement, l'organisateur choisit aussi les sièges de juge qui peuvent la donner : ils voient son nom, jamais les points, et n'annulent que les leurs. Le jury de table voit aussi le chrono du candidat suivant, pendant qu'il note le précédent.
 
-**Parcours du candidat** (*Gestion → Parcours du candidat*) : l'organisateur range lui-même les étapes. Il peut en ajouter, les renommer, les monter,
+**Parcours du candidat** (*Gestion → Parcours → Parcours du candidat*) : l'organisateur range lui-même les étapes. Il peut en ajouter, les renommer, les monter,
 les descendre ou les supprimer. L'écran d'un jury s'ouvre quand le candidat arrive à son étape, pas avant.
 - **Qui note** : les jurys d'une même étape notent en même temps ; dans deux étapes, l'un après l'autre (ex. *Pizza*, puis *Cuisine*). Un type de jury n'est que dans une étape. Une étape sans jury est sautée.
-- **Le chrono** : une étape, et une seule, porte le chrono. Avant elle, les juges notent sans table ; celui de la première étape fait entrer les candidats arrivés.
+- **Le chrono** : une étape, et une seule, porte le chrono. *Mettre le chrono ici* le déplace sur une autre étape ; changer le nom d'une étape ne le déplace pas. Avant elle, les juges notent sans table ; celui de la première étape fait entrer les candidats arrivés.
 - **Où**, après le chrono : à la table du passage (four 1 → table 1), ou à une **table à part**. Les tables à part sont communes à toutes les étapes qui en utilisent.
   S'il y en a plusieurs, celui qui attribue les tables choisit le poste et la table à part en même temps. Elle peut changer jusqu'à la première note qu'on y donne.
 - **La suite** : dès la dernière note de l'étape, ou quand un juge choisi le décide. Avant et après l'étape du chrono, c'est son départ et son arrêt qui comptent.
