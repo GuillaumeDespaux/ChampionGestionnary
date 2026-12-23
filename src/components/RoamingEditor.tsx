@@ -1,11 +1,12 @@
 import { View } from 'react-native';
 
 import { isRoaming } from '@/lib/judges';
+import { resize } from '@/lib/newContest';
 import { momentOf, phaseOf, placesFor } from '@/lib/phases';
 import { newId, type Contest, type JuryTable, type RoamingSeat } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
-import { Button, Card, Chip, H2, IconButton, Muted, Row, Segmented, T } from './ui';
+import { Card, Chip, H2, IconButton, Muted, Row, Segmented, Stepper, T } from './ui';
 
 type Patch = Partial<Pick<Contest, 'seats' | 'roaming' | 'sharedRoleIds'>>;
 
@@ -18,8 +19,8 @@ const roam = (contest: Contest, roleId: string): Patch => ({
   seats: contest.seats.filter((s) => s.roleId !== roleId),
 });
 
-/** Types de jury qui ne sont pas assis à une table : combien de juges, quelles tables, partage des candidats. */
-export function RoamingEditor({ contest, onChange }: { contest: Contest; onChange: (patch: Patch) => void }) {
+/** Types de jury qui ne sont pas assis à une table : combien de juges, quelles tables, partage des candidats. `saved` : ce qui est déjà enregistré. */
+export function RoamingEditor({ contest, saved, onChange }: { contest: Contest; saved: Contest; onChange: (patch: Patch) => void }) {
   const roaming = contest.roaming ?? [];
   const shared = contest.sharedRoleIds ?? [];
   const setSeat = (id: string, tableIds: string[]) => onChange({ roaming: roaming.map((r) => (r.id === id ? { ...r, tableIds } : r)) });
@@ -55,9 +56,19 @@ export function RoamingEditor({ contest, onChange }: { contest: Contest; onChang
           const missing = prep ? [] : uncovered(tables, seats);
           return (
             <Card key={role.id} style={{ backgroundColor: C.cardAlt }}>
-              <T style={{ fontWeight: '700' }}>
-                {role.name} : {seats.length} juge{seats.length > 1 ? 's' : ''} {prep ? 'avant le chrono, sans table' : `pour ${tables.length} table${tables.length > 1 ? 's' : ''}`}
-              </T>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T style={{ fontWeight: '700', flexShrink: 1 }}>
+                  {role.name} : {seats.length} juge{seats.length > 1 ? 's' : ''} {prep ? 'avant le chrono, sans table' : `pour ${tables.length} table${tables.length > 1 ? 's' : ''}`}
+                </T>
+                <Stepper
+                  label={`Juges itinérants ${role.name}`}
+                  value={seats.length}
+                  onChange={(n) => {
+                    const next = resize(seats, n, (saved.roaming ?? []).filter((r) => r.roleId === role.id && !roaming.some((x) => x.id === r.id)), () => seat(role.id));
+                    onChange({ roaming: [...roaming.filter((r) => r.roleId !== role.id), ...next] });
+                  }}
+                />
+              </Row>
               {seats.length > 1 && (
                 <>
                   <T style={{ fontWeight: '600', fontSize: 15 }}>Chaque candidat est noté par</T>
@@ -106,7 +117,6 @@ export function RoamingEditor({ contest, onChange }: { contest: Contest; onChang
               {missing.length > 0 && (
                 <T style={{ color: C.danger }}>Aucun juge de {role.name} pour : {missing.join(', ')}.</T>
               )}
-              <Button icon="plus" title="Ajouter un juge itinérant" variant="secondary" onPress={() => onChange({ roaming: [...roaming, seat(role.id)] })} />
             </Card>
           );
         })}

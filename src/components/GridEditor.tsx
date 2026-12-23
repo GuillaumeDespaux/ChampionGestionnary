@@ -48,10 +48,16 @@ export function GridEditor({ grid, onChange, onRemoveRole }: { grid: Grid; onCha
       />
       <Muted>
         {percent
-          ? 'Le concours vaut 100 %. Chaque pourcentage est une part du niveau juste au-dessus : Cuisson à 20 % dans un jury à 45 % pèse 9 % du concours.'
+          ? 'Le concours vaut 100 %. Chaque pourcentage est une part du niveau juste au-dessus : « Présentation » à 20 % dans un jury à 45 % pèse 9 % du concours.'
           : `Total : ${fmt(total)} pts. 80 sur 100 pour un critère à 30 pts donne 24 pts.`}{' '}
         Une catégorie avec des sous-critères est un simple titre ; sans sous-critère, elle est notée. Le bouton + d'une ligne la divise. Le juge ne voit ni les points ni les pourcentages.
       </Muted>
+      {!grid.roles.length && (
+        <Card style={{ backgroundColor: C.cardAlt }}>
+          <T style={{ fontWeight: '700' }}>Commence par ajouter un type de jury</T>
+          <Muted>Un type de jury regroupe les juges qui notent la même chose, avec leurs propres critères. Ex. « Technique », « Présentation », « Résultat ». Un seul suffit si tous les juges notent pareil.</Muted>
+        </Card>
+      )}
       {percent && <NumberField label="Total affiché dans le classement" value={total} onChange={(totalPoints) => onChange({ totalPoints })} />}
 
       {grid.roles.map((role) => {
@@ -102,7 +108,7 @@ export function GridEditor({ grid, onChange, onRemoveRole }: { grid: Grid; onCha
         variant="secondary"
         onPress={() => {
           const id = newId();
-          onChange({ roles: [...grid.roles, { id, name: 'Nouveau jury', criteria: [], tree: [newLeaf(percent ? 100 : 10)], ...(percent && { weight: 0 }) }] });
+          onChange({ roles: [...grid.roles, { id, name: `Jury ${grid.roles.length + 1}`, criteria: [], tree: [newLeaf(percent ? 100 : 10)], ...(percent && { weight: grid.roles.length ? 0 : 100 }) }] });
           setOpenRole(id);
         }}
       />

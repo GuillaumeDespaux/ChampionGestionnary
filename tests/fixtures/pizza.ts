@@ -1,7 +1,7 @@
-import { flowOf, pizzaSteps } from './phases';
-import type { JuryRole, NewContest, ParticipantField, Seat } from './types';
-import { newId } from './types';
+import { flowOf } from '../../src/lib/phases';
+import type { Contest, JuryRole, ParticipantField, Seat, Step } from '../../src/lib/types';
 
+/** Un concours créé avant la 1.7.0, avec l'ancien modèle pizza : il doit continuer à marcher tel quel. */
 type Line = [group: string, name: string, max: number, kind?: 'bool'];
 
 function role(id: string, name: string, lines: Line[]): JuryRole {
@@ -60,50 +60,31 @@ export const PIZZA_SEATS: Seat[] = [
   { id: 's4', roleId: 'cuisine' },
 ];
 
-export const SIMPLE_ROLES: JuryRole[] = [
-  role('jury', 'Jury', [
-    ['Note', 'Technique', 40],
-    ['Note', 'Présentation', 30],
-    ['Note', 'Goût', 30],
-  ]),
-];
-
-export const SIMPLE_SEATS: Seat[] = [
-  { id: 's1', roleId: 'jury' },
-  { id: 's2', roleId: 'jury' },
-];
-
-export type PresetId = 'pizza' | 'simple';
-
-/** Exemples de champs : l'organisateur peut les changer ou les retirer. */
-const PIZZA_FIELDS: ParticipantField[] = [
+const FIELDS: ParticipantField[] = [
   { id: 'ville', name: 'Ville', kind: 'text' },
   { id: 'ingredients', name: 'Ingrédients', kind: 'list', unit: 'g', showToSpeaker: true, showToJudge: true, quantityToJudge: true },
 ];
 
-export const PRESETS: Record<PresetId, { label: string; roles: JuryRole[]; seats: Seat[] }> = {
-  pizza: { label: 'Grille Pizza (Fab / Pizza / Cuisine, 1000 pts)', roles: PIZZA_ROLES, seats: PIZZA_SEATS },
-  simple: { label: 'Grille simple (2 juges, 100 pts)', roles: SIMPLE_ROLES, seats: SIMPLE_SEATS },
-};
+const STEPS: Step[] = [
+  { id: 'preparation', name: 'Préparation', roleIds: [] },
+  { id: 'fabrication', name: 'Fabrication', clock: true, timers: [{ id: 'installation', name: 'Installation', limitMin: 3, points: 0, perMinute: false, seats: [] }], roleIds: ['fab'] },
+  { id: 'degustation', name: 'Dégustation', apart: true, roleIds: ['pizza', 'cuisine'] },
+];
 
-export function buildContest(name: string, discipline: string, preset: PresetId, tableCount: number): NewContest {
-  const { roles, seats } = PRESETS[preset];
-  return {
-    name,
-    discipline,
-    status: 'draft',
-    roles,
-    seats,
-    tables: Array.from({ length: tableCount }, (_, i) => ({
-      id: newId() + i,
-      name: tableCount === 1 ? 'Jury' : `Table ${i + 1}`,
-      judges: {},
-    })),
-    participantFields: preset === 'pizza' ? PIZZA_FIELDS : [],
-    judges: [],
-    placements: {},
-    // Parcours de départ : préparation (sautée tant qu'aucun jury n'y est), fabrication, dégustation à une table à part.
-    ...(preset === 'pizza' && { steps: pizzaSteps(roles), flow: flowOf({ roles, steps: pizzaSteps(roles) }), tastingTables: [{ id: `${newId()}d`, name: 'Dégustation 1', judges: {} }] }),
-    speakerMessage: '',
-  };
-}
+export const pizzaContest = (tableCount: number): Contest => ({
+  id: 'pizza',
+  createdAt: 0,
+  name: 'Championnat Pizza',
+  discipline: 'Pizza',
+  status: 'draft',
+  roles: PIZZA_ROLES,
+  seats: PIZZA_SEATS,
+  tables: Array.from({ length: tableCount }, (_, i) => ({ id: `t${i + 1}`, name: `Table ${i + 1}`, judges: {} })),
+  participantFields: FIELDS,
+  judges: [],
+  placements: {},
+  steps: STEPS,
+  flow: flowOf({ roles: PIZZA_ROLES, steps: STEPS }),
+  tastingTables: [{ id: 'd1', name: 'Dégustation 1', judges: {} }],
+  speakerMessage: '',
+});

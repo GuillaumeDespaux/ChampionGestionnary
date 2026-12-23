@@ -258,7 +258,7 @@ function People({ contest, judges }: { contest: Contest; judges: JudgePerson[] }
           extra={
             <>
               <Button title="Importer un fichier Excel ou CSV" icon="file" variant="secondary" loading={importing} onPress={importFile} />
-              <Muted>Titres attendus sur la première ligne : Nom, Prénom, Spécialité (ex. {contest.roles.map((r) => r.name).join(' ou ')}).</Muted>
+              <Muted>Titres attendus sur la première ligne : Nom, Prénom, Spécialité{contest.roles.length ? ` (ex. ${contest.roles.map((r) => r.name).join(' ou ')})` : ''}.</Muted>
             </>
           }
         />
@@ -381,6 +381,7 @@ function JudgeForm({
       <Field label="Prénom" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoCorrect={false} />
       </Grid>
       <Label>Spécialités (une ou plusieurs) *</Label>
+      {!contest.roles.length && <Muted style={{ color: C.warningText }}>Crée d&apos;abord tes types de jury dans « Gestion », onglet Notation : ils apparaissent ici.</Muted>}
       <Row wrap>
         {contest.roles.map((r) => (
           <Chip

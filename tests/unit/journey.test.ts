@@ -5,11 +5,11 @@ import { resultSheets } from '../../src/lib/exportResults';
 import { allSeats, cleanPlacements, planMoves, roamingProgress, unscored } from '../../src/lib/judges';
 import { canUnarrive, missingSeats, nextUp, prepMissing, prepPatch, stageLabel, stageOf, startPatch, stepPatch, endPatch, toAdvance, toAutoEnd } from '../../src/lib/passage';
 import { canMark, countsFor, currentStep, flowOf, follows, markTable, nextStep, placeOf, PREP, settle, stepsOf, withClock } from '../../src/lib/phases';
-import { buildContest } from '../../src/lib/presets';
 import { makeDeletion, makeReset } from '../../src/lib/reset';
 import { computeResult, hasMarks, strayMarks } from '../../src/lib/scoring';
 import { givesTables, seatPatch, tasteFixed, toSeat } from '../../src/lib/tables';
 import type { Contest, Participant, Penalty, Score, Step } from '../../src/lib/types';
+import { pizzaContest } from '../fixtures/pizza';
 
 const crit = (id: string) => [{ id, group: '', name: id, max: 10 }];
 const STEPS: Step[] = [
@@ -138,12 +138,11 @@ test('anciens concours : rien ne change', () => {
   assert.deepEqual(toAdvance(old, [], [p, { ...p, status: 'done' }]), []);
 });
 
-test('nouveau concours pizza : dégustation à part ; grille simple : inchangée', () => {
-  const pizza = { ...buildContest('n', 'd', 'pizza', 3), id: 'n', createdAt: 0 };
+test('ancien concours pizza : étapes et tables à part inchangées', () => {
+  const pizza = pizzaContest(3);
   assert.equal(allSeats(pizza).length, 3 + 3);
   assert.deepEqual(pizza.steps!.map((s) => s.name), ['Préparation', 'Fabrication', 'Dégustation']);
   assert.deepEqual(stepsOf(pizza).map((s) => s.name), ['Fabrication', 'Dégustation'], 'une étape sans jury est sautée');
-  assert.equal(buildContest('n', 'd', 'simple', 2).tastingTables, undefined);
 });
 
 test('export : la note de préparation est nommée et comptée', () => {

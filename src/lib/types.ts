@@ -2,13 +2,13 @@ export type ContestStatus = 'draft' | 'live' | 'finished';
 
 /**
  * Un critère final (une ligne de la grille). Le juge saisit une note sur 100 (%),
- * convertie en points : points = note% × max / 100. Ex. 80 % de Rondeur (30 pts) = 24 pts.
+ * convertie en points : points = note% × max / 100. Ex. 80 % de Précision (30 pts) = 24 pts.
  */
 export interface Criterion {
   id: string;
-  /** Catégorie de la grille (ex. « Cuisson », « Cuisson › Bords »), vide si aucune. */
+  /** Catégorie de la grille (ex. « Finition », « Finition › Bords »), vide si aucune. */
   group: string;
-  /** Libellé (ex. « Lavage de main », « Dessus »). */
+  /** Libellé (ex. « Propreté », « Précision »). */
   name: string;
   /** Points max de ce critère. */
   max: number;
@@ -30,7 +30,7 @@ export interface GridNode {
   children?: GridNode[];
 }
 
-/** Un type de jury (ex. J Fab, J Pizza, J Cuisine) avec sa propre grille. */
+/** Un type de jury (ex. Technique, Présentation) avec sa propre grille. */
 export interface JuryRole {
   id: string;
   name: string;
@@ -44,7 +44,7 @@ export interface JuryRole {
 
 /**
  * Un siège de juge. Toutes les tables ont la même composition (mêmes sièges, mêmes rôles),
- * seuls les noms des juges changent. Ex. [Fab, Pizza, Cuisine, Cuisine].
+ * seuls les noms des juges changent. Ex. [Technique, Présentation, Présentation].
  */
 export interface Seat {
   id: string;
@@ -115,7 +115,7 @@ export interface JuryTable {
 
 export type FieldKind = 'text' | 'number' | 'list' | 'choice' | 'bool' | 'icon';
 
-/** Information demandée pour chaque participant, nommée par l'organisateur (ex. Ville, Ingrédients). */
+/** Information demandée pour chaque participant, nommée par l'organisateur (ex. Ville, Matériel). */
 export interface ParticipantField {
   id: string;
   name: string;
@@ -125,7 +125,7 @@ export interface ParticipantField {
   /** Icône affichée quand c'est oui, pour le type 'icon' (voir FIELD_ICONS). */
   icon?: string;
   /**
-   * Type 'list' seulement : chaque élément a une quantité, dans cette unité (« Tomate 120 g »).
+   * Type 'list' seulement : chaque élément a une quantité, dans cette unité (« Colle 80 g »).
    * Le champ reste une liste : une ancienne version de l'app affiche les noms, sans les quantités.
    */
   unit?: string;
@@ -160,7 +160,7 @@ export interface Contest {
   steps?: Step[];
   /** Résumé des étapes pour les règles Firestore (voir flowOf) : rang de l'étape de chaque type de jury, et sièges qui ouvrent la suite à la main. */
   flow?: { clock: number; last: number; roles: Record<string, number>; manual: Record<string, string[]>; timers?: Record<string, { step: number; seats: string[] }> };
-  /** Tables à part de celles où l'on cuisine, pour les étapes `apart`. */
+  /** Tables à part de celles du passage, pour les étapes `apart`. */
   tastingTables?: JuryTable[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];

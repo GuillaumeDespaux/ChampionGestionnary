@@ -133,5 +133,5 @@ function Choice({ contest, participants, marks, seat, p, onDone }: { contest: Co
   );
 }
 
-/** « Table pour Pizza, Cuisine » : les étapes qui se font aux tables à part. */
+/** « Table pour Finition, Contrôle » : les étapes qui se font aux tables à part. */
 const tasteTitle = (contest: Contest) => `Table pour ${stepsOf(contest).filter((s) => s.apart).map((s) => s.name).join(', ')}`;

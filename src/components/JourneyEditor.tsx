@@ -1,18 +1,21 @@
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { keepSeats, seatChoices } from '@/lib/judges';
+import { MAX_TABLES, resizeTables } from '@/lib/newContest';
 import { allSteps, tastingTables, withClock } from '@/lib/phases';
 import { newId, type Contest, type Step } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
 import { SeatChips } from './PassageRules';
 import { TimerEditor } from './TimerEditor';
-import { Badge, Button, Card, Chip, Field, H2, IconButton, Label, Muted, Row, Segmented, T } from './ui';
+import { Badge, Button, Card, Chip, Field, H2, IconButton, Label, Muted, Row, Segmented, Stepper, T } from './ui';
+
+const APART = 'Table à part';
 
 type Patch = Partial<Pick<Contest, 'steps' | 'tastingTables'>>;
 
-/** Le parcours du candidat : l'organisateur range les étapes et choisit qui note à chacune. `marked` : des notes existent déjà. */
-export function JourneyEditor({ contest, marked, onChange }: { contest: Contest; marked: boolean; onChange: (patch: Patch) => void }) {
+/** Le parcours du candidat : l'organisateur range les étapes et choisit qui note à chacune. `saved` : ce qui est déjà enregistré. `marked` : des notes existent déjà. */
+export function JourneyEditor({ contest, saved, marked, onChange }: { contest: Contest; saved: Contest; marked: boolean; onChange: (patch: Patch) => void }) {
   const steps = allSteps(contest);
   const clock = steps.findIndex((s) => s.clock);
   const apart = tastingTables(contest);
@@ -35,14 +38,13 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
       const to = !step.roleIds.includes(roleId) ? step.id : steps[clock].id;
       onChange({ steps: steps.map((s) => ({ ...s, roleIds: [...s.roleIds.filter((r) => r !== roleId), ...(s.id === to ? [roleId] : [])] })) });
     });
-  const newTable = () => ({ id: newId(), name: `Dégustation ${apart.length + 1}`, judges: {} });
   const setApart = (step: Step, on: boolean) =>
     !!step.apart !== on &&
-    guarded(() => onChange({ steps: steps.map((s) => (s.id === step.id ? { ...s, apart: on } : s)), ...(on && !apart.length && { tastingTables: [newTable()] }) }));
+    guarded(() => onChange({ steps: steps.map((s) => (s.id === step.id ? { ...s, apart: on } : s)), ...(on && !apart.length && { tastingTables: resizeTables([], 1, saved.tastingTables, APART) }) }));
   // Avec une seule table à part, elle n'est pas écrite sur les fiches : en ajouter une obligerait à replacer les candidats déjà notés.
-  const addTable = () => {
-    const go = () => onChange({ tastingTables: [...apart, newTable()] });
-    return apart.length === 1 ? guarded(go) : go();
+  const setTables = (count: number) => {
+    const go = () => onChange({ tastingTables: resizeTables(apart, count, saved.tastingTables, APART) });
+    return apart.length === 1 || count < apart.length ? guarded(go) : go();
   };
 
   return (
@@ -78,6 +80,7 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
             {!s.clock && !marked && <Button fit icon="clock" title="Mettre le chrono principal ici" variant="secondary" onPress={() => giveClock(s.id)} />}
             <Field label="Nom de l'étape" value={s.name} onChangeText={(name) => set(s.id, { name })} />
             <Label>Qui note</Label>
+            {!contest.roles.length && <Muted>Crée d&apos;abord tes types de jury dans l&apos;onglet Notation : ils apparaissent ici.</Muted>}
             <Row wrap>
               {contest.roles.map((r) => (
                 <Chip key={r.id} label={r.name || 'Sans nom'} active={s.roleIds.includes(r.id)} onPress={() => toggle(s, r.id)} />
@@ -147,7 +150,12 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
       />
       {usesApart && (
         <>
-          <Label>Tables à part, communes à toutes les étapes qui en utilisent</Label>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flexShrink: 1 }}>
+              <Label>Tables à part, communes à toutes les étapes qui en utilisent</Label>
+            </View>
+            <Stepper label="Tables à part" value={Math.max(1, apart.length)} max={Math.max(MAX_TABLES, apart.length)} onChange={setTables} />
+          </Row>
           {apart.map((t) => (
             <Row key={t.id} style={{ alignItems: 'flex-end' }}>
               <Field
@@ -161,7 +169,6 @@ export function JourneyEditor({ contest, marked, onChange }: { contest: Contest;
               )}
             </Row>
           ))}
-          <Button icon="plus" title="Ajouter une table à part" variant="secondary" onPress={addTable} />
           {apart.length > 1 && <Muted>Celui qui attribue les tables choisit le poste et la table à part en même temps.</Muted>}
         </>
       )}

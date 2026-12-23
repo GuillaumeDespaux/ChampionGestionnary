@@ -160,7 +160,7 @@ ${ranked.map((r) => candidateHtml(contest, r, scores)).join('')}
 </body></html>`;
 }
 
-/** « classement-pizza-lyon-2026-12-22 » : accepté par toutes les applis. */
+/** « classement-trophee-lyon-2026-12-22 » : accepté par toutes les applis. */
 export function resultFileName(contest: Contest, day: string): string {
   const name = contest.name
     .normalize('NFD')

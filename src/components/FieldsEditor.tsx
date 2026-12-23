@@ -25,7 +25,7 @@ type DraftKind = FieldKind | 'quantities';
 const LABELS: Record<DraftKind, string> = { ...FIELD_KIND_LABELS, quantities: 'Liste avec quantités' };
 const HELP: Record<DraftKind, string> = {
   ...FIELD_KIND_HELP,
-  quantities: 'Plusieurs éléments, chacun avec sa quantité. Ex. Ingrédients : tomate 120 g, mozzarella 80 g.',
+  quantities: 'Plusieurs éléments, chacun avec sa quantité. Ex. Matériel : vis 12 pièces, colle 80 g.',
 };
 const stored = (k: DraftKind): FieldKind => (k === 'quantities' ? 'list' : k);
 
@@ -61,7 +61,7 @@ export function FieldsEditor({
     showToSpeaker: draft.showToSpeaker,
     showToJudge: draft.showToJudge,
     ...(draft.kind === 'quantities' && {
-      unit: draft.unit?.trim() || 'g',
+      unit: draft.unit?.trim() || UNITS[0],
       quantityToSpeaker: draft.showToSpeaker && !!draft.quantityToSpeaker,
       quantityToJudge: draft.showToJudge && !!draft.quantityToJudge,
     }),
@@ -77,7 +77,7 @@ export function FieldsEditor({
       ...draft,
       kind,
       showToSpeaker: draft.showToSpeaker || kind === 'icon' || (quantities && !draft.id),
-      ...(quantities && { unit: draft.unit || 'g', showToJudge: true, quantityToJudge: true, quantityToSpeaker: false }),
+      ...(quantities && { unit: draft.unit || UNITS[0], showToJudge: true, quantityToJudge: true, quantityToSpeaker: false }),
     });
   };
 
@@ -176,7 +176,7 @@ export function FieldsEditor({
         <T style={{ fontWeight: '700' }}>{draft.id ? 'Modifier le champ' : 'Nouveau champ'}</T>
         <Field
           label="Nom du champ"
-          placeholder="Ville, Ingrédients, Âge…"
+          placeholder="Ville, Matériel, Âge…"
           value={draft.name}
           onChangeText={(name) => setDraft({ ...draft, name })}
         />

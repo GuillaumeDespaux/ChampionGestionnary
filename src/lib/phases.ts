@@ -1,4 +1,4 @@
-import type { Contest, JuryPhase, JuryRole, JuryTable, Participant, RoamingSeat, Step } from './types';
+import type { Contest, JuryPhase, JuryTable, Participant, RoamingSeat, Step } from './types';
 
 /** Rangement des notes données avant le chrono : elles ne dépendent pas de la table, qui peut encore changer. */
 export const PREP = 'prep';
@@ -60,7 +60,7 @@ export function nextStep(contest: Flow, p: Pick<Participant, 'status' | 'prepAt'
   return at < 0 || at === clock || at + 1 === clock ? null : (stepsOf(contest)[at + 1] ?? null);
 }
 
-/** Nom d'une étape au milieu d'une phrase ou dans un titre de groupe : « Pizza », ou « Après le chrono » s'il y en a plusieurs. */
+/** Nom d'une étape au milieu d'une phrase ou dans un titre de groupe : son nom, ou « Après le chrono » s'il y en a plusieurs. */
 export function groupLabel(contest: Flow, phase: 'prep' | 'tasting'): string {
   const mine = stepsOf(contest).filter((_, i) => phaseAt(contest, i) === phase);
   return mine.length === 1 ? mine[0].name : phase === 'prep' ? 'Avant le chrono' : 'Après le chrono';
@@ -77,16 +77,6 @@ export function flowOf(contest: Flow): NonNullable<Contest['flow']> {
     timers: Object.fromEntries(steps.flatMap((s, step) => (s.timers ?? []).map((t) => [t.id, { step, seats: t.seats }]))),
   };
 }
-
-/** Parcours proposé à un nouveau concours pizza : l'organisateur change tout dans « Gestion ». */
-export const pizzaSteps = (roles: JuryRole[]): Step[] => {
-  const after = ['pizza', 'cuisine'];
-  return [
-    { id: 'preparation', name: 'Préparation', roleIds: [] },
-    { id: 'fabrication', name: 'Fabrication', clock: true, timers: [{ id: 'installation', name: 'Installation', limitMin: 3, points: 0, perMinute: false, seats: [] }], roleIds: roles.map((r) => r.id).filter((id) => !after.includes(id)) },
-    { id: 'degustation', name: 'Dégustation', apart: true, roleIds: after },
-  ];
-};
 
 /**
  * Sièges qui vont avec les étapes. Avant le chrono, le candidat n'a pas encore de table : ce jury n'y est pas assis.

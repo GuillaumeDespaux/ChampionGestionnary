@@ -49,7 +49,9 @@ export default function ContestHub() {
     {
       title: 'Préparer',
       tiles: [
-        { icon: 'settings', title: 'Gestion', sub: noKeeper ? 'Chrono : choisir un juge' : 'Grille et tables', href: noKeeper ? 'setup?tab=parcours' : 'setup', tone: noKeeper ? 'warning' : undefined },
+        contest.roles.length === 0
+          ? { icon: 'settings', title: 'Gestion', sub: 'Grille à créer', href: 'setup?tab=notation', tone: 'warning' }
+          : { icon: 'settings', title: 'Gestion', sub: noKeeper ? 'Chrono : choisir un juge' : 'Grille et tables', href: noKeeper ? 'setup?tab=parcours' : 'setup', tone: noKeeper ? 'warning' : undefined },
         { icon: 'swap', title: 'Juges', sub: judgesSub, href: 'judges', tone: emptySeats > 0 ? 'warning' : undefined },
         { icon: 'key', title: "Codes d'accès", sub: "Inviter l'équipe", href: 'access' },
         { icon: 'tablet', title: 'Appareils', sub: 'Tablettes connectées', href: 'devices' },

@@ -53,7 +53,7 @@ export interface Result {
 
 /**
  * Note d'un participant : pour chaque type de jury, moyenne des juges de ce type
- * (ex. 2 juges Cuisine → moyenne des deux), puis somme des types.
+ * (ex. 2 juges Technique → moyenne des deux), puis somme des types.
  */
 export function computeResult(contest: Contest, p: Participant, scores: Score[], penalties: Penalty[] = []): Omit<Result, 'rank'> {
   const mine = scores.filter((s) => countsFor(contest, s, p));

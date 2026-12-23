@@ -97,8 +97,8 @@ de les passer aux badges personnels.
 
 | Écran | Pour qui | Ce qu'il fait |
 |---|---|---|
-| Accueil | Régie | Créer un concours à partir d'une grille (Pizza 1000 pts ou simple), 1 table ou plus |
-| Gestion | Régie | Types de jury (ex. J Fab, J Pizza, J Cuisine) et leur grille en arbre (catégories et sous-critères, en points ou en pourcentages), composition d'une table (ex. 1 Fab + 1 Pizza + 2 Cuisine) |
+| Accueil | Régie | Créer un concours, quel que soit le métier : nom, discipline (texte libre), nombre de tables (− / +, de 1 à 50) |
+| Gestion | Régie | Types de jury (ex. Technique, Présentation) et leur grille en arbre (catégories et sous-critères, en points ou en pourcentages), composition d'une table (ex. 1 Technique + 2 Présentation) |
 | Juges | Régie | Liste rangée par type de jury (placés, puis réserve), badges, placement aux tables, remplacements, historique |
 | Appareils | Régie | Tablettes connectées, déconnexion et blocage à distance |
 | Participants | Régie (tout) / accueil (seulement *Marquer arrivé*, corriger une fiche et ajouter un retardataire) | Numéro, nom, prénom + **champs au choix de l'organisateur** (texte, nombre, liste, liste avec quantités, choix, oui/non, icône), correction d'une fiche (crayon), ajout à la main ou **import Excel (.xlsx) / CSV**, Démarrer → Terminer, forfait, annulation, **ordre de passage** modifiable, pénalités (organisateur), changement de table, message au speaker, suivi des juges ayant noté |
@@ -108,11 +108,11 @@ de les passer aux badges personnels.
 | Appels | Régie | Appels de l'équipe à traiter, historique, son coupé ou non |
 | Classement | Régie | Classement live, filtre par champ (ville, catégorie…), détail par type de jury et par juge, **export Excel et PDF** (classement, pénalités et motifs + chaque note de chaque juge) |
 
-**Calcul** (d'après la grille « Résultats Bdx ») : le juge saisit une note sur 100 par critère, ou Oui / Non
-(Oui = 100, Non = 0, ex. les 5 éléments de Tenue à 6 pts), convertie en points
-(`points = % × points max / 100`, ex. 80 % de Rondeur sur 30 = 24). Total d'un juge = somme de ses critères.
-Si plusieurs juges ont le même type (ex. 2 juges Cuisine), on prend leur moyenne. Note finale = somme des types
-(Fab 250 + Pizza 450 + Cuisine 300 = 1000), moins les pénalités. À égalité, l'organisateur choisit l'ordre des types de jury ou des critères
+**Calcul** : le juge saisit une note sur 100 par critère, ou Oui / Non
+(Oui = 100, Non = 0, ex. un équipement de sécurité à 6 pts), convertie en points
+(`points = % × points max / 100`, ex. 80 % de Précision sur 30 = 24). Total d'un juge = somme de ses critères.
+Si plusieurs juges ont le même type (ex. 2 juges Présentation), on prend leur moyenne. Note finale = somme des types
+(ex. Technique 600 + Présentation 400 = 1000), moins les pénalités. À égalité, l'organisateur choisit l'ordre des types de jury ou des critères
 qui départagent (*Gestion → Notation → Égalités, écarts et repères*) ; sinon, ex-aequo = même rang.
 
 **Repères du juge** : en notant, chaque juge revoit ses propres dernières notes (5 par défaut, nombre réglable au même endroit, 0 = aucune) : leur moyenne
@@ -123,7 +123,7 @@ pénalités) et *Tables* (composition, tables, juges itinérants). On passe de l
 Un point rouge signale l'onglet où il reste quelque chose à corriger.
 
 **Temps et pénalités** (*Gestion → Parcours → Temps et pénalités*) : **l'organisateur choisit le ou les sièges qui lancent et arrêtent le
-chrono** (ex. le J Fabrication de chaque table, ou un juge itinérant). Ce juge a les boutons sur son écran, pour ses tables ; un remplaçant prend le relais.
+chrono** (ex. le juge Technique de chaque table, ou un juge itinérant). Ce juge a les boutons sur son écran, pour ses tables ; un remplaçant prend le relais.
 Sans choix, seul l'organisateur le fait, dans *Participants*. Le chrono est calculé sur
 chaque tablette à partir de l'heure de départ, donc il continue sans réseau.
 Une tablette mal réglée est corrigée avec l'heure du serveur (`src/lib/clock.ts`).
@@ -139,18 +139,19 @@ dépassement, l'organisateur choisit aussi les sièges de juge qui peuvent la do
 
 **Parcours du candidat** (*Gestion → Parcours → Parcours du candidat*) : l'organisateur range lui-même les étapes. Il peut en ajouter, les renommer, les monter,
 les descendre ou les supprimer. L'écran d'un jury s'ouvre quand le candidat arrive à son étape, pas avant.
-- **Qui note** : les jurys d'une même étape notent en même temps ; dans deux étapes, l'un après l'autre (ex. *Pizza*, puis *Cuisine*). Un type de jury n'est que dans une étape. Une étape sans jury ni chrono est sautée.
+- **Qui note** : les jurys d'une même étape notent en même temps ; dans deux étapes, l'un après l'autre (ex. *Technique*, puis *Présentation*). Un type de jury n'est que dans une étape. Une étape sans jury ni chrono est sautée.
 - **Le chrono principal** : une étape, et une seule, le porte. *Mettre le chrono principal ici* le déplace sur une autre étape ; changer le nom d'une étape ne le déplace pas. Avant elle, les juges notent sans table ; celui de la première étape fait entrer les candidats arrivés.
 - **Plusieurs chronos** : chaque étape peut avoir ses propres chronos, l'un après l'autre, chacun avec son nom, son temps limite, ses points retirés en cas de dépassement
-  et les sièges de jury qui le lancent et l'arrêtent. Ex. à *Fabrication* : *Installation* (3 min), puis le chrono principal une fois le candidat prêt ; à *Dégustation*, un autre chrono tenu par un autre juge.
+  et les sièges de jury qui le lancent et l'arrêtent. Ex. à *Passage* : *Installation* (3 min), puis le chrono principal une fois le candidat prêt ; à *Contrôle*, un autre chrono tenu par un autre juge.
   À l'étape du chrono principal, ils passent avant lui et ne bloquent rien (*Passer directement à…*). Aux autres étapes, la suite s'ouvre quand ils sont tous arrêtés. Un seul tourne à la fois pour un candidat.
   Le chrono principal reste celui du passage : lui seul compte pour les horaires estimés et met le candidat *En piste*. Les autres s'affichent avec leur nom chez les juges, l'organisateur et le speaker (`src/lib/timers.ts`).
-- **Où**, après le chrono : à la table du passage (four 1 → table 1), ou à une **table à part**. Les tables à part sont communes à toutes les étapes qui en utilisent.
+- **Où**, après le chrono : à la table du passage (poste 1 → table 1), ou à une **table à part**. Les tables à part sont communes à toutes les étapes qui en utilisent.
   S'il y en a plusieurs, celui qui attribue les tables choisit le poste et la table à part en même temps. Elle peut changer jusqu'à la première note qu'on y donne.
 - **La suite** : dès la dernière note de l'étape, ou quand un juge choisi le décide. Avant et après l'étape du chrono, c'est son départ et son arrêt qui comptent.
   L'organisateur peut toujours faire avancer un candidat, dans *Participants* (menu « … »).
 
-Un nouveau concours *pizza* propose *Préparation*, *Fabrication* (*Installation* 3 min, puis chrono principal), puis *Dégustation* (Pizza et Cuisine ensemble). *Préparation* est sautée tant qu'aucun jury n'y est.
+**Nouveau concours** : il démarre vide, sans grille, sans champ en plus et avec une seule étape, *Passage*, qui porte le chrono. *Gestion* s'ouvre sur *Notation* : on ajoute ses
+types de jury (chacun reçoit un juge par table, à changer dans *Tables*), puis ses étapes et ses champs. Le concours ne peut pas être lancé sans grille. Les concours créés avant la 1.7.0 gardent leur grille, leurs étapes et leurs noms.
 Si la tablette du dernier juge est hors ligne, l'étape suivante s'ouvre quand elle se reconnecte, ou quand l'organisateur fait avancer le candidat.
 Un candidat est *Terminé* quand toutes les notes attendues sont arrivées. Le classement reste masqué jusqu'à ce que l'organisateur le publie.
 Les anciens concours gardent leur fonctionnement tant qu'on ne change pas ces réglages. L'ordre, les jurys, les lieux et la liste des chronos ne changent plus une fois des notes données.
@@ -182,12 +183,12 @@ Il faut la version 1.5.0 sur toutes les tablettes (après une remise à zéro, l
 Une catégorie qui a des sous-critères est un simple titre ; sans sous-critère, elle est notée elle-même (sur 100 ou Oui / Non).
 Deux façons de répartir, au choix dans *Gestion* :
 - **Points max** : chaque critère a ses points.
-- **Pourcentages** : chaque pourcentage est une part du niveau juste au-dessus. Concours 100 % → J Pizza 45 % → Cuisson 20 % →
-  Dessus 40 % = 0,45 × 0,20 × 0,40 = 3,6 % du concours. Chaque niveau doit faire 100 %, sinon le concours ne peut pas être lancé.
+- **Pourcentages** : chaque pourcentage est une part du niveau juste au-dessus. Concours 100 % → Technique 45 % → Finition 20 % →
+  Bords 40 % = 0,45 × 0,20 × 0,40 = 3,6 % du concours. Chaque niveau doit faire 100 %, sinon le concours ne peut pas être lancé.
   Le total du classement est au choix (100, 1000…).
 
 Changer un poids recalcule les notes déjà données ; un classement déjà publié au speaker ne bouge pas.
-**Liste avec quantités** (ex. *Ingrédients* : tomate 120 g) : pour le juge et pour le speaker, l'organisateur choisit *Rien*,
+**Liste avec quantités** (ex. *Matériel* : colle 80 g) : pour le juge et pour le speaker, l'organisateur choisit *Rien*,
 *Noms* ou *Noms et quantités*. Par défaut, le juge voit tout et le speaker seulement les noms. Un champ *Liste* se convertit sans
 rien perdre. C'est un réglage d'affichage : les quantités sont dans la fiche du participant, que tous les appareils du concours lisent.
 
@@ -203,7 +204,7 @@ donc pas de donnée confidentielle dans ces champs.
 **Import des inscriptions** : 1re feuille du fichier, 1re ligne = en-têtes. *Dossard*, *Nom* et *Prénom* sont reconnus,
 les autres colonnes vont dans le champ du même nom (accents et majuscules ignorés). Une colonne inconnue crée un champ
 texte. Champ liste : valeurs séparées par « , » ou « ; ».
-Liste avec quantités : `Tomate:120; Mozzarella:80; Basilic` dans une seule colonne (`Mozzarella:0,5 kg` pour une autre unité).
+Liste avec quantités : `Vis:12; Colle:80 g; Chiffon` dans une seule colonne (`Colle:0,5 kg` pour une autre unité).
 CSV en UTF-8 ou Windows-1252 (export Excel FR).
 
 ## Coupure Wi-Fi / Internet
