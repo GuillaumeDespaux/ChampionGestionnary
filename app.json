@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "ChampionGest",
+    "slug": "championnat-gestionship",
+    "version": "1.7.1",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1D4ED8",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": true,
+      "package": "com.championnat.gestionship",
+      "versionCode": 18
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "./plugins/withReleaseSigning",
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "La caméra sert à scanner le QR code d'accès donné par l'organisateur.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
+    ],
+    "scheme": "championnat"
+  }
+}
