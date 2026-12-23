@@ -37,8 +37,9 @@ export function StepButton({ contest, marks, p, seat }: { contest: Contest; mark
 export function StepPanel({ contest, participants, marks, seat }: { contest: Contest; participants: Participant[]; marks: ScoredMark[]; seat: SeatInfo }) {
   return stepsOf(contest).map((s, i) => {
     if (!s.manual || !s.nextSeats?.includes(seat.seatId)) return null;
-    // À sa propre étape, seulement ceux qu'il suit.
-    const here = atStep(contest, marks, participants, i).filter((p) => nextStep(contest, p) && (seat.step !== i || follows(contest, seat, p)));
+    // À sa propre étape, seulement ceux qu'il suit, une fois sa note donnée : avant, la grille passe d'abord.
+    const mine = (p: Participant) => follows(contest, seat, p) && !missingHere(contest, marks, p).some((x) => x.key === seat.key);
+    const here = atStep(contest, marks, participants, i).filter((p) => nextStep(contest, p) && (seat.step !== i || mine(p)));
     if (!here.length) return null;
     return (
       <Card key={s.id}>
