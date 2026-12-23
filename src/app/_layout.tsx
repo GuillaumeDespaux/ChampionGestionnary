@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { SyncStatus } from '@/components/SyncStatus';
+import { HeaderStatus } from '@/components/SyncStatus';
 import { VersionCheck } from '@/components/VersionCheck';
 import { C } from '@/theme/tokens';
 import { BackendProvider } from '@/lib/BackendContext';
@@ -16,7 +16,7 @@ export default function RootLayout() {
           headerStyle: { backgroundColor: C.card },
           headerTintColor: C.text,
           contentStyle: { backgroundColor: C.bg },
-          headerRight: () => <SyncStatus />,
+          headerRight: () => <HeaderStatus />,
         }}>
         <Stack.Screen name="index" options={{ title: 'Championnat' }} />
         <Stack.Screen name="settings" options={{ title: 'Synchronisation' }} />
