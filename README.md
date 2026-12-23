@@ -1,4 +1,6 @@
-# Championnat Gestionship
+<img src="assets/logo/icon.png" alt="Logo ChampionGest" width="96">
+
+# ChampionGest
 
 Application Android (tablettes et téléphones) pour gérer un concours **en direct** :
 création du concours, jury (un seul jury ou plusieurs tables de **2 juges**), suivi des participants
@@ -22,6 +24,10 @@ création du concours, jury (un seul jury ou plusieurs tables de **2 juges**), s
 **Publier une nouvelle version** : sur GitHub, *Releases → Draft a new release*, choisir un tag, joindre l'APK nommé
 exactement `championnat.apk`, ne **pas** cocher *Set as a pre-release* (sinon le lien « latest » ne le trouve pas),
 puis *Publish release*. Le QR code reste toujours le même. Il ne fonctionne qu'à partir de la première release publiée.
+
+**Nom et logo** : l'app s'appelle *ChampionGest*. Les sources du logo sont dans `assets/logo/` (bleu `#1D4ED8`, or `#FFC24B`).
+Les identifiants techniques gardent l'ancien nom et ne doivent **pas** changer, sinon les tablettes perdent les mises à jour ou leurs données :
+package `com.championnat.gestionship`, `championnat.apk`, clé de signature, projet Firebase, clés de stockage `championnat.*` et QR codes.
 
 ## Stack choisie (et pourquoi)
 

@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { APP_NAME, AppTitle } from '@/components/AppTitle';
 import { CallAlerts } from '@/components/CallAlerts';
 import { HeaderStatus } from '@/components/SyncStatus';
 import { VersionCheck } from '@/components/VersionCheck';
@@ -20,7 +21,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: C.bg },
             headerRight: () => <HeaderStatus />,
           }}>
-          <Stack.Screen name="index" options={{ title: 'Championnat' }} />
+          <Stack.Screen name="index" options={{ title: APP_NAME, headerTitle: () => <AppTitle /> }} />
           <Stack.Screen name="settings" options={{ title: 'Synchronisation' }} />
           <Stack.Screen name="scan" options={{ title: 'Scanner un code' }} />
           <Stack.Screen name="contest/[id]/index" options={{ title: 'Concours' }} />
