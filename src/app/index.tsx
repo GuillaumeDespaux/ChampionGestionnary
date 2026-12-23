@@ -70,7 +70,8 @@ export default function Home() {
       setDiscipline('');
       setTables(1);
       setShowCreate(false);
-      // Il ne manque que la grille : on commence par elle.
+      // Il ne manque que la grille : on commence par elle. Le concours est dessous, pour y arriver après « Enregistrer ».
+      router.push(`/contest/${m.contestId}`);
       router.push(`/contest/${m.contestId}/setup?tab=notation`);
     } catch (e) {
       Alert.alert('Création impossible', e instanceof Error ? e.message : String(e));
