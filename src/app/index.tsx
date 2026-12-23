@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 
 import type { IconName } from '@/components/Icon';
 import { DeviceNumber } from '@/components/DeviceNumber';
@@ -12,7 +12,7 @@ import { buildContest, MAX_TABLES } from '@/lib/newContest';
 import { CONTEST_STATUS_LABELS, newCode, ROLE_LABELS, type AccessRole, type Membership } from '@/lib/types';
 import { compareVersions } from '@/lib/compareVersions';
 import { APP_VERSION } from '@/lib/version';
-import { font } from '@/theme/tokens';
+import { font, space } from '@/theme/tokens';
 
 export default function Home() {
   const backend = useBackend();
@@ -172,26 +172,23 @@ export default function Home() {
           </Card>
         )}
 
-        <NavCard
-          icon="cloud"
-          tone={synced ? 'success' : connectionError ? 'danger' : 'warning'}
-          title={
-            synced
-              ? 'Synchronisation active'
-              : settings.mode === 'firebase'
-                ? 'Problème de connexion'
-                : 'Mode démo'
-          }
-          sub={
-            synced
-              ? `Projet ${settings.firebase.projectId}`
-              : settings.mode === 'firebase'
+        {/* Quand tout va bien, « ● Synchronisé » dans l'en-tête suffit. */}
+        {!synced && (
+          <NavCard
+            icon="cloud"
+            tone={connectionError ? 'danger' : 'warning'}
+            title={settings.mode === 'firebase' ? 'Problème de connexion' : 'Mode démo'}
+            sub={
+              settings.mode === 'firebase'
                 ? 'Touche pour voir le détail'
                 : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
-          }
-          onPress={() => router.push('/settings')}
-        />
-        <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
+            }
+            onPress={() => router.push('/settings')}
+          />
+        )}
+        <Pressable onLongPress={() => router.push('/settings')} accessibilityHint="Appui long : réglages de synchronisation" style={{ padding: space.md }}>
+          <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
+        </Pressable>
       </Split>
     </Screen>
   );
