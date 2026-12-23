@@ -27,6 +27,8 @@ export default function Home() {
   // Créer un concours demande un code créateur, saisi une fois par appareil.
   const [askCreator, setAskCreator] = useState(false);
   const [creatorCode, setCreatorCode] = useState('');
+  // Bouton de synchro : seulement après un appui long sur la version.
+  const [showSync, setShowSync] = useState(false);
 
   const join = async () => {
     if (await joinWith(code)) setCode('');
@@ -172,21 +174,32 @@ export default function Home() {
           </Card>
         )}
 
-        {/* Quand tout va bien, « ● Synchronisé » dans l'en-tête suffit. */}
-        {!synced && (
+        {/* Caché : l'état de la synchro est déjà dans l'en-tête, et les réglages ne servent qu'à l'organisateur. */}
+        {showSync && (
           <NavCard
             icon="cloud"
-            tone={connectionError ? 'danger' : 'warning'}
-            title={settings.mode === 'firebase' ? 'Problème de connexion' : 'Mode démo'}
+            tone={synced ? 'success' : connectionError ? 'danger' : 'warning'}
+            title={
+              synced
+                ? 'Synchronisation active'
+                : settings.mode === 'firebase'
+                  ? 'Problème de connexion'
+                  : 'Mode démo'
+            }
             sub={
-              settings.mode === 'firebase'
-                ? 'Touche pour voir le détail'
-                : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
+              synced
+                ? 'Touche pour ouvrir les réglages'
+                : settings.mode === 'firebase'
+                  ? 'Touche pour voir le détail'
+                  : 'Les données restent sur cet appareil. Touche pour connecter plusieurs appareils.'
             }
             onPress={() => router.push('/settings')}
           />
         )}
-        <Pressable onLongPress={() => router.push('/settings')} accessibilityHint="Appui long : réglages de synchronisation" style={{ padding: space.md }}>
+        <Pressable
+          onLongPress={() => setShowSync((v) => !v)}
+          accessibilityHint="Appui long : afficher ou cacher la synchronisation"
+          style={{ padding: space.md }}>
           <Muted style={{ textAlign: 'center' }}>Version {APP_VERSION}</Muted>
         </Pressable>
       </Split>
