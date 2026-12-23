@@ -8,6 +8,7 @@ import { ResetMarks } from '@/components/ResetMarks';
 import { Badge, Button, Card, Chip, Empty, Grid, Loading, Muted, NoAccess, NumberBox, Progress, Row, Screen, Split, T } from '@/components/ui';
 import { useContest, useMyAccess, useParticipants, usePenalties, useScored, useScoreLog, useScores, useBackend } from '@/lib/BackendContext';
 import { contestFields, fieldValue, filledFields, iconFields, valueText } from '@/lib/fields';
+import { countsFor } from '@/lib/phases';
 import { computeResult, fmt, maxTotal, ranking, roleMax, scorePoints, toPoints, type Result } from '@/lib/scoring';
 import { changeLines, isLocked, isReopened, reopenPatch } from '@/lib/lock';
 import { shareResults } from '@/lib/shareResults';
@@ -214,7 +215,7 @@ function ResultCard({ contest, r, max, penalties, log, marks, scores, open, onTo
       {reset && <ResetMarks contest={contest} p={p} scores={scores} marks={marks} penalties={penalties} onClose={() => setReset(false)} />}
       {open && (
         <Grid min={300} max={2}>
-          {scores.filter((s) => s.tableId === p.tableId).map((s) => (
+          {scores.filter((s) => countsFor(contest, s, p)).map((s) => (
             <Card key={s.id} style={{ backgroundColor: C.cardAlt, gap: 6 }}>
               <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}>

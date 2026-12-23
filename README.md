@@ -2,7 +2,7 @@
 
 Application Android (tablettes et téléphones) pour gérer un concours **en direct** :
 création du concours, jury (un seul jury ou plusieurs tables de **2 juges**), suivi des participants
-(inscrits → arrivés → en cours → terminés), écran speaker, saisie des notes par les juges et classement live.
+(inscrits → arrivés → en préparation → en cours → dégustation → terminés), écran speaker, saisie des notes par les juges et classement live.
 
 ## Installer l'app (Android)
 
@@ -124,6 +124,19 @@ disqualification : dans *Participants* ou *Classement*, toujours avec un motif. 
 **les points retirés ne s'affichent que chez l'organisateur**. Pour chaque type de pénalité, la disqualification et la confirmation d'un
 dépassement, l'organisateur choisit aussi les sièges de juge qui peuvent la donner : ils voient son nom, jamais les points, et n'annulent que les leurs. Le jury de table voit aussi le chrono du candidat suivant, pendant qu'il note le précédent.
 
+**Parcours du candidat** (*Gestion → Parcours du candidat*) : chaque type de jury note à son moment, et son écran ne s'ouvre pas avant.
+- *Avant le chrono* (ex. J Préparation) : ce juge fait entrer les candidats arrivés, les note, puis donne les tables. Il n'est pas lié à une table.
+- *Dès le départ* (ex. J Fabrication) : il lance le chrono, note, et l'arrête.
+- *Après l'arrêt* (ex. J Pizza, J Cuisine) : la dégustation s'ouvre quand le chrono s'arrête. Avant, ces juges voient seulement qui cuisine et depuis combien de temps.
+
+La dégustation se fait à la table du passage (four 1 → table 1, four 2 → table 2), ou à une ou plusieurs **tables de dégustation à part**. S'il y en a plusieurs,
+celui qui attribue les tables choisit le poste et la table de dégustation en même temps ; la moins chargée est proposée. Cette table peut changer jusqu'à la première note de dégustation.
+Un candidat est *Terminé* quand toutes les notes attendues sont arrivées. Le classement reste masqué jusqu'à ce que l'organisateur le publie.
+Les anciens concours gardent leur fonctionnement tant qu'on ne change pas ces réglages, et le parcours ne change plus une fois des notes données.
+
+**Supprimer un participant** : menu « … » de sa fiche, organisateur seulement, avec son numéro à retaper. Ses notes, ses pénalités et son chrono partent avec lui ;
+le tout reste dans *Participants supprimés*, en bas de la liste. Impossible quand le classement est publié, ou hors ligne.
+
 **Fin d'un passage** : *Terminer*, ou toute seule quand tous les juges attendus ont noté (réglable). Dans ce deuxième cas, l'heure de fin est
 celle de la dernière note : si le temps limite est dépassé, rien n'est retiré tant que l'organisateur n'a pas décidé.
 *Annuler la fin* et *Annuler le forfait* marchent tant que le classement n'est pas publié ; le chrono reprend depuis le vrai départ.
@@ -141,7 +154,7 @@ dans l'historique. Impossible quand le classement est publié, ou hors ligne. Un
 **Juges itinérants** : un type de jury peut ne pas être assis à une table (ex. Hygiène). Dans *Gestion*, on choisit le nombre de juges,
 plus petit ou plus grand que le nombre de tables, et les tables que chacun suit. *Un seul juge* : ils se partagent les candidats.
 *Tous* : chaque candidat reçoit la note de tous les juges itinérants qui suivent sa table, puis on fait la moyenne.
-Il faut la version 1.4.3 sur toutes les tablettes (après une remise à zéro, les notes d'une version plus ancienne sont refusées pour ce candidat).
+Il faut la version 1.5.0 sur toutes les tablettes (après une remise à zéro, les notes d'une version plus ancienne sont refusées pour ce candidat).
 
 **Grille en arbre** : type de jury → catégories → sous-critères (jusqu'à 4 niveaux).
 Une catégorie qui a des sous-critères est un simple titre ; sans sous-critère, elle est notée elle-même (sur 100 ou Oui / Non).

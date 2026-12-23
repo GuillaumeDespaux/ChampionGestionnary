@@ -144,6 +144,7 @@ await t('badge A joins', assertSucceeds(setDoc(member(ja, 'ja'), jm(ca))));
 await t('badge B joins', assertSucceeds(setDoc(member(jb, 'jb'), jm(cb))));
 await t('reserve joins', assertSucceeds(setDoc(member(jr, 'jr'), jm(cr))));
 const note = (pid, seat, judgeId) => ({ id: `${pid}_t1_${seat}`, participantId: pid, tableId: 't1', seatId: seat, roleId: 'r', judgeId, judgeName: judgeId, values: {}, points: 10, submittedAt: 1 });
+for (let i = 1; i <= 9; i++) await assertSucceeds(setDoc(doc(o, 'contests', cj, 'participants', `p${i}`), { id: `p${i}`, name: `P${i}`, status: 'ongoing', tableId: 't1' }));
 const mark = (pid, seat, judgeId) => ({ id: `${pid}_t1_${seat}`, participantId: pid, tableId: 't1', seatId: seat, judgeId, judgeName: judgeId });
 const send = (d, n, m = mark(n.participantId, n.seatId, n.judgeId)) => {
   const w = writeBatch(d);
@@ -417,6 +418,71 @@ await t('reset: old mark waiting on a tablet denied', assertFails(setDoc(sheet(j
 await t('reset: judge marks again', assertSucceeds(setDoc(sheet(j), { ...sc('s1'), round: 1 })));
 await t('reset: organizer resets again', assertSucceeds(zero(o, 'owner', 2, {}, 'z2')));
 await t('reset: mark of the previous round denied', assertFails(setDoc(sheet(j), { ...sc('s1'), round: 1 })));
+
+// 14. parcours : préparation, passage, dégustation à une table à part
+await updateDoc(doc(o, 'contests', cj), {
+  tables: [{ id: 't1' }, { id: 't2' }], tastingTables: [{ id: 'd1' }, { id: 'd2' }], phases: { rp: 'prep', rt: 'tasting' }, resultsPublished: false, status: 'live',
+  placements: { 'prep|r1': 'B', 't1|r1': 'B', 't2|r1': 'B', 'd1|s9': 'A', 't1|s1': 'R' }, pastPlacements: {}, tableSeats: ['r1'], clockSeats: ['s1'],
+  penaltyRights: { regle: { seats: ['r1', 's9'], points: 20 } },
+});
+const way = (d) => doc(d, 'contests', cj, 'participants', 'way');
+const setWay = (x) => setDoc(way(o), { id: 'way', name: 'W', bib: 90, status: 'arrived', tableId: null, startedAt: null, endedAt: null, arrivedAt: 1, ...x });
+const grade = (d, tableId, seatId, judgeId, roleId) => {
+  const id = `way_${tableId}_${seatId}`;
+  const w = writeBatch(d);
+  w.set(doc(d, 'contests', cj, 'scores', id), { id, participantId: 'way', tableId, seatId, roleId, judgeId, judgeName: judgeId, values: {}, points: 1, submittedAt: 1 });
+  w.set(doc(d, 'contests', cj, 'scored', id), { id, participantId: 'way', tableId, seatId, judgeId, judgeName: judgeId });
+  return w.commit();
+};
+const enter = (d, prepAt = 5, prepSeat = 'r1', extra = {}) => updateDoc(way(d), { prepAt, prepSeat, ...extra });
+await setWay({ status: 'registered', arrivedAt: null });
+await t('prep: not arrived yet denied', assertFails(enter(jb)));
+await setWay({});
+await t('prep: mark before entering denied', assertFails(grade(jb, 'prep', 'r1', 'B', 'rp')));
+await t('prep: another judge lets in denied', assertFails(enter(ja, 5, 's9')));
+await t('prep: another judge borrows the seat denied', assertFails(enter(ja)));
+await t('prep: judge lets in and changes the status denied', assertFails(enter(jb, 5, 'r1', { status: 'ongoing' })));
+await t('prep: prep judge lets in', assertSucceeds(enter(jb)));
+await t('prep: judge cancels the entry', assertSucceeds(enter(jb, null)));
+await t('prep: judge lets in again', assertSucceeds(enter(jb, 6)));
+await t('prep: mark before the table and the clock', assertSucceeds(grade(jb, 'prep', 'r1', 'B', 'rp')));
+await t('prep: another judge marks for it denied', assertFails(grade(ja, 'prep', 'r1', 'A', 'rp')));
+await t('tasting: mark before the start denied', assertFails(grade(ja, 'd1', 's9', 'A', 'rt')));
+const place = (d, x) => updateDoc(way(d), { tableBy: 'prep|r1', ...x });
+await t('tables: prep judge gives both at once', assertSucceeds(place(jb, { tableId: 't1', tasteId: 'd2' })));
+await t('tables: other judge denied', assertFails(updateDoc(way(ja), { tableBy: 'd1|s9', tasteId: 'd1' })));
+await t('tables: erasing the tasting table denied', assertFails(place(jb, { tasteId: null })));
+await t('oven: clock judge starts', assertSucceeds(updateDoc(way(jr), { status: 'ongoing', tableId: 't1', startedAt: 10, endedAt: null, autoEnded: false, noAutoEnd: false, clockSeat: 's1' })));
+await t('tasting: mark while the clock runs denied', assertFails(grade(ja, 'd1', 's9', 'A', 'rt')));
+await t('prep: entry after the start denied', assertFails(enter(jb, 20)));
+await t('prep: late mark while the clock runs', assertSucceeds(grade(jb, 'prep', 'r1', 'B', 'rp')));
+await t('tables: oven changed after the start denied', assertFails(place(jb, { tableId: 't2' })));
+await t('tables: tasting table changed while cooking', assertSucceeds(place(jb, { tasteId: 'd1' })));
+await t('oven: judge marks', assertSucceeds(grade(jr, 't1', 's1', 'R', 'rf')));
+await t('oven: clock judge stops', assertSucceeds(updateDoc(way(jr), { status: 'done', endedAt: 30, autoEnded: false, clockSeat: 's1' })));
+await t('tasting: mark after the stop', assertSucceeds(grade(ja, 'd1', 's9', 'A', 'rt')));
+await t('tasting: seat of another table denied', assertFails(grade(ja, 'd2', 's9', 'A', 'rt')));
+const flag = (d, id, seatId, judgeId) => setDoc(doc(d, 'contests', cj, 'penalties', id), { id, participantId: 'way', kind: 'points', name: 'Règle', points: 20, reason: 'x', at: 1, typeId: 'regle', seatId, judgeId, judgeName: judgeId });
+await t('penalty: tasting judge at the chosen table', assertSucceeds(flag(ja, 'w1', 's9', 'A')));
+await t('penalty: prep judge', assertSucceeds(flag(jb, 'w2', 'r1', 'B')));
+await updateDoc(way(o), { tasteId: 'd2' });
+await t('penalty: tasting judge of another table denied', assertFails(flag(ja, 'w3', 's9', 'A')));
+await updateDoc(way(o), { tasteId: 'd1' });
+
+// 15. suppression d'un participant
+const drop = (d, uid, extra = {}) => {
+  const w = writeBatch(d);
+  w.set(doc(d, 'contests', cj, 'resets', 'del'), { id: 'del', participantId: 'way', uid, device: '1', at: 1, reason: 'Sans motif', marks: [], penalties: [], clock: null, deleted: { bib: 90, name: 'W' }, ...extra });
+  w.delete(doc(d, 'contests', cj, 'scores', 'way_d1_s9'));
+  w.delete(doc(d, 'contests', cj, 'scored', 'way_d1_s9'));
+  w.delete(way(d));
+  return w.commit();
+};
+for (const [who, d, uid] of [['judge', ja, 'uA'], ['stranger', x, 'stranger']]) await t(`delete: ${who} denied`, assertFails(drop(d, uid)));
+await t('delete: reception deletes a participant denied', assertFails(deleteDoc(doc(r, 'contests', cid, 'participants', 'p1'))));
+await t('delete: organizer deletes with the history', assertSucceeds(drop(o, 'owner')));
+await t('delete: mark waiting on a tablet denied', assertFails(grade(ja, 'd1', 's9', 'A', 'rt')));
+await t('delete: history cannot be rewritten', assertFails(updateDoc(doc(o, 'contests', cj, 'resets', 'del'), { reason: 'autre' })));
 console.log(`\n${ok} pass, ${ko} fail`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

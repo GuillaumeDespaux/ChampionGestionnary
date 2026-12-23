@@ -1,3 +1,4 @@
+import { countsFor } from './phases';
 import { roleMax, scorePoints } from './scoring';
 import type { Contest, Participant, Score } from './types';
 
@@ -34,7 +35,7 @@ export function judgeGaps(contest: Contest, participants: Participant[], scores:
     if (p.status === 'withdrawn') continue;
     for (const role of contest.roles) {
       const max = roleMax(role);
-      const mine = scores.filter((s) => s.participantId === p.id && s.tableId === p.tableId && s.roleId === role.id);
+      const mine = scores.filter((s) => countsFor(contest, s, p) && s.roleId === role.id);
       if (mine.length < 2 || !max) continue;
       const marks = mine.map((s) => ({ judge: s.judgeName || 'Juge', value: Math.round((scorePoints(contest, s) / max) * 1000) / 10 }));
       const far = marks.map((m, i) => Math.abs(m.value - median(marks.filter((_, j) => j !== i).map((x) => x.value))));

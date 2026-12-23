@@ -1,5 +1,6 @@
 import { expectedMarks } from './judges';
 import { penaltiesOf, type PenaltyResult } from './passage';
+import { countsFor, phaseOf, placeOf } from './phases';
 import type { Contest, Criterion, JuryRole, Participant, Penalty, Score } from './types';
 
 /** Points d'un critère à partir d'une note sur 100. */
@@ -55,14 +56,14 @@ export interface Result {
  * (ex. 2 juges Cuisine → moyenne des deux), puis somme des types.
  */
 export function computeResult(contest: Contest, p: Participant, scores: Score[], penalties: Penalty[] = []): Omit<Result, 'rank'> {
-  const mine = scores.filter((s) => s.participantId === p.id && s.tableId === p.tableId);
+  const mine = scores.filter((s) => countsFor(contest, s, p));
   const perRole = contest.roles.map((role) => {
     const rs = mine.filter((s) => s.roleId === role.id);
     return {
       role,
       average: rs.length ? rs.reduce((a, s) => a + scorePoints(contest, s), 0) / rs.length : null,
       received: rs.length,
-      expected: expectedMarks(contest, role.id, p.tableId, rs.length),
+      expected: expectedMarks(contest, role.id, placeOf(contest, phaseOf(contest, role.id), p), rs.length),
     };
   });
   const scored = perRole.filter((r) => r.average !== null);
@@ -100,7 +101,7 @@ function tieValue(contest: Contest, r: Omit<Result, 'rank'>, scores: Score[], ke
   const role = contest.roles.find((x) => x.criteria.some((c) => c.id === id));
   const c = role?.criteria.find((x) => x.id === id);
   if (!role || !c) return 0;
-  const marks = scores.filter((s) => s.participantId === p.id && s.tableId === p.tableId && s.roleId === role.id && s.values[id] !== undefined);
+  const marks = scores.filter((s) => countsFor(contest, s, p) && s.roleId === role.id && s.values[id] !== undefined);
   return marks.length ? round6(marks.reduce((a, s) => a + toPoints(c, s.values[id]), 0) / marks.length) : -1;
 }
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -143,12 +144,12 @@ export function fmt(n: number | null | undefined, digits = 2): string {
 
 type Mark = { participantId: string; tableId: string };
 
-/** Le candidat a déjà une note à sa table : le changer de table la retirerait du classement. */
+/** Le candidat a déjà une note à sa table : le changer de table la retirerait du classement. Une note de préparation n'y est pas liée. */
 export function hasMarks(p: Participant, marks: Mark[]): boolean {
   return marks.some((m) => m.participantId === p.id && m.tableId === p.tableId);
 }
 
 /** Notes données à une autre table que celle du candidat : elles ne comptent pas. */
-export function strayMarks<M extends Mark>(p: Participant, marks: M[]): M[] {
-  return marks.filter((m) => m.participantId === p.id && m.tableId !== p.tableId);
+export function strayMarks<M extends Mark>(contest: Contest, p: Participant, marks: M[]): M[] {
+  return marks.filter((m) => m.participantId === p.id && !countsFor(contest, m, p));
 }

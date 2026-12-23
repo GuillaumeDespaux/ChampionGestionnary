@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { GridEditor } from '@/components/GridEditor';
+import { JourneyEditor } from '@/components/JourneyEditor';
 import { PassageRules, SeatChips } from '@/components/PassageRules';
 import { RankingRules } from '@/components/RankingRules';
 import { RoamingEditor } from '@/components/RoamingEditor';
@@ -14,8 +15,9 @@ import { clockSeats, isRoaming, replan, seatChoices } from '@/lib/judges';
 import { DEFAULT_GAP } from '@/lib/gaps';
 import { isLocked } from '@/lib/lock';
 import { DEFAULT_PENALTIES, penaltyRights } from '@/lib/passage';
+import { hasTasting, keepPhases, phaseOf, tastingTables } from '@/lib/phases';
 import { tieLabel } from '@/lib/scoring';
-import { tableSeats } from '@/lib/tables';
+import { givesTables, picksTaste, tableSeats } from '@/lib/tables';
 import { newId, type Contest, type JuryTable } from '@/lib/types';
 import { C } from '@/theme/tokens';
 
@@ -82,6 +84,9 @@ export default function Setup() {
     );
   };
 
+  // Plus aucun jury après l'arrêt : les tables de dégustation n'ont plus d'usage.
+  const apart = hasTasting(draft) ? tastingTables(draft).map((t, i) => ({ ...t, name: t.name.trim() || `Dégustation ${i + 1}` })) : [];
+  const seatsAt = (tasting: boolean) => draft.seats.filter((s) => (phaseOf(draft, s.roleId) === 'tasting') === tasting).length;
   const givers = tableSeats(draft);
   const giverNames = seatChoices(draft).filter((c) => givers.includes(c.id)).flatMap((c) => c.judges);
 
@@ -95,6 +100,8 @@ export default function Setup() {
       totalPoints: draft.totalPoints ?? 100,
       seats: draft.seats,
       tables: draft.tables,
+      phases: keepPhases(draft),
+      tastingTables: apart,
       roaming: draft.roaming ?? [],
       sharedRoleIds: draft.sharedRoleIds ?? [],
       timing: draft.timing ?? { limitMin: 0, points: 0, perMinute: false },
@@ -108,7 +115,7 @@ export default function Setup() {
       // Un siège, une table ou un type supprimé libère les juges concernés.
       ...(current.judges && {
         judges: current.judges.map((j) => ({ ...j, roleIds: j.roleIds.filter((r) => draft.roles.some((x) => x.id === r)) })),
-        ...replan(current, { ...current, seats: draft.seats, tables: draft.tables, roaming: draft.roaming }),
+        ...replan(current, { ...current, roles: draft.roles, phases: keepPhases(draft), tastingTables: apart, seats: draft.seats, tables: draft.tables, roaming: draft.roaming }),
       }),
     });
     router.back();
@@ -156,6 +163,7 @@ export default function Setup() {
           <H2>Composition d'une table ({draft.seats.length} juge{draft.seats.length > 1 ? 's' : ''})</H2>
           <Muted>
             Toutes les tables ont la même composition. Choisis le type de chaque siège.{' '}
+            {apart.length > 0 && `${seatsAt(false)} à chaque table où l'on cuisine, ${seatsAt(true)} à chaque table de dégustation. `}
             {draft.judges
               ? 'Tu choisis ensuite qui s\'y assoit dans « Juges ».'
               : "Après un ajout de siège ou de table, crée les nouveaux codes dans « Codes d'accès »."}
@@ -198,11 +206,12 @@ export default function Setup() {
             onPress={() => setDraft({ ...draft, seats: [...draft.seats, { id: newId(), roleId: seatedRoles[0].id }] })}
           />
         </Card>
+        {draft.judges && <JourneyEditor contest={draft} marked={marks.length > 0} onChange={(patch) => setDraft((d) => d && { ...d, ...patch })} />}
         <PassageRules contest={draft} onChange={(patch) => setDraft((d) => d && { ...d, ...patch })} />
         <RankingRules contest={draft} onChange={(patch) => setDraft((d) => d && { ...d, ...patch })} />
         {draft.judges && <RoamingEditor contest={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />}
         <Card>
-          <H2>Tables : {draft.tables.length === 1 ? 'une seule' : draft.tables.length}</H2>
+          <H2>{apart.length ? 'Tables où l\'on cuisine' : 'Tables'} : {draft.tables.length === 1 ? 'une seule' : draft.tables.length}</H2>
           {draft.tables.map((t) => (
             <Card key={t.id} style={{ backgroundColor: C.cardAlt }}>
               <Row style={{ alignItems: 'flex-end' }}>
@@ -241,13 +250,13 @@ export default function Setup() {
               })
             }
           />
-          {draft.tables.length > 1 && (
+          {givesTables(draft) && (
             <>
               <Label>Qui attribue la table aux candidats</Label>
               <SeatChips contest={draft} value={givers} onChange={(seats) => setDraft({ ...draft, tableSeats: seats })} />
               <Muted>
                 {givers.length
-                  ? `${giverNames.length ? `Aujourd'hui : ${giverNames.join(', ')}. ` : ''}Un juge choisi place les candidats à toutes les tables. Tu peux toujours le faire aussi, dans « Participants ».`
+                  ? `${giverNames.length ? `Aujourd'hui : ${giverNames.join(', ')}. ` : ''}Un juge choisi place les candidats à toutes les tables${picksTaste(draft) ? ', dégustation comprise' : ''}. Tu peux toujours le faire aussi, dans « Participants ».`
                   : 'Aucun juge choisi : toi seul attribues les tables, dans « Participants ».'}
                 {' '}L'accueil ne choisit jamais la table.
               </Muted>

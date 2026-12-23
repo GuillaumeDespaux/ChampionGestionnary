@@ -3,7 +3,7 @@ rules_version = '2';
 // avec un code d'accès valide. Le rôle de ce membre décide de ce qu'il peut lire et écrire.
 //   organizer : tout
 //   reception : participants (lecture, arrivée et son annulation avant le passage, correction des infos, ajout d'un retardataire), ni chrono, ni aucune note
-//   judge     : participants (lecture, fin automatique du passage quand tous ont noté, chrono ou attribution des tables si l'organisateur a choisi son siège), uniquement SES notes. Son siège vient de contests/{id}.placements,
+//   judge     : participants (lecture, fin automatique du passage quand tous ont noté, entrée en préparation, chrono ou attribution des tables si l'organisateur a choisi son siège), uniquement SES notes. Son siège vient de contests/{id}.placements,
 //               que seul l'organisateur modifie (anciens concours : siège écrit dans son code)
 //   speaker   : concours + participants (lecture), aucune note (lit le classement publié dans le concours)
 //   public    : concours + participants (lecture), aucune note
@@ -74,22 +74,49 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
     function oneTable(cid) { return contestData(cid).get('tables', []).size() == 1; }
-    // Table attribuée par un juge que l'organisateur a choisi, avant le passage. `tableBy` : son siège, « tableId|seatId ».
+    // Tables attribuées par un juge que l'organisateur a choisi : le poste avant le passage, la dégustation à tout moment. `tableBy` : son siège, « tableId|seatId ».
     function givesTable(cid) {
       let p = request.resource.data;
       let by = p.get('tableBy', '').split('[|]');
-      return isJudge(cid) && resource.data.status in ['registered', 'arrived']
-        && changes(['tableId', 'tableBy']) && p.tableId is string && p.tableId.size() > 0
+      return isJudge(cid) && resource.data.status != 'withdrawn'
+        && ((resource.data.status in ['registered', 'arrived'] && changes(['tableId', 'tasteId', 'tableBy'])) || changes(['tasteId', 'tableBy']))
+        && (p.tableId == resource.data.tableId || (p.tableId is string && p.tableId.size() > 0))
+        && (p.get('tasteId', null) == resource.data.get('tasteId', null) || (p.tasteId is string && p.tasteId.size() > 0))
         && by.size() == 2 && by[1] in contestData(cid).get('tableSeats', [])
         && (myJudgeId(cid) != null
           ? heldSeat(cid, by[0], by[1])
           : !('judges' in contestData(cid)) && by[0] == me(cid).tableId && by[1] == me(cid).seatId);
     }
+    // Le juge Préparation fait entrer un candidat arrivé, ou annule son entrée. Seul un siège de préparation est placé sur « prep|siège ».
+    function movesPrep(cid) {
+      let p = request.resource.data;
+      return isJudge(cid) && myJudgeId(cid) != null && resource.data.status == 'arrived'
+        && changes(['prepAt', 'prepSeat']) && (p.prepAt == null || p.prepAt is number)
+        && p.prepSeat is string && heldSeat(cid, 'prep', p.prepSeat);
+    }
+    // Un type de jury ne note qu'à son moment (contests/{id}.phases) : la dégustation attend l'arrêt du chrono,
+    // la préparation attend l'entrée du candidat. Même condition dans l'app (canMark).
+    function phaseOk(cid) {
+      let phase = contestData(cid).get('phases', {}).get(request.resource.data.roleId, 'live');
+      let path = /databases/$(database)/documents/contests/$(cid)/participants/$(request.resource.data.participantId);
+      return phase == 'live'
+        || (phase == 'tasting' && !(get(path).data.status in ['registered', 'arrived', 'ongoing']))
+        || (phase == 'prep' && get(path).data.status != 'registered'
+          && (get(path).data.status != 'arrived' || get(path).data.get('prepAt', null) != null));
+    }
+    // Ce juge suit ce candidat : à son poste, à sa table de dégustation, ou en préparation.
+    function sitsFor(cid, p, seatId) {
+      let tasting = contestData(cid).get('tastingTables', []);
+      let taste = tasting.size() == 1 ? tasting[0].id : p.get('tasteId', null);
+      return (p.tableId is string && heldSeat(cid, p.tableId, seatId))
+        || (taste is string && heldSeat(cid, taste, seatId))
+        || heldSeat(cid, 'prep', seatId);
+    }
     function undoesArrival() {
       let before = resource.data.get('arrivalUndos', []);
       let after = request.resource.data.get('arrivalUndos', []);
       return resource.data.status == 'arrived' && request.resource.data.status == 'registered'
-        && resource.data.startedAt == null && request.resource.data.arrivedAt == null
+        && resource.data.startedAt == null && resource.data.get('prepAt', null) == null && request.resource.data.arrivedAt == null
         && changes(['status', 'arrivedAt', 'arrivalUndos'])
         && after.size() == before.size() + 1 && (before.size() == 0 || after[0:before.size()] == before)
         && after[before.size()].keys().hasOnly(['at', 'device']) && after[before.size()].at is number;
@@ -119,10 +146,10 @@ service cloud.firestore {
     function mayPenalise(cid, id) {
       let p = request.resource.data;
       let right = contestData(cid).get('penaltyRights', {}).get(p.typeId, null);
-      let table = get(/databases/$(database)/documents/contests/$(cid)/participants/$(p.participantId)).data.tableId;
+      let target = get(/databases/$(database)/documents/contests/$(cid)/participants/$(p.participantId)).data;
       return isJudge(cid) && myJudgeId(cid) != null && p.judgeId == myJudgeId(cid) && p.id == id
         && right != null && p.seatId in right.seats && p.points == right.points
-        && table is string && heldSeat(cid, table, p.seatId)
+        && sitsFor(cid, target, p.seatId)
         && p.reason is string && p.reason.size() > 0
         && contestData(cid).get('resultsPublished', false) != true
         && (p.typeId == 'dq' ? p.kind == 'disqualified' && id == p.participantId + '_dq'
@@ -130,10 +157,10 @@ service cloud.firestore {
           : p.kind == 'points')
         && p.keys().hasOnly(['id', 'participantId', 'kind', 'name', 'points', 'reason', 'at', 'typeId', 'seatId', 'judgeId', 'judgeName']);
     }
-    // Notes remises à zéro : une note faite avant, restée en attente sur une tablette, ne revient pas.
+    // Notes remises à zéro ou participant supprimé : une note faite avant, restée en attente sur une tablette, ne revient pas.
     function roundOk(cid) {
       let path = /databases/$(database)/documents/contests/$(cid)/participants/$(request.resource.data.participantId);
-      return !exists(path) || request.resource.data.get('round', 0) == get(path).data.get('markRound', 0);
+      return exists(path) && request.resource.data.get('round', 0) == get(path).data.get('markRound', 0);
     }
     function scoreIdOk(sid) {
       return sid == request.resource.data.participantId + '_' + request.resource.data.tableId + '_' + request.resource.data.seatId;
@@ -231,7 +258,7 @@ service cloud.firestore {
           && request.resource.data.startedAt == null && request.resource.data.endedAt == null
           && request.resource.data.keys().hasOnly(['id', 'bib', 'name', 'lastName', 'firstName', 'fields', 'quantities', 'club', 'category', 'tableId', 'status', 'arrivedAt', 'startedAt', 'endedAt']);
         allow update: if (clockStarts(cid) || clockStops() || clockResumes(cid)) && keepsClock(cid);
-        allow update: if givesTable(cid);
+        allow update: if givesTable(cid) || movesPrep(cid);
         // La tablette du dernier juge termine le passage quand toutes les notes sont là, et rien d'autre.
         allow update: if isJudge(cid)
           && contestData(cid).get('autoEnd', true) == true
@@ -249,11 +276,11 @@ service cloud.firestore {
           || (isJudge(cid) && myJudgeId(cid) == null
               && resource.data.tableId == me(cid).tableId
               && resource.data.seatId == me(cid).seatId);
-        allow create, update: if markOpen(cid, sid) && (isOrg(cid) || (scoreIdOk(sid) && roundOk(cid) && (signsOwn(cid) || signsSeat(cid))));
+        allow create, update: if markOpen(cid, sid) && (isOrg(cid) || (scoreIdOk(sid) && roundOk(cid) && phaseOk(cid) && (signsOwn(cid) || signsSeat(cid))));
         allow delete: if isOrg(cid);
       }
 
-      // Remises à zéro, avec les notes effacées : jamais modifiées, organisateur seulement.
+      // Remises à zéro et participants supprimés, avec les notes effacées : jamais modifiées, organisateur seulement.
       match /resets/{id} {
         allow read, delete: if isOrg(cid);
         allow create: if isOrg(cid) && request.resource.data.uid == request.auth.uid

@@ -224,10 +224,17 @@ export class LocalBackend implements Backend {
     });
   }
 
-  async deleteParticipant(contestId: string, id: string) {
+  async deleteParticipant(contestId: string, reset: MarksReset, _scoredIds: string[]) {
     await this.commit((db) => {
-      delete db.participants[contestId]?.[id];
+      this.erase(db, contestId, reset);
+      delete db.participants[contestId]?.[reset.participantId];
     });
+  }
+
+  private erase(db: Db, contestId: string, reset: MarksReset) {
+    reset.marks.forEach((s) => delete db.scores[contestId]?.[s.id]);
+    reset.penalties.forEach((x) => delete db.penalties?.[contestId]?.[x.id]);
+    db.resets = { ...db.resets, [contestId]: [...(db.resets?.[contestId] ?? []), reset] };
   }
 
   async submitScore(contestId: string, score: Score, change?: ScoreChange | null) {
@@ -240,9 +247,7 @@ export class LocalBackend implements Backend {
 
   async resetMarks(contestId: string, reset: MarksReset, _scoredIds: string[], patch: Partial<Participant>) {
     await this.commit((db) => {
-      reset.marks.forEach((s) => delete db.scores[contestId]?.[s.id]);
-      reset.penalties.forEach((x) => delete db.penalties?.[contestId]?.[x.id]);
-      db.resets = { ...db.resets, [contestId]: [...(db.resets?.[contestId] ?? []), reset] };
+      this.erase(db, contestId, reset);
       const cur = db.participants[contestId]?.[reset.participantId];
       if (cur) db.participants[contestId][cur.id] = { ...cur, ...patch };
     });

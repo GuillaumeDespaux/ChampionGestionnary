@@ -9,6 +9,7 @@ import { useBackend, useCodes, useContest, useMyAccess, useParticipants, useScor
 import { norm } from '@/lib/fields';
 import { pickParticipantsFile } from '@/lib/importParticipants';
 import { allSeats, byName, canHold, cleanPlacements, groupJudges, judgeName, planMoves, seatOf, tablesText, unscored, type SeatInfo } from '@/lib/judges';
+import { allPlaces } from '@/lib/phases';
 import { softName } from '@/lib/softName';
 import { newId, type Contest, type JudgePerson, type PlacementChange } from '@/lib/types';
 import { qrPayload } from '@/lib/useJoin';
@@ -104,7 +105,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
       <View key={seat.key} style={{ borderTopWidth: 1, borderColor: C.border, paddingTop: 12, gap: 12 }}>
         <Row>
           <View style={{ flex: 1 }}>
-            <Muted>{seat.roaming ? `${seat.label} · ${tablesText(contest, seat.tableIds)}` : role}</Muted>
+            <Muted>{!seat.roaming ? role : seat.phase === 'prep' ? `${seat.label} · En préparation` : `${seat.label} · ${tablesText(contest, seat.tableIds)}`}</Muted>
             <T style={{ fontWeight: '700', fontSize: font.lg, color: seat.judge ? C.text : C.danger }}>
               {seat.judge ? softName(judgeName(seat.judge)) : 'Siège vide'}
             </T>
@@ -153,7 +154,7 @@ function Seats({ contest, judges }: { contest: Contest; judges: JudgePerson[] })
         {free.length ? `En réserve : ${free.map(judgeName).join(', ')}.` : judges.length ? 'Aucun juge en réserve.' : 'Ajoute d\'abord les juges dans l\'onglet « Juges ».'}
       </Muted>
       <Grid min={360} max={3}>
-      {contest.tables.map((t) => (
+      {allPlaces(contest).filter((t) => seats.some((x) => x.tableId === t.id)).map((t) => (
         <Card key={t.id}>
           <H2>{t.name}</H2>
           {seats.filter((x) => x.tableId === t.id).map(seatRow)}

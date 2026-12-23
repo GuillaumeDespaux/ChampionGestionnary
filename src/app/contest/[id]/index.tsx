@@ -9,9 +9,11 @@ import { useAutoEnd, useBackend, useBackendCtx, useContest, useMyAccess, usePart
 import { gridIssues, loadGrid } from '@/lib/grid';
 import { allSeats, clockSeats, isShared, judgeName, roamingProgress, tablesText } from '@/lib/judges';
 import { isLocked } from '@/lib/lock';
+import { stageOf } from '@/lib/passage';
+import { hasPrep, hasTasting, placeOf, tastingTables } from '@/lib/phases';
 import { ranking } from '@/lib/scoring';
 import { softName } from '@/lib/softName';
-import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant, type PublishedResult, type ScoredMark } from '@/lib/types';
+import { CONTEST_STATUS_LABELS, type ContestStatus, type Participant, type PublishedResult, type ScoredMark, type Stage } from '@/lib/types';
 import { C, font } from '@/theme/tokens';
 
 export default function ContestHub() {
@@ -31,7 +33,7 @@ export default function ContestHub() {
   if (contest === undefined) return <Loading />;
   if (contest === null) return <Screen><Muted>Concours introuvable.</Muted></Screen>;
 
-  const count = (s: string) => participants.filter((p) => p.status === s).length;
+  const count = (s: Stage) => participants.filter((p) => stageOf(contest, scores, p) === s).length;
   const done = count('done');
   const active = participants.length - count('withdrawn');
 
@@ -135,17 +137,19 @@ export default function ContestHub() {
               value={contest.status}
               onChange={setStatus}
             />
-            <Row style={{ alignItems: 'flex-start' }}>
+            <Row wrap style={{ alignItems: 'flex-start' }}>
               <Stat label="Inscrits" value={count('registered')} />
               <Stat label="Arrivés" value={count('arrived')} />
+              {hasPrep(contest) && <Stat label="Préparation" value={count('prep')} />}
               <Stat label="En cours" value={count('ongoing')} />
+              {hasTasting(contest) && <Stat label="Dégustation" value={count('tasting')} />}
               <Stat label="Terminés" value={done} />
             </Row>
             <Progress value={done} max={active} tone="success" />
             <Muted>
               {active === 0
                 ? "Ajoute des participants pour commencer."
-                : `${done} passage${done > 1 ? 's' : ''} terminé${done > 1 ? 's' : ''} sur ${active} · ${scores.length} note${scores.length > 1 ? 's' : ''} reçue${scores.length > 1 ? 's' : ''}`}
+                : `${done} candidat${done > 1 ? 's' : ''} terminé${done > 1 ? 's' : ''} sur ${active} · ${scores.length} note${scores.length > 1 ? 's' : ''} reçue${scores.length > 1 ? 's' : ''}`}
             </Muted>
           </Card>
 
@@ -170,6 +174,26 @@ export default function ContestHub() {
             </Card>
           )}
 
+          {count('tasting') > 0 && (
+            <Card>
+              <H2>En dégustation</H2>
+              {participants
+                .filter((p) => stageOf(contest, scores, p) === 'tasting')
+                .sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0))
+                .map((p) => {
+                  const at = placeOf(contest, 'tasting', p);
+                  return (
+                    <View key={p.id}>
+                      <T style={{ fontWeight: '700' }}>
+                        {p.bib}. {softName(p.name)}
+                      </T>
+                      {tastingTables(contest).length > 1 && <Muted>{tastingTables(contest).find((t) => t.id === at)?.name ?? 'Table de dégustation à choisir'}</Muted>}
+                    </View>
+                  );
+                })}
+            </Card>
+          )}
+
           {!!contest.roaming?.length && (
             <Card>
               <H2>Juges itinérants</H2>
@@ -182,7 +206,8 @@ export default function ContestHub() {
                     </T>
                   </Row>
                   <Muted>
-                    {seat.label} · {tablesText(contest, seat.tableIds)}
+                    {seat.label}
+                    {seat.phase === 'prep' ? '' : ` · ${tablesText(contest, seat.tableIds)}`}
                     {isShared(contest, seat.roleId) && contest.roaming!.filter((r) => r.roleId === seat.roleId).length > 1 ? ' · candidats partagés' : ''}
                   </Muted>
                 </View>
@@ -291,7 +316,7 @@ function TileCard({ tile, onPress }: { tile: Tile; onPress: () => void }) {
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
+    <View style={{ flexGrow: 1, minWidth: 84, alignItems: 'center' }}>
       <T style={{ fontSize: font.xl, lineHeight: 32, fontWeight: '800' }}>{value}</T>
       <Muted style={{ fontSize: font.xs }}>{label}</Muted>
     </View>

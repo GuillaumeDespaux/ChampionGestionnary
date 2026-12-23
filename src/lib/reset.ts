@@ -11,6 +11,12 @@ export interface ResetChoice {
 /** Une décision sur le temps n'a de sens qu'avec son chrono : elle part avec lui, pas avec les autres pénalités. */
 const aboutTime = (x: Penalty) => x.kind === 'timeWaived' || x.kind === 'timeCounted';
 
+/** Suppression d'un participant : la ligne d'historique garde son nom, ses notes, ses pénalités et son chrono. */
+export const makeDeletion = (p: Participant, scores: Score[], penalties: Penalty[], who: { uid: string | null; device: string; reason: string; at: number }): MarksReset => ({
+  ...makeReset(p, scores, penalties, { penalties: true, redo: true }, who).reset,
+  deleted: { bib: p.bib, name: p.name },
+});
+
 /** Remise à zéro d'un candidat : la ligne d'historique avec tout ce qui est effacé, et la fiche à modifier. */
 export function makeReset(
   p: Participant,

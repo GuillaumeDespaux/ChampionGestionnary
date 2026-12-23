@@ -4,9 +4,10 @@ import { Alert, View } from 'react-native';
 import { useBackend } from '@/lib/BackendContext';
 import { chronoNow } from '@/lib/clock';
 import type { SeatInfo } from '@/lib/judges';
-import { clockText, elapsed, endPatch, lastStopped, nextUp, startPatch, undoPatch } from '@/lib/passage';
+import { clockText, elapsed, endPatch, lastStopped, nextUp, prepMissing, startPatch, undoPatch } from '@/lib/passage';
+import { hasPrep } from '@/lib/phases';
 import { softName } from '@/lib/softName';
-import type { Contest, Participant } from '@/lib/types';
+import type { Contest, Participant, ScoredMark } from '@/lib/types';
 
 import { StageClock } from './StageClock';
 import { Button, Card, H2, Muted, Row, T } from './ui';
@@ -30,12 +31,13 @@ export function StopClock({ contest, p, seat, size }: { contest: Contest; p: Par
 }
 
 /** Candidats arrivés aux tables de ce juge, dans l'ordre de passage : il lance leur chrono. */
-export function ClockPanel({ contest, participants, seat }: { contest: Contest; participants: Participant[]; seat: SeatInfo }) {
+export function ClockPanel({ contest, participants, marks, seat }: { contest: Contest; participants: Participant[]; marks: ScoredMark[]; seat: SeatInfo }) {
   const backend = useBackend();
   const [all, setAll] = useState(false);
   const waiting = nextUp(contest, participants, seat.tableIds);
   const stopped = contest.resultsPublished ? undefined : lastStopped(participants, seat.tableIds);
-  const homeless = contest.tables.length > 1 ? participants.filter((p) => p.status === 'arrived' && !p.tableId).length : 0;
+  const prep = hasPrep(contest);
+  const homeless = contest.tables.length > 1 && !prep ? participants.filter((p) => p.status === 'arrived' && !p.tableId).length : 0;
   // Un chrono tourne déjà partout : le bouton du suivant se fait discret, pour ne pas le toucher par erreur.
   const running = seat.tableIds.every((id) => participants.some((p) => p.status === 'ongoing' && p.tableId === id));
   const tableName = (id: string | null) => contest.tables.find((t) => t.id === id)?.name ?? '';
@@ -44,8 +46,13 @@ export function ClockPanel({ contest, participants, seat }: { contest: Contest; 
     const tableId = p.tableId ?? seat.tableIds[0];
     const busy = participants.find((o) => o.status === 'ongoing' && o.tableId === tableId);
     const go = () => backend.updateParticipant(contest.id, p.id, { ...startPatch(tableId, chronoNow()), clockSeat: seat.seatId });
-    if (!busy) return go();
-    Alert.alert('Un chrono tourne déjà', `${busy.name} est en piste${tableName(tableId) && ` à ${tableName(tableId)}`}. Lancer aussi celui de ${p.name} ?`, [
+    const unmarked = prepMissing(contest, marks, p);
+    if (!busy && !unmarked) return go();
+    const why = [
+      busy && `${busy.name} est en piste${tableName(tableId) && ` à ${tableName(tableId)}`}.`,
+      unmarked && 'Sa note de préparation n\'est pas encore arrivée.',
+    ].filter(Boolean);
+    Alert.alert(busy ? 'Un chrono tourne déjà' : 'Préparation pas encore notée', `${why.join(' ')} Lancer ${busy ? 'aussi celui' : 'le chrono'} de ${p.name} ?`, [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Lancer', onPress: go },
     ]);
@@ -54,7 +61,7 @@ export function ClockPanel({ contest, participants, seat }: { contest: Contest; 
   return (
     <Card>
       <H2>Chrono</H2>
-      {waiting.length === 0 && <Muted>Personne n&apos;attend. Un candidat apparaît ici dès que l&apos;accueil le marque arrivé.</Muted>}
+      {waiting.length === 0 && <Muted>Personne n&apos;attend. Un candidat apparaît ici dès {prep ? 'sa sortie de préparation, avec sa table' : 'que l\'accueil le marque arrivé'}.</Muted>}
       {(all ? waiting : waiting.slice(0, 1)).map((p, i) => (
         <View key={p.id} style={{ gap: 8 }}>
           <T style={{ fontWeight: '700' }}>
@@ -62,6 +69,7 @@ export function ClockPanel({ contest, participants, seat }: { contest: Contest; 
             {p.bib}. {softName(p.name)}
             {seat.tableIds.length > 1 ? ` · ${tableName(p.tableId)}` : ''}
           </T>
+          {prepMissing(contest, marks, p) && <Muted>Encore en préparation, pas encore noté.</Muted>}
           <Button big={i === 0 && !running} icon="play" title={i === 0 ? 'Démarrer le chrono' : `Démarrer le n° ${p.bib}`} variant={i === 0 && !running ? 'warning' : 'secondary'} onPress={() => start(p)} />
         </View>
       ))}

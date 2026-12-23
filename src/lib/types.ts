@@ -62,6 +62,9 @@ export interface RoamingSeat {
   tableIds: string[];
 }
 
+/** Quand un type de jury note : en préparation (avant le chrono), dès le départ, ou en dégustation (après l'arrêt). */
+export type JuryPhase = 'prep' | 'live' | 'tasting';
+
 /** Un juge du concours. Sans siège (voir Contest.placements), il est en réserve. */
 export interface JudgePerson {
   id: string;
@@ -121,6 +124,10 @@ export interface Contest {
   roaming?: RoamingSeat[];
   /** Types de jury itinérants où une seule note par candidat suffit : les juges se partagent les candidats. */
   sharedRoleIds?: string[];
+  /** Quand chaque type de jury note (id du type). Absent : dès le départ du chrono. Les règles Firestore le vérifient. */
+  phases?: Record<string, JuryPhase>;
+  /** Tables de dégustation, à part des tables où l'on cuisine : les sièges « après l'arrêt » y sont. Vide : la dégustation se fait à la table du passage. */
+  tastingTables?: JuryTable[];
   /** Champs ajoutés par l'organisateur. Absent sur les anciens concours (Club et Catégorie, voir contestFields). */
   participantFields?: ParticipantField[];
   /** Départage des égalités, dans l'ordre : « role:<id> » (type de jury) ou « crit:<id> » (critère). */
@@ -205,7 +212,7 @@ export interface ScoreChange {
   round?: number;
 }
 
-/** Remise à zéro des notes d'un candidat (contests/{id}/resets/{id}), avec tout ce qui a été effacé. Organisateur seulement, jamais modifiée. */
+/** Remise à zéro des notes d'un candidat, ou suppression du participant (contests/{id}/resets/{id}), avec tout ce qui a été effacé. Organisateur seulement, jamais modifiée. */
 export interface MarksReset {
   id: string;
   participantId: string;
@@ -218,6 +225,8 @@ export interface MarksReset {
   penalties: Penalty[];
   /** null : le chrono a été gardé. */
   clock: Pick<Participant, 'startedAt' | 'endedAt'> | null;
+  /** Le participant a été supprimé, pas seulement ses notes. */
+  deleted?: { bib: number; name: string };
 }
 
 /** Une ligne de l'historique des placements (visible par l'organisateur seulement). */
@@ -324,7 +333,12 @@ export interface Participant {
   status: ParticipantStatus;
   /** Table de jury qui note ce participant (null = pas encore assigné). */
   tableId: string | null;
+  /** Table de dégustation choisie, s'il y en a plusieurs. */
+  tasteId?: string | null;
   arrivedAt: number | null;
+  /** Entré en préparation (il reste « arrivé » jusqu'au chrono), et siège du juge qui l'a fait entrer. */
+  prepAt?: number | null;
+  prepSeat?: string;
   startedAt: number | null;
   endedAt: number | null;
   /** Rang dans l'ordre de passage choisi à la main. Absent : ordre des numéros. */
@@ -373,10 +387,15 @@ export type NewParticipant = Pick<
   'bib' | 'name' | 'lastName' | 'firstName' | 'fields' | 'club' | 'category' | 'tableId'
 >;
 
-export const STATUS_LABELS: Record<ParticipantStatus, string> = {
+/** Étape affichée : l'état, plus la préparation et la dégustation, qui s'en déduisent (voir stageOf). */
+export type Stage = ParticipantStatus | 'prep' | 'tasting';
+
+export const STATUS_LABELS: Record<Stage, string> = {
   registered: 'Inscrit',
   arrived: 'Arrivé',
+  prep: 'En préparation',
   ongoing: 'En cours',
+  tasting: 'Dégustation',
   done: 'Terminé',
   withdrawn: 'Forfait',
 };

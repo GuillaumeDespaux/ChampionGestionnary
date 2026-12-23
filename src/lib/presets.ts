@@ -101,6 +101,8 @@ export function buildContest(name: string, discipline: string, preset: PresetId,
     participantFields: preset === 'pizza' ? PIZZA_FIELDS : [],
     judges: [],
     placements: {},
+    // La dégustation commence quand le chrono s'arrête, à une table à part.
+    ...(preset === 'pizza' && { phases: { pizza: 'tasting', cuisine: 'tasting' }, tastingTables: [{ id: `${newId()}d`, name: 'Dégustation 1', judges: {} }] }),
     speakerMessage: '',
   };
 }
